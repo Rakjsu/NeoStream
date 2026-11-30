@@ -64,3 +64,23 @@ describe('matchesDuration (item 37)', () => {
         expect(matchesDuration('0', 'long')).toBe(false);
     });
 });
+
+describe('campos do provedor fora do tipo (release_date numérico)', () => {
+    // Provedor real mandou release_date como NÚMERO: "e.release_date?.match is
+    // not a function" derrubava a tela de Filmes ao abrir.
+    it('release_date número, null ou objeto não lançam e o ano ainda sai', () => {
+        const numero = { name: 'Filme', release_date: 2019 as unknown as string };
+        expect(yearOf(numero)).toBe(2019);
+        expect(yearOf({ name: 'Filme (1999)', release_date: null as unknown as string })).toBe(1999);
+        expect(() => yearOf({ name: 'X', release_date: {} as unknown as string })).not.toThrow();
+        expect(listDecades([numero])).toEqual([2010]);
+        expect(matchesFilters(numero, 2010, null)).toBe(true);
+    });
+
+    it('gênero número e nome número não lançam', () => {
+        const item = { name: 1917 as unknown as string, genre: 18 as unknown as string };
+        expect(() => listGenres([item])).not.toThrow();
+        expect(listGenres([item])).toEqual(['18']);
+        expect(() => matchesFilters(item, 1910, 'Drama')).not.toThrow();
+    });
+});

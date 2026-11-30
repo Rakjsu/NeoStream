@@ -639,7 +639,7 @@ export function ContentDetailModal({
                 {
                     plot: (tmdbData as TmdbDetails | null)?.overview || contentData.plot,
                     rating: contentData.rating || (tmdbData as TmdbDetails | null)?.vote_average?.toFixed(1),
-                    year: contentData.release_date?.split('-')[0],
+                    year: (contentData.release_date != null ? String(contentData.release_date).split('-')[0] : undefined),
                     genres: (tmdbData as TmdbDetails | null)?.genres?.map((g) => g.name)
                 }
             );
@@ -1360,7 +1360,7 @@ export function ContentDetailModal({
                                         {
                                             plot: tmdbDetails?.overview || contentData.plot,
                                             rating: contentData.rating || tmdbDetails?.vote_average?.toFixed(1),
-                                            year: contentData.release_date?.split('-')[0] || tmdbDetails?.release_date?.split('-')[0],
+                                            year: (contentData.release_date != null ? String(contentData.release_date).split('-')[0] : undefined) || tmdbDetails?.release_date?.split('-')[0],
                                             genres: tmdbDetails?.genres?.map((g) => g.name)
                                         }
                                     );
