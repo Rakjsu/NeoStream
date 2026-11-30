@@ -4,14 +4,21 @@
  */
 export interface FilterableItem {
     name: string;
-    release_date?: string;
-    genre?: string;
+    // O tipo diz string, mas há provedor que manda número (2019) ou null:
+    // tudo aqui passa por String() antes de virar regex/split.
+    release_date?: string | number | null;
+    genre?: string | number | null;
+}
+
+/** Campo do provedor como texto: número vira "2019", null/undefined viram ''. */
+function texto(valor: unknown): string {
+    return valor == null ? '' : String(valor);
 }
 
 export function yearOf(item: FilterableItem): number | null {
-    const fromDate = item.release_date?.match(/(?:19|20)\d{2}/)?.[0];
+    const fromDate = texto(item.release_date).match(/(?:19|20)\d{2}/)?.[0];
     if (fromDate) return Number(fromDate);
-    const fromName = item.name.match(/\(((?:19|20)\d{2})\)/)?.[1];
+    const fromName = texto(item.name).match(/\(((?:19|20)\d{2})\)/)?.[1];
     return fromName ? Number(fromName) : null;
 }
 
@@ -29,9 +36,9 @@ export function listDecades(items: FilterableItem[]): number[] {
     return [...decades].sort((a, b) => b - a);
 }
 
-function splitGenres(genre: string | undefined): string[] {
+function splitGenres(genre: FilterableItem['genre']): string[] {
     if (!genre) return [];
-    return genre.split(/[,/|]/).map(part => part.trim()).filter(Boolean);
+    return texto(genre).split(/[,/|]/).map(part => part.trim()).filter(Boolean);
 }
 
 /** Gêneros do provedor por frequência (empate: alfabético), no máximo `max`. */
