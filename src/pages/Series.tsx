@@ -295,7 +295,9 @@ export function Series() {
             const base = comTag
                 ? porFiltro.filter(item => comTag.has(`series:${item.series_id}`))
                 : porFiltro;
-            return sortBy === 'recent' ? base : [...base].sort((a, b) => compareCatalogItems(sortBy, a, b));
+            // "Mais recentes" ORDENA pela data de entrada: devolver a lista crua mostrava
+            // a ordem do provedor, que em vários painéis é alfabética.
+            return [...base].sort((a, b) => compareCatalogItems(sortBy, a, b));
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `tagsTick` força a releitura; as marcas vivem no localStorage, fora do React
         [series, sortBy, decade, genreFilter, tagFilter, tagsTick]

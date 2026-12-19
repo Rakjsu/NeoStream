@@ -275,7 +275,9 @@ export function VOD() {
             const base = comTag
                 ? porDuracao.filter(item => comTag.has(`movie:${item.stream_id}`))
                 : porDuracao;
-            return sortBy === 'recent' ? base : [...base].sort((a, b) => compareCatalogItems(sortBy, a, b));
+            // "Mais recentes" ORDENA pela data de entrada: devolver a lista crua mostrava
+            // a ordem do provedor, que em vários painéis é alfabética.
+            return [...base].sort((a, b) => compareCatalogItems(sortBy, a, b));
         },
         // eslint-disable-next-line react-hooks/exhaustive-deps -- `tagsTick` força a releitura; as marcas vivem no localStorage, fora do React
         [streams, sortBy, decade, genreFilter, durationFilter, tagFilter, tagsTick]
