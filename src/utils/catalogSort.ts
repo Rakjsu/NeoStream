@@ -13,8 +13,37 @@ export type CatalogSort = 'recent' | 'name' | 'rating' | 'mywatch';
  */
 const nameCollator = new Intl.Collator(undefined, { sensitivity: 'base', numeric: true });
 
+/**
+ * Data de entrada do item no provedor, em segundos. Filme traz `added`, série
+ * traz `last_modified`; a maioria manda epoch ("1717000000"), mas há painel que
+ * manda data por extenso ("2024-05-29 14:00:00") — os dois viram epoch. Sem
+ * data legível = 0 (vai pro fim, na ordem do provedor).
+ */
+const epochCache = new WeakMap<object, number>();
+export function addedEpochOf(item: { added?: unknown; last_modified?: unknown }): number {
+    const cached = epochCache.get(item);
+    if (cached !== undefined) return cached;
+    let epoch = 0;
+    for (const raw of [item.added, item.last_modified]) {
+        if (raw == null || raw === '') continue;
+        const asNumber = Number(raw);
+        if (Number.isFinite(asNumber) && asNumber > 0) {
+            // epoch em milissegundos (13 dígitos) também aparece
+            epoch = asNumber > 1e12 ? Math.floor(asNumber / 1000) : asNumber;
+            break;
+        }
+        const parsed = Date.parse(String(raw).replace(' ', 'T'));
+        if (Number.isFinite(parsed) && parsed > 0) {
+            epoch = Math.floor(parsed / 1000);
+            break;
+        }
+    }
+    epochCache.set(item, epoch);
+    return epoch;
+}
+
 /** Comparator used by the catalog pages (exported for tests). */
-export function compareCatalogItems<T extends { name: string; added?: string | number; rating?: string | number; num?: number }>(
+export function compareCatalogItems<T extends { name: string; added?: string | number; last_modified?: string | number; rating?: string | number; num?: number }>(
     sort: CatalogSort,
     a: T,
     b: T
@@ -28,9 +57,10 @@ export function compareCatalogItems<T extends { name: string; added?: string | n
     // 'mywatch' precisa dos dados de uso — a página resolve por fora e o
     // comparador puro trata como empate (mantém a ordem de entrada).
     if (sort === 'mywatch') return 0;
-    // recent: added-date desc when available, provider order (num) otherwise
-    const aAdded = Number(a.added) || 0;
-    const bAdded = Number(b.added) || 0;
+    // recent: data de entrada desc (added do filme / last_modified da série);
+    // sem data dos dois lados, ordem do provedor (num) — sort estável.
+    const aAdded = addedEpochOf(a);
+    const bAdded = addedEpochOf(b);
     if (aAdded !== bAdded) return bAdded - aAdded;
     return (a.num ?? 0) - (b.num ?? 0);
 }
