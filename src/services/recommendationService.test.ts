@@ -350,3 +350,20 @@ describe('custo de normalização do título (D052)', () => {
         });
     });
 });
+
+describe('N013 - nome/gênero numéricos', () => {
+    it('normalizeTitle aceita número e null', () => {
+        expect(normalizeTitle(300)).toBe('300');
+        expect(normalizeTitle(null)).toBe('');
+    });
+
+    it('splitGenres aceita número', () => {
+        expect(splitGenres(5)).toEqual([]);
+        expect(splitGenres(null)).toEqual([]);
+        expect(splitGenres('Ação, Drama')).toEqual(['acao', 'drama']);
+    });
+
+    it('sharesFranchisePrefix não estoura com número/null', () => {
+        expect(sharesFranchisePrefix(300, null)).toBe(false);
+    });
+});

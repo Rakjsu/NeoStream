@@ -67,8 +67,9 @@ export interface RecommendationGroup {
 // ==================== Pure helpers (unit-tested) ====================
 
 /** Lowercase, strip accents/tags/quality markers, collapse whitespace. */
-export function normalizeTitle(name: string): string {
-    return name
+export function normalizeTitle(name: string | number | null | undefined): string {
+    // Provedor que manda número (ou null) no nome não pode derrubar a normalização.
+    return String(name ?? '')
         .toLowerCase()
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
@@ -90,7 +91,7 @@ function tokensFromNormalized(normalized: string): string[] {
     return normalized.split(' ').filter(tk => tk.length > 0 && !GENERIC_TOKENS.has(tk));
 }
 
-function titleTokens(name: string): string[] {
+function titleTokens(name: string | number | null | undefined): string[] {
     return tokensFromNormalized(normalizeTitle(name));
 }
 
@@ -99,7 +100,7 @@ function titleTokens(name: string): string[] {
  * prefix — e.g. "Homem-Aranha" / "Homem-Aranha: Sem Volta Para Casa", or
  * "Matrix" / "Matrix Reloaded".
  */
-export function sharesFranchisePrefix(a: string, b: string): boolean {
+export function sharesFranchisePrefix(a: string | number | null | undefined, b: string | number | null | undefined): boolean {
     return sharesFranchiseTokens(titleTokens(a), titleTokens(b));
 }
 
@@ -117,8 +118,8 @@ function sharesFranchiseTokens(ta: string[], tb: string[]): boolean {
     return shared === 1 && (ta.length === 1 || tb.length === 1) && ta[0].length >= 4;
 }
 
-function normalizeGenre(genre: string): string {
-    return genre
+function normalizeGenre(genre: string | number | null | undefined): string {
+    return String(genre ?? '')
         .toLowerCase()
         .normalize('NFD')
         .replace(/[̀-ͯ]/g, '')
@@ -126,9 +127,9 @@ function normalizeGenre(genre: string): string {
 }
 
 /** Split a provider genre string ("Ação / Aventura, Sci-Fi") into tokens. */
-export function splitGenres(genre: string | undefined | null): string[] {
-    if (!genre) return [];
-    return genre
+export function splitGenres(genre: string | number | undefined | null): string[] {
+    if (genre == null || genre === '') return [];
+    return String(genre)
         .split(/[,;|/&]/)
         .map(normalizeGenre)
         .filter(g => g.length > 1);

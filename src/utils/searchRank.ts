@@ -17,8 +17,9 @@
  * Lowercase + strip diacritics so "São"/"sao" and "ação"/"acao" compare equal.
  * Uses Unicode NFD decomposition then removes combining marks.
  */
-export function normalizeForSearch(s: string): string {
-    return s
+export function normalizeForSearch(s: string | number | null | undefined): string {
+    // Nome numérico/null do provedor vira texto em vez de estourar no normalize().
+    return String(s ?? '')
         .normalize('NFD')
         .replace(/\p{Diacritic}/gu, '')
         .toLowerCase()

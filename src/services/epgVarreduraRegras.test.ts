@@ -22,6 +22,7 @@ import {
     CICLO_VARREDURA_MS,
     dispararVarreduraEpg,
     escolherCanaisParaVarredura,
+    filtrarCanaisPermitidos,
     iniciarVarreduraEpg,
     pararVarreduraEpg,
     varrerEpgEmSegundoPlano
@@ -438,3 +439,23 @@ describe('escolherCanaisParaVarredura', () => {
 // laço (esperarAte / vi.waitFor) — nunca um número fixo de microtasks. O
 // teste não troca o window inteiro, só window.ipcRenderer, restaurado no
 // afterEach.
+
+describe('N013 - provedor que manda número onde esperamos texto', () => {
+    it('filtrarCanaisPermitidos não estoura com category_name numérico/null', () => {
+        const cats = [
+            { category_id: '1', category_name: 123 },
+            { category_id: '2', category_name: null as unknown as string },
+            { category_id: '3', category_name: 'Adulto' }
+        ];
+        const streams = [{ category_id: '1' }, { category_id: '2' }, { category_id: '3' }];
+        const r = filtrarCanaisPermitidos(streams, cats, { bloquearAdulto: true, perfilInfantil: false });
+        expect(r.streams.map(s => s.category_id)).toEqual(['1', '2']);
+    });
+
+    it('escolherCanaisParaVarredura não estoura com name numérico', () => {
+        const regra = { channelName: '300' } as unknown as RecordingRule;
+        const streams = [{ stream_id: 1, name: 300 as unknown as string, epg_channel_id: '' }, { stream_id: 2, name: 'Outro', epg_channel_id: '' }];
+        const r = escolherCanaisParaVarredura(streams, [regra], [], new Set());
+        expect(r.map(s => s.stream_id)).toEqual([1]);
+    });
+});

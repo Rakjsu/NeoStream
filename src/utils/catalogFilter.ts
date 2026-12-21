@@ -88,8 +88,8 @@ export function matchesDuration(runtime: string | number | undefined, bucket: Du
     return minutes > 120;
 }
 
-export function normalizeSearchText(text: string): string {
-    return text
+export function normalizeSearchText(text: string | number | null | undefined): string {
+    return texto(text)
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -113,18 +113,20 @@ let ultimaQuery: string | null = null;
 let ultimosTokens: string[] = [];
 let ultimaQueryLiteral: string | null = null;
 
-function achatar(name: string): string {
-    let flat = nomesAchatados.get(name);
+function achatar(name: string | number | null | undefined): string {
+    const chave = texto(name);
+    let flat = nomesAchatados.get(chave);
     if (flat === undefined) {
-        flat = normalizeSearchText(name).replace(/ /g, '');
+        flat = normalizeSearchText(chave).replace(/ /g, '');
         // Trocar de lista/provedor não pode fazer o mapa crescer sem teto.
         if (nomesAchatados.size >= LIMITE_DE_NOMES) nomesAchatados.clear();
-        nomesAchatados.set(name, flat);
+        nomesAchatados.set(chave, flat);
     }
     return flat;
 }
 
-export function fuzzyIncludes(name: string, query: string): boolean {
+export function fuzzyIncludes(name: string | number | null | undefined, query: string | number | null | undefined): boolean {
+    query = texto(query);
     if (query !== ultimaQuery) {
         ultimaQuery = query;
         const normalizedQuery = normalizeSearchText(query);
@@ -137,7 +139,7 @@ export function fuzzyIncludes(name: string, query: string): boolean {
             ? query.trim().toLowerCase()
             : null;
     }
-    if (ultimaQueryLiteral !== null) return name.toLowerCase().includes(ultimaQueryLiteral);
+    if (ultimaQueryLiteral !== null) return texto(name).toLowerCase().includes(ultimaQueryLiteral);
     if (ultimosTokens.length === 0) return true;
     // Só o nome achatado basta: token nunca tem espaço, então um trecho
     // contíguo do nome normalizado continua contíguo depois de tirar os
