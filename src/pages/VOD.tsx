@@ -29,6 +29,7 @@ import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_OPEN_KEY, GLOBAL_SEARCH_EVENT } f
 import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
+import { fixImageUrl } from '../utils/fixImageUrl';
 interface VODStream {
     num: number;
     name: string;
@@ -419,8 +420,6 @@ export function VOD() {
         };
         fetchTmdb();
     }, [selectedMovie]);
-
-    const fixImageUrl = (url: string): string => url?.replace(/\/\/+/g, '/').replace(':/', '://') || '';
 
     const buildStreamUrl = async (movie: VODStream): Promise<string> => {
         // Check for offline URL first
