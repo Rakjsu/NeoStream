@@ -161,7 +161,9 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
                 return;
             }
             log.info('Auto-downloading update...');
-            autoUpdater.downloadUpdate();
+            autoUpdater.downloadUpdate().catch((error: unknown) => {
+                log.error('[update] auto-download falhou:', error);
+            });
         }
     });
 

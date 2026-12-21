@@ -376,6 +376,9 @@ function dlnaHeaders(extra: Record<string, string | undefined>): Record<string, 
 async function ensureProxyServer(): Promise<number> {
     if (proxyServer && proxyPort) return proxyPort
 
+    // O handler async tem try/catch em volta de tudo (o catch responde 502): nada
+    // escapa como rejeição. Por isso o aviso de no-misused-promises é dispensado.
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises
     proxyServer = http.createServer(async (request, response) => {
         try {
             // 🛡️ O proxy escuta em 0.0.0.0 e a TV/Chromecast sempre chega por IP
