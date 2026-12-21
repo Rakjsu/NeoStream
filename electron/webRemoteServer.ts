@@ -1301,6 +1301,9 @@ function freeDiskBytes(dir: string): number | null {
     }
 }
 
+/** Silêncio máximo (sem nenhum byte) tolerado num upload de /transfer. */
+const TRANSFER_IDLE_MS = 120_000
+
 function start(): Promise<void> {
     if (server) return Promise.resolve()
     const resolved = resolveSessionPin(getConfig().pin, newPin)
@@ -1355,6 +1358,10 @@ function start(): Promise<void> {
                 if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end(message)
             }
+            // Sem o requestTimeout (zerado em start), um celular que some no meio
+            // do envio deixaria o arquivo e o nome presos para sempre: só a
+            // inatividade do socket encerra o upload (cai no 'error' abaixo).
+            req.setTimeout(TRANSFER_IDLE_MS, () => req.destroy(new Error('upload idle')))
             req.on('error', () => fail(500, 'upload aborted'))
             // Conexão que morre sem 'error' nem 'finish' deixaria o nome
             // travado no Set até o próximo start do servidor.

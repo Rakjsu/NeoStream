@@ -24,4 +24,11 @@ describe('servidor do controle remoto: timeout do upload', () => {
         expect(m).not.toBeNull()
         expect(Number(m![1].replace(/_/g, ''))).toBeLessThanOrEqual(60_000)
     })
+
+    it('upload parado é encerrado por inatividade do socket', () => {
+        const m = /const TRANSFER_IDLE_MS\s*=\s*([\d_]+)/.exec(fonte)
+        expect(m).not.toBeNull()
+        expect(Number(m![1].replace(/_/g, ''))).toBeLessThanOrEqual(300_000)
+        expect(fonte).toMatch(/req\.setTimeout\(TRANSFER_IDLE_MS,\s*\(\) => req\.destroy\(/)
+    })
 })
