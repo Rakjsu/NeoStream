@@ -31,13 +31,16 @@ export function useItemsPerPage() {
         // Initial calculation
         calculateItemsPerPage();
 
-        // Recalculate after layout is ready
-        setTimeout(calculateItemsPerPage, 200);
+        // Recalculate after layout is ready. O timer é desarmado na desmontagem:
+        // solto, ele disparava depois de a tela sair (e, nos testes, depois de o
+        // jsdom ser desmontado: "window is not defined" no CI).
+        const recalculo = setTimeout(calculateItemsPerPage, 200);
 
         // Listen to window resize
         window.addEventListener('resize', calculateItemsPerPage);
 
         return () => {
+            clearTimeout(recalculo);
             window.removeEventListener('resize', calculateItemsPerPage);
         };
     }, []);

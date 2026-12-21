@@ -20,6 +20,48 @@ let mainWindow: BrowserWindow | null = null;
 let currentPipContent: PipContent | null = null;
 let clickThroughMode = false;
 
+let atalhosRegistrados = false;
+
+/**
+ * F9 (click-through) e F10 (sempre no topo) são atalhos GLOBAIS: valem no
+ * sistema inteiro, mesmo com o app em segundo plano. Por isso só ficam
+ * registrados enquanto existe uma janela de PiP — antes eram registrados na
+ * abertura do app e roubavam F9/F10 de outros programas o tempo todo.
+ */
+function registrarAtalhosDoPip() {
+    if (atalhosRegistrados) return;
+    const f9 = globalShortcut.register('F9', () => {
+        if (pipWindow && !pipWindow.isDestroyed()) {
+            clickThroughMode = !clickThroughMode;
+            pipWindow.setIgnoreMouseEvents(clickThroughMode, { forward: true });
+            pipWindow.webContents.send('pip:clickThroughChanged', clickThroughMode);
+        }
+    });
+    // 📌 F10: alterna o "sempre no topo" do PiP — dá pra deixar o vídeo cair
+    // atrás das janelas e trazê-lo de volta sem tocar no mouse. Religar traz
+    // a janela pra frente.
+    const f10 = globalShortcut.register('F10', () => {
+        if (pipWindow && !pipWindow.isDestroyed()) {
+            const next = !pipWindow.isAlwaysOnTop();
+            pipWindow.setAlwaysOnTop(next, 'screen-saver');
+            if (next) pipWindow.moveTop();
+        }
+    });
+    // register devolve false quando outro app já tem a tecla.
+    if (!f9) log.warn('[PiP] F9 já está em uso por outro app; click-through só pelo botão');
+    if (!f10) log.warn('[PiP] F10 já está em uso por outro app; "sempre no topo" só pelo botão');
+    atalhosRegistrados = true;
+}
+
+/** Solta F9/F10 e zera o click-through (ele não sobrevive à janela). */
+export function liberarAtalhosDoPip() {
+    clickThroughMode = false;
+    if (!atalhosRegistrados) return;
+    atalhosRegistrados = false;
+    globalShortcut.unregister('F9');
+    globalShortcut.unregister('F10');
+}
+
 interface PipContent {
     src: string;
     title: string;
@@ -151,6 +193,9 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
         });
 
         pipWindow = janela;
+        // Janela nova nasce sem click-through, mesmo que a anterior tivesse.
+        clickThroughMode = false;
+        registrarAtalhosDoPip();
 
         // Position in bottom-right corner of the configured display (falls
         // back to the primary when the saved monitor is gone).
@@ -196,6 +241,7 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
             if (pipWindow && pipWindow !== janela) return;
 
             pipWindow = null;
+            liberarAtalhosDoPip();
             // Notify main window that PiP was closed
             if (mainWindow && !mainWindow.isDestroyed()) {
                 mainWindow.webContents.send('pip:closed');
@@ -308,25 +354,5 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
             pipWindow.webContents.send('pip:clickThroughChanged', enabled);
         }
         return clickThroughMode;
-    });
-
-    // Register F9 global shortcut
-    globalShortcut.register('F9', () => {
-        if (pipWindow && !pipWindow.isDestroyed()) {
-            clickThroughMode = !clickThroughMode;
-            pipWindow.setIgnoreMouseEvents(clickThroughMode, { forward: true });
-            pipWindow.webContents.send('pip:clickThroughChanged', clickThroughMode);
-        }
-    });
-
-    // 📌 F10 (global): alterna o "sempre no topo" do PiP — dá pra deixar o
-    // vídeo cair atrás das janelas e trazê-lo de volta sem tocar no mouse,
-    // mesmo com o app principal minimizado. Religar traz a janela pra frente.
-    globalShortcut.register('F10', () => {
-        if (pipWindow && !pipWindow.isDestroyed()) {
-            const next = !pipWindow.isAlwaysOnTop();
-            pipWindow.setAlwaysOnTop(next, 'screen-saver');
-            if (next) pipWindow.moveTop();
-        }
     });
 }

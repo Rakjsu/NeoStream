@@ -16,7 +16,7 @@ import { closeCatalogStore } from './catalogCache'
 import { setupDownloadHandlers } from './downloadHandlers'
 import { setupTransferHandlers } from './transferHandlers'
 import { initializeAutoUpdater } from './autoUpdater'
-import { setupPipHandlers } from './pipHandlers'
+import { setupPipHandlers, liberarAtalhosDoPip } from './pipHandlers'
 import { setupCertificateErrorHandler } from './certificatePolicy'
 import { setupWindowGuard } from './windowGuard'
 import { setupMpvHandlers } from './mpvPlayer'
@@ -88,6 +88,7 @@ setupDLNAHandlers()
 setupAirPlayHandlers()
 setupCastHandlers()
 setupWebRemote()
+app.on('will-quit', () => { liberarAtalhosDoPip() })
 app.on('before-quit', () => { teardownCast(); teardownWebRemote(); teardownTimeshift(); closeCatalogStore(); })
 setupDownloadHandlers()
 setupTransferHandlers()
