@@ -75,19 +75,34 @@ describe('useHls: a trava de inicialização é por ELEMENTO, não por fonte', (
         expect(principal.src).toBe(FONTE);
     });
 
-    it('o MESMO elemento dentro da janela de 500 ms é pulado', () => {
+    it('o MESMO elemento e a MESMA fonte dentro de 500 ms é pulado (Strict Mode)', () => {
         // A razão de a trava existir: o efeito re-roda em rajada (double-invoke)
-        // e a segunda passada não pode desmontar/remontar a fonte por baixo de
-        // quem já está tocando.
+        // com a mesma fonte, e a segunda passada não pode remontar o stream.
         const video = document.createElement('video');
+        const loadSpy = vi.spyOn(video, 'load');
 
         act(() => { root.render(<Player src={FONTE} video={video} />); });
         expect(video.src).toBe(FONTE);
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(100); });
+        const antes = loadSpy.mock.calls.length;
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
 
-        // 200 ms depois o efeito roda de novo (a fonte mudou) — e é ignorado.
-        act(() => { vi.advanceTimersByTime(200); });
+        expect(loadSpy.mock.calls.length).toBe(antes);
+        expect(video.src).toBe(FONTE);
+    });
+
+    it('trocar de fonte no mesmo elemento em menos de 500 ms NÃO é pulado (N024)', () => {
+        const video = document.createElement('video');
+
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+        act(() => { vi.advanceTimersByTime(100); });
         act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
+        expect(video.src).toBe(OUTRA_FONTE);
 
+        act(() => { vi.advanceTimersByTime(100); });
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
         expect(video.src).toBe(FONTE);
     });
 
