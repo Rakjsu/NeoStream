@@ -701,6 +701,30 @@ function releaseDlnaLocalResources(tokenHost: string): void {
 }
 
 /**
+ * Fim do app: mata os ffmpeg de remux, revoga TODOS os tokens e fecha o proxy
+ * HTTP (que escuta em 0.0.0.0). Sem isto o main sai deixando ffmpeg orfao
+ * puxando o stream do provedor e a porta aberta ate o SO limpar. Idempotente.
+ */
+export function teardownDlna(): void {
+    castSession = null
+    for (const ffmpeg of activeTranscodes) {
+        try { ffmpeg.kill('SIGKILL') } catch { /* already dead */ }
+    }
+    activeTranscodes.clear()
+    proxyUrls.clear()
+    transcodeUrls.clear()
+    proxySubtitles.clear()
+    castSubtitles.clear()
+    const server = proxyServer
+    proxyServer = null
+    proxyPort = null
+    if (server) {
+        try { server.closeAllConnections?.() } catch { /* ja fechado */ }
+        try { server.close() } catch { /* nunca chegou a escutar */ }
+    }
+}
+
+/**
  * Encerra a sessao DLNA viva antes de outra comecar — o que o `cast:play` do
  * Chromecast ja faz com `stopActiveSession()`.
  *
