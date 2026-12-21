@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { UpNextList } from './UpNextList';
-import fonteLiveTV from '../pages/LiveTV.tsx?raw';
+// O "A seguir" mora no painel do canal escolhido (extraído da LiveTV).
+import fonteLiveTV from '../pages/liveTv/LiveTvSelectedPanel.tsx?raw';
+import fontePaginaLiveTV from '../pages/LiveTV.tsx?raw';
 
 /**
  * 🖱️ "A seguir" da ficha do canal prometia um clique que não existia (D026).
@@ -106,5 +108,6 @@ describe('D026: "A seguir" da TV ao vivo não promete clique que não existe', (
         const ligacao = /\{\/\* Upcoming Programs \*\/\}\n[ \t]*<UpNextList programs=\{upcomingPrograms\} heading=\{t\('liveTV', 'upNext'\)\} \/>\n[ \t]*<\/>/;
         expect(ligacao.test(fonte)).toBe(true);
         expect(fonte.includes('upcomingPrograms.map(')).toBe(false);
+        expect(fontePaginaLiveTV.includes('upcomingPrograms.map(')).toBe(false);
     });
 });

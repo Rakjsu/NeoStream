@@ -1,20 +1,16 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import Hls from 'hls.js';
-import { SortSelect } from '../components/SortSelect';
 import { usageStatsService } from '../services/usageStatsService';
 import { isLiveChannelVisible, shouldBlockAdultCategories } from '../services/contentGate';
-import { groupChannelVariants, qualityLabel } from '../services/channelVariantsService';
+import { groupChannelVariants } from '../services/channelVariantsService';
 import { fuzzyIncludes } from '../utils/catalogFilter';
 import { compareCatalogItems, type CatalogSort } from '../utils/catalogSort';
 import { CategoryMenu } from '../components/CategoryMenu';
 import { AnimatedSearchBar } from '../components/AnimatedSearchBar';
 import AsyncVideoPlayer from '../components/AsyncVideoPlayer';
-import { LazyImage } from '../components/LazyImage';
 import { useWindowedGrid } from '../hooks/useWindowedGrid';
-import { useFavoritesHealthCheck, FAV_CHECK_LIMIT, type MontarUrlDaSonda } from '../hooks/useFavoritesHealthCheck';
+import { useFavoritesHealthCheck, type MontarUrlDaSonda } from '../hooks/useFavoritesHealthCheck';
 import { ehPortalStalker, urlDoCanalAoVivoSemPortal, type CredenciaisDoProvedor } from '../services/urlDoCanalAoVivo';
 import { epgService } from '../services/epgService';
-import { scheduledRecordingService } from '../services/scheduledRecordingService';
 import { profileService } from '../services/profileService';
 import { favoritesService } from '../services/favoritesService';
 import { FavoritesMosaic } from '../components/FavoritesMosaic';
@@ -26,72 +22,29 @@ import { useLanguage } from '../services/languageService';
 import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_EVENT } from '../components/GlobalSearch';
 import { MultiView } from '../components/MultiView';
 import { ChannelHoverMiniGuide } from '../components/ChannelHoverMiniGuide';
-import { UpNextList } from '../components/UpNextList';
-import { isReplayable, isRestartable, replayDurationMinutes } from '../utils/epgGuide';
+import { isReplayable, replayDurationMinutes } from '../utils/epgGuide';
 import { getTimeshiftUrl } from '../services/timeshiftService';
 import { resolveRemoteChannel } from '../services/webRemoteTune';
-import { mobilePushMessageKey } from '../utils/mobilePushResult';
 
 import { asList } from '../utils/catalogPayload';
 import { buildChannelVariantIndex, findQualityVariants } from '../utils/channelQualityVariants';
-import { channelEpgKey, needsEpgRefetch } from '../utils/liveEpgSchedule';
-import { createTtlMemo } from '../utils/ttlMemo';
+import type { EPGProgram, LiveStream, LiveCategory, MiniPlayerExpandDetail } from './liveTv/types';
+import { LiveTvLoading } from './liveTv/LiveTvLoading';
+import { LiveTvError } from './liveTv/LiveTvError';
+import { LiveTvToolbar } from './liveTv/LiveTvToolbar';
+import { LiveTvSelectedPanel } from './liveTv/LiveTvSelectedPanel';
+import { LiveTvChannelCard } from './liveTv/LiveTvChannelCard';
+import { useLiveEpg } from './liveTv/useLiveEpg';
+import { useRemoteMediaControl } from './liveTv/useRemoteMediaControl';
+import { usePreviewPlayer } from './liveTv/usePreviewPlayer';
+import { useItemsPerPage } from './liveTv/useItemsPerPage';
+import { buildLiveStreamUrl } from './liveTv/buildLiveStreamUrl';
+import { LIVE_GRID_CSS } from './liveTv/gridStyles';
 
-/** Prazo pro pedido do celular esperar a lista de canais carregar. */
-const REMOTE_TUNE_WAIT_MS = 15000;
 
-/** Zapping rápido não busca EPG dos canais de passagem — só de onde o dedo
- *  parou. Curto de propósito: acima disso o mini-guia parece travado. */
-const EPG_ZAP_DEBOUNCE_MS = 350;
-/** O guia do provedor tem validade de horas; refazer a cadeia a cada zap ou a
- *  cada minuto não traz informação nova. */
-const EPG_MEMO_TTL_MS = 5 * 60 * 1000;
-/** Teto de canais guardados no memo (zapar a lista inteira não pode reter o
- *  guia de milhares de canais). */
-const EPG_MEMO_MAX_CHANNELS = 80;
-/** De quanto em quanto tempo se PERGUNTA se o guia ainda cobre o agora. */
-const EPG_TICK_MS = 60000;
 
-interface LiveStream {
-    num: number;
-    name: string;
-    stream_type: string;
-    stream_id: number;
-    stream_icon: string;
-    epg_channel_id: string;
-    added: string;
-    category_id: string;
-    custom_sid: string;
-    tv_archive: number;
-    direct_source: string;
-    tv_archive_duration: number;
-}
 
-interface LiveCategory {
-    category_id: string;
-    category_name: string;
-    parent_id: number;
-}
 
-interface EPGProgram {
-    id: string;
-    start: string;
-    end: string;
-    title: string;
-    description?: string;
-    channel_id: string;
-}
-
-interface MiniPlayerExpandDetail {
-    contentId?: string;
-    contentType?: string;
-    currentTime?: number;
-}
-
-// Channel card approximate dimensions
-const CARD_WIDTH = 200; // min-width of grid column
-const CARD_HEIGHT = 80; // approximate card height with gap
-const GRID_GAP = 16; // gap between cards
 const KIDS_ALLOWED_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
 const BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'erotic', 'erótico'];
 
@@ -118,12 +71,6 @@ export function LiveTV() {
         const next = zapHistoryService.push(String(playingChannel.stream_id));
         queueMicrotask(() => setZapRecent(next));
     }, [playingChannel]);
-    const [epgData, setEpgData] = useState<EPGProgram[]>([]);
-    const [currentProgram, setCurrentProgram] = useState<EPGProgram | null>(null);
-    const [upcomingPrograms, setUpcomingPrograms] = useState<EPGProgram[]>([]);
-    const [visibleCount, setVisibleCount] = useState(0);
-    const [itemsPerPage, setItemsPerPage] = useState(48); // Default fallback
-    const [progressTick, setProgressTick] = useState(0);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
     // Phone web-remote guide: fresh channel list for the tap-to-switch handler
@@ -198,37 +145,7 @@ export function LiveTV() {
     const [showHidden, setShowHidden] = useState(false);
     const { t } = useLanguage();
 
-    // Calculate items per page based on window dimensions
-    useEffect(() => {
-        const calculateItemsPerPage = () => {
-            // Use window dimensions directly - more reliable
-            const availableWidth = window.innerWidth - 100; // sidebar + padding
-            const availableHeight = window.innerHeight - 150; // header + padding
-
-            // Calculate how many columns fit
-            const columns = Math.max(1, Math.floor(availableWidth / (CARD_WIDTH + GRID_GAP)));
-            // Calculate how many rows fit + buffer for scroll
-            const rows = Math.max(3, Math.ceil(availableHeight / (CARD_HEIGHT + GRID_GAP)) + 3);
-
-            const calculatedItems = columns * rows;
-
-            setItemsPerPage(calculatedItems);
-            setVisibleCount(calculatedItems);
-        };
-
-        // Initial calculation
-        calculateItemsPerPage();
-
-        // Recalculate after layout is ready
-        setTimeout(calculateItemsPerPage, 200);
-
-        // Listen to window resize
-        window.addEventListener('resize', calculateItemsPerPage);
-
-        return () => {
-            window.removeEventListener('resize', calculateItemsPerPage);
-        };
-    }, []);
+    const { itemsPerPage, visibleCount, setVisibleCount } = useItemsPerPage();
 
     // Global search term-bridge: consume (read + remove) the term stored by
     // the Ctrl+K overlay, both on mount (cross-page navigation) and on the
@@ -264,200 +181,9 @@ export function LiveTV() {
         return () => window.removeEventListener('miniPlayerExpand', handleMiniPlayerExpand as EventListener);
     }, [streams]);
 
-    // Update progress bar every 10 seconds
-    useEffect(() => {
-        if (!currentProgram) return;
-        const interval = setInterval(() => {
-            setProgressTick(t => t + 1);
-        }, 10000);
-        return () => clearInterval(interval);
-    }, [currentProgram]);
+    const { epgData, currentProgram, upcomingPrograms, progressTick } = useLiveEpg(selectedChannel, playingChannel);
 
-
-    // Memo do mini-guia: junta buscas do mesmo canal (zapping rápido dispara
-    // várias) e devolve na hora o guia de um canal já visitado.
-    const epgMemo = useMemo(
-        () => createTtlMemo<EPGProgram[]>({ ttlMs: EPG_MEMO_TTL_MS, maxEntries: EPG_MEMO_MAX_CHANNELS }),
-        []
-    );
-    // Guia em memória do canal ATUAL, pro tick decidir se precisa de rede.
-    const epgDataRef = useRef<EPGProgram[]>([]);
-    useEffect(() => { epgDataRef.current = epgData; }, [epgData]);
-
-    // The guide follows the selected channel — or the PLAYING one, so the
-    // player's mini-EPG survives "Assistir Agora" clearing the side panel.
-    const epgChannel = selectedChannel ?? playingChannel;
-    // Identidade do canal em PRIMITIVAS: com os objetos nas deps o efeito
-    // remontava (e refazia a cadeia inteira) a cada render da página.
-    const epgKey = channelEpgKey(epgChannel);
-    const epgChannelId = epgChannel?.epg_channel_id || '';
-    const epgChannelName = epgChannel?.name || '';
-    const epgStreamId = epgChannel?.stream_id;
-
-    // Fetch EPG when channel is selected
-    useEffect(() => {
-        // Allow EPG fetch if we have any identifier (epg_channel_id OR name)
-        if (!epgKey) {
-            queueMicrotask(() => {
-                setEpgData([]);
-                setCurrentProgram(null);
-                setUpcomingPrograms([]);
-            });
-            return;
-        }
-
-        // Canal novo: o guia do canal anterior não conta como cobertura.
-        epgDataRef.current = [];
-        let cancelled = false;
-
-        const fetchEPG = async () => {
-            try {
-                // Pass both EPG ID and channel name (for Open-EPG Portugal and meuguia.tv fallback)
-                const programs = await epgMemo.run(
-                    epgKey,
-                    () => epgService.fetchChannelEPG(epgChannelId, epgChannelName, epgStreamId)
-                );
-                // ⛔ O usuário já zapeou: o guia deste canal não entra na tela
-                // (antes, cadeias fora de ordem pintavam o canal de passagem).
-                if (cancelled) return;
-                setEpgData(programs);
-
-                const current = epgService.getCurrentProgram(programs);
-                setCurrentProgram(current);
-
-                const upcoming = epgService.getUpcomingPrograms(programs, current, 3);
-                setUpcomingPrograms(upcoming);
-            } catch (error) {
-                // Network hiccup on the EPG source: keep whatever guide data we
-                // already have instead of crashing the refresh loop.
-                console.warn('[EPG] Fetch failed, keeping previous data:', error);
-            }
-        };
-
-        // Guia já em memória pinta na hora; canal novo espera o dedo parar.
-        const firstFetch = setTimeout(() => { void fetchEPG(); }, epgMemo.peek(epgKey) ? 0 : EPG_ZAP_DEBOUNCE_MS);
-        // O tick não refaz a busca por refazer: só quando o guia em memória
-        // deixa de cobrir o agora (o "agora/a seguir" sai do array de memória
-        // no tick de 10 s do progresso).
-        const intervalId = setInterval(() => {
-            if (cancelled || !needsEpgRefetch(epgDataRef.current, Date.now())) return;
-            void fetchEPG();
-        }, EPG_TICK_MS);
-
-        return () => {
-            cancelled = true;
-            clearTimeout(firstFetch);
-            clearInterval(intervalId);
-        };
-    }, [epgKey, epgChannelId, epgChannelName, epgStreamId, epgMemo]);
-
-    // Turn the current program over locally on the 10s progress tick, from the
-    // already-fetched EPG (no network). Without this the "agora/a seguir" — in
-    // the mini-EPG and in the phone guide it feeds — only advances on the 60s
-    // refetch, so a boundary could sit up to a minute stale. Guarded by program
-    // id and deferred (queueMicrotask) so it just converges, never loops.
-    useEffect(() => {
-        if (epgData.length === 0) return;
-        const current = epgService.getCurrentProgram(epgData);
-        if ((current?.id ?? '') === (currentProgram?.id ?? '')) return;
-        queueMicrotask(() => {
-            setCurrentProgram(current);
-            setUpcomingPrograms(epgService.getUpcomingPrograms(epgData, current, 3));
-        });
-    }, [progressTick, epgData, currentProgram]);
-
-    // Phone web-remote → "trocar canal": the server forwards a playChannel
-    // command over the shared media:control channel. Look the id up in the
-    // gated list (same filter the phone sees) and zap to it. Subscribed once;
-    // the current channel list lives in a ref to keep this handler stable.
-    useEffect(() => {
-        const handler = (_e: unknown, action: string, arg?: unknown, arg2?: unknown) => {
-            if (action === 'openMultiview') {
-                // 🎛️ Pedido do celular: abre o mosaico por cima da TV ao vivo.
-                setShowMultiView(true);
-                return;
-            }
-            if (action === 'playChannel') {
-                const id = String(arg ?? '');
-                const name = typeof arg2 === 'string' ? arg2 : '';
-                if (zapStreamsRef.current.length === 0 && !streamsLoadedRef.current) {
-                    pendingRemoteTuneRef.current = { id, name };
-                    // A lista pode nunca carregar (erro de rede/provedor): sem
-                    // este prazo o celular ficaria esperando pra sempre.
-                    window.setTimeout(() => {
-                        if (pendingRemoteTuneRef.current?.id !== id) return;
-                        pendingRemoteTuneRef.current = null;
-                        window.ipcRenderer.send('web-remote:play-channel-result', { status: 'notFound', channelId: id });
-                    }, REMOTE_TUNE_WAIT_MS);
-                    return;
-                }
-                tuneFromRemote(id, name);
-                return;
-            }
-            if (action === 'scheduleNext') {
-                // Phone asked to record this channel's NEXT program: resolve it
-                // from the EPG and hand it to the scheduler (runs on this PC).
-                const id = String(arg ?? '');
-                const channel = zapStreamsRef.current.find(s => String(s.stream_id) === id);
-                if (!channel) return;
-                void (async () => {
-                    try {
-                        const programs = await epgService.fetchChannelEPG(
-                            channel.epg_channel_id || '', channel.name, channel.stream_id);
-                        const current = epgService.getCurrentProgram(programs);
-                        const next = epgService.getUpcomingPrograms(programs, current, 1)[0] || null;
-                        if (!next) {
-                            window.ipcRenderer.send('web-remote:schedule-result', { status: 'error', title: '' });
-                            return;
-                        }
-                        scheduledRecordingService.add({
-                            channelName: channel.name,
-                            streamId: channel.stream_id,
-                            title: next.title,
-                            startIso: next.start,
-                            endIso: next.end,
-                        });
-                        window.ipcRenderer.send('web-remote:schedule-result', { status: 'ok', title: next.title });
-                    } catch {
-                        window.ipcRenderer.send('web-remote:schedule-result', { status: 'error', title: '' });
-                    }
-                })();
-                return;
-            }
-            if (action === 'requestEpg') {
-                // Phone tapped a channel's ⓘ: fetch its now/next on demand and
-                // push it back to the guide. Best-effort — silent on failure.
-                const id = String(arg ?? '');
-                const channel = zapStreamsRef.current.find(s => String(s.stream_id) === id);
-                if (!channel) return;
-                void (async () => {
-                    try {
-                        const programs = await epgService.fetchChannelEPG(
-                            channel.epg_channel_id || '', channel.name, channel.stream_id);
-                        const current = epgService.getCurrentProgram(programs);
-                        const next = epgService.getUpcomingPrograms(programs, current, 1)[0] || null;
-                        window.ipcRenderer.send('web-remote:channel-epg', {
-                            channelId: id,
-                            now: current?.title || '',
-                            nowStart: current ? epgService.formatTime(current.start) : '',
-                            nowEnd: current ? epgService.formatTime(current.end) : '',
-                            next: next?.title || '',
-                        });
-                    } catch { /* keep quiet; phone shows "sem info" */ }
-                })();
-            }
-        };
-        window.ipcRenderer.on('media:control', handler);
-        return () => window.ipcRenderer.off('media:control', handler);
-    }, [tuneFromRemote]);
-
-    // Tell the phone guide the page is gone (shows the "open TV ao vivo" hint)
-    // when LiveTV unmounts.
-    useEffect(() => {
-        return () => {
-            window.ipcRenderer.send('web-remote:guide', { channels: [], playingId: '', epg: null });
-        };
-    }, []);
+    useRemoteMediaControl({ zapStreamsRef, streamsLoadedRef, pendingRemoteTuneRef, tuneFromRemote, setShowMultiView });
 
     const fetchStreams = async () => {
         setLoading(true);
@@ -654,7 +380,7 @@ export function LiveTV() {
             setSelectedChannel(null);
         });
         if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
-    }, [searchQuery, selectedCategory, itemsPerPage]);
+    }, [searchQuery, selectedCategory, itemsPerPage, setVisibleCount]);
 
     // Push the second-screen guide to the phone web-remote: the gated channel
     // list (so the phone can't switch to a blocked channel) + the now/next EPG
@@ -744,35 +470,6 @@ export function LiveTV() {
         }
     }, [filteredStreams]);
 
-    // Memoized so AsyncVideoPlayer's URL effect (which lists buildStreamUrl in
-    // its deps) doesn't re-run on every LiveTV render. Without this, the rapid
-    // re-runs cancel + restart the load, which under the experimental MPV path
-    // could mount→unmount MpvPlayerView (launch then immediate stop).
-    const buildLiveStreamUrl = useCallback(async (channel: LiveStream): Promise<string> => {
-        try {
-            const result = await window.ipcRenderer.invoke('auth:get-credentials');
-
-            if (result.success) {
-                // M3U carries the play URL on the channel itself; Xtream keeps
-                // the classic URL (same rule the favorites probe uses — #D175).
-                const semPortal = urlDoCanalAoVivoSemPortal(result.credentials, channel);
-                if (semPortal !== null) return semPortal;
-                // Stalker portals: direct_source carries the raw cmd; the main
-                // process resolves it (create_link) into a playable URL.
-                const link = await window.ipcRenderer.invoke('stalker:create-link', {
-                    cmd: channel.direct_source
-                }) as { success: boolean; url?: string; error?: string };
-                if (link.success && link.url) return link.url;
-                throw new Error(link.error || 'Falha ao resolver o canal Stalker');
-            }
-
-            throw new Error('Credenciais não encontradas');
-        } catch (error) {
-            console.error('❌ Error building live stream URL:', error);
-            throw error;
-        }
-    }, []);
-
     // Timeshift URL builder for the replay player — same shared service the
     // EPG guide uses (main process probes the URL form + provider timezone).
     const buildReplayStreamUrl = useCallback(async (channel: LiveStream): Promise<string> => {
@@ -786,61 +483,7 @@ export function LiveTV() {
         return result.url;
     }, [replayPlayback]);
 
-    /**
-     * Prévia do canal selecionado no painel lateral.
-     *
-     * Era um ref-callback que baixava `hls.js@latest` do jsdelivr em runtime —
-     * código remoto, sem versão fixa e sem SRI, num renderer cujo preload
-     * expõe `auth:get-credentials`. Agora o hls.js vem do próprio bundle
-     * (chunk `vendor-hls`), o que também é o que permite `script-src 'self'`.
-     *
-     * Duas coisas que o callback antigo não fazia e que passam a importar
-     * porque ele deixou de depender de um CDN alcançável (antes, sem rede, a
-     * promessa rejeitava e a prévia simplesmente não existia):
-     *
-     * 1. NÃO roda enquanto o player real está aberto. Zapear pelo controle
-     *    remoto, pelo botão aleatório ou pela tecla de mídia seta os DOIS
-     *    canais (`setSelectedChannel` + `setPlayingChannel`), e dois <video>
-     *    na mesma fonte ao vivo é exatamente a armadilha do PR #344 — o
-     *    provedor entrega uma conexão só e o player de verdade fica sem stream.
-     * 2. Destrói a instância na saída. Sem isso cada troca de canal vazava um
-     *    Hls, um worker e uma conexão com o provedor.
-     */
-    useEffect(() => {
-        const videoEl = previewVideoRef.current;
-        if (!videoEl || !selectedChannel || playingChannel) return;
-        let cancelado = false;
-        let hls: Hls | null = null;
-        void (async () => {
-            try {
-                const url = await buildLiveStreamUrl(selectedChannel);
-                if (cancelado) return;
-                if (url.includes('.m3u8') && Hls.isSupported()) {
-                    hls = new Hls({ enableWorker: true, lowLatencyMode: false });
-                    hls.on(Hls.Events.ERROR, (_evt, data) => {
-                        // Prévia é enfeite: erro fatal encerra em vez de ficar
-                        // reconectando em segundo plano atrás do painel.
-                        if (data.fatal) { hls?.destroy(); hls = null; }
-                    });
-                    hls.loadSource(url);
-                    hls.attachMedia(videoEl);
-                    hls.on(Hls.Events.MANIFEST_PARSED, () => { void videoEl.play().catch(() => { }); });
-                    return;
-                }
-                if (url.includes('.m3u8') && !videoEl.canPlayType('application/vnd.apple.mpegurl')) return;
-                videoEl.src = url;
-                await videoEl.play();
-            } catch (error) {
-                console.error('Preview load error:', error);
-            }
-        })();
-        return () => {
-            cancelado = true;
-            hls?.destroy();
-            videoEl.removeAttribute('src');
-            videoEl.load();
-        };
-    }, [selectedChannel, playingChannel, buildLiveStreamUrl]);
+    usePreviewPlayer({ selectedChannel, playingChannel, previewVideoRef, buildLiveStreamUrl });
 
     // 🩺 Verificador de favoritos: sonda os canais da categoria ⭐ e marca
     // quem está fora do ar (a sonda roda no main — sem CORS). O resultado vale
@@ -870,302 +513,35 @@ export function LiveTV() {
         : [];
 
     if (loading) {
-        return (
-            <div style={{
-                position: 'relative',
-                height: '100vh',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                justifyContent: 'center'
-            }}>
-                {/* Background */}
-                <div style={{
-                    position: 'fixed',
-                    inset: 0,
-                    background: 'linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%)',
-                    zIndex: 0
-                }} />
-                <div style={{
-                    position: 'fixed',
-                    inset: 0,
-                    background: `
-                        radial-gradient(ellipse at 20% 20%, rgba(59, 130, 246, 0.15) 0%, transparent 50%),
-                        radial-gradient(ellipse at 80% 80%, rgba(var(--ns-accent-rgb), 0.1) 0%, transparent 50%)
-                    `,
-                    pointerEvents: 'none',
-                    zIndex: 0
-                }} />
-
-                <style>{`
-                    @keyframes tvPulse {
-                        0%, 100% { transform: scale(1); opacity: 1; }
-                        50% { transform: scale(1.1); opacity: 0.8; }
-                    }
-                    @keyframes ringExpand {
-                        /* The keyframe transform REPLACES the inline one, so the
-                           centering translate must ride along — without it the
-                           rings anchored top-left and drifted out of the icon. */
-                        0% { transform: translate(-50%, -50%) scale(0.8); opacity: 0.8; }
-                        100% { transform: translate(-50%, -50%) scale(2); opacity: 0; }
-                    }
-                    @keyframes shimmerLoad {
-                        0% { background-position: -200% 0; }
-                        100% { background-position: 200% 0; }
-                    }
-                    @keyframes fadeInUp {
-                        from { opacity: 0; transform: translateY(20px); }
-                        to { opacity: 1; transform: translateY(0); }
-                    }
-                    @keyframes dotPulse {
-                        0%, 80%, 100% { transform: scale(0.6); opacity: 0.4; }
-                        40% { transform: scale(1); opacity: 1; }
-                    }
-                `}</style>
-
-                {/* Animated Icon Container */}
-                <div style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    marginBottom: '40px'
-                }}>
-                    {/* Expanding Rings */}
-                    {[0, 1, 2].map((i) => (
-                        <div key={i} style={{
-                            position: 'absolute',
-                            top: '50%',
-                            left: '50%',
-                            transform: 'translate(-50%, -50%)',
-                            width: '100px',
-                            height: '100px',
-                            borderRadius: '50%',
-                            border: '2px solid rgba(59, 130, 246, 0.3)',
-                            animation: `ringExpand 2s ease-out infinite`,
-                            animationDelay: `${i * 0.5}s`
-                        }} />
-                    ))}
-
-                    {/* TV Icon */}
-                    <div style={{
-                        width: '100px',
-                        height: '100px',
-                        borderRadius: '24px',
-                        background: 'linear-gradient(135deg, #3b82f6 0%, var(--ns-accent) 100%)',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '48px',
-                        boxShadow: '0 20px 60px rgba(59, 130, 246, 0.4)',
-                        animation: 'tvPulse 2s ease-in-out infinite'
-                    }}>
-                        📺
-                    </div>
-                </div>
-
-                {/* Loading Text with Dots */}
-                <div style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: '8px',
-                    marginBottom: '60px',
-                    animation: 'fadeInUp 0.6s ease-out'
-                }}>
-                    <span style={{
-                        fontSize: '18px',
-                        fontWeight: '600',
-                        color: 'rgba(255, 255, 255, 0.9)',
-                        letterSpacing: '0.5px'
-                    }}>
-                        {t('categories', 'loadingChannels')}
-                    </span>
-                    <div style={{ display: 'flex', gap: '4px' }}>
-                        {[0, 1, 2].map((i) => (
-                            <span key={i} style={{
-                                width: '6px',
-                                height: '6px',
-                                borderRadius: '50%',
-                                background: '#3b82f6',
-                                animation: 'dotPulse 1.4s ease-in-out infinite',
-                                animationDelay: `${i * 0.2}s`
-                            }} />
-                        ))}
-                    </div>
-                </div>
-
-                {/* Skeleton Cards Preview */}
-                <div style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(3, 200px)',
-                    gap: '16px',
-                    opacity: 0.5,
-                    animation: 'fadeInUp 0.6s ease-out 0.2s both'
-                }}>
-                    {[1, 2, 3, 4, 5, 6].map((i) => (
-                        <div key={i} style={{
-                            background: 'linear-gradient(135deg, rgba(31, 41, 55, 0.6) 0%, rgba(55, 65, 81, 0.4) 100%)',
-                            borderRadius: '12px',
-                            padding: '12px 16px',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '12px',
-                            border: '1px solid rgba(255, 255, 255, 0.05)'
-                        }}>
-                            <div style={{
-                                width: '48px',
-                                height: '48px',
-                                borderRadius: '10px',
-                                background: 'linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.05) 100%)',
-                                backgroundSize: '200% 100%',
-                                animation: 'shimmerLoad 1.5s infinite'
-                            }} />
-                            <div style={{ flex: 1 }}>
-                                <div style={{
-                                    height: '12px',
-                                    width: '80%',
-                                    borderRadius: '6px',
-                                    background: 'linear-gradient(90deg, rgba(255,255,255,0.05) 0%, rgba(255,255,255,0.1) 50%, rgba(255,255,255,0.05) 100%)',
-                                    backgroundSize: '200% 100%',
-                                    animation: 'shimmerLoad 1.5s infinite',
-                                    marginBottom: '8px'
-                                }} />
-                                <div style={{
-                                    height: '8px',
-                                    width: '50%',
-                                    borderRadius: '4px',
-                                    background: 'linear-gradient(90deg, rgba(255,255,255,0.03) 0%, rgba(255,255,255,0.06) 50%, rgba(255,255,255,0.03) 100%)',
-                                    backgroundSize: '200% 100%',
-                                    animation: 'shimmerLoad 1.5s infinite'
-                                }} />
-                            </div>
-                        </div>
-                    ))}
-                </div>
-            </div>
-        );
+        return <LiveTvLoading t={t} />;
     }
+
 
     if (error) {
-        return (
-            <div style={{
-                minHeight: '100vh',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                padding: '40px 20px',
-                background: 'linear-gradient(135deg, #0a0a0f 0%, #0d0d15 50%, #0a0f1a 100%)',
-                position: 'relative',
-                overflow: 'hidden'
-            }}>
-                {/* Animated Background */}
-                <div style={{
-                    position: 'absolute',
-                    width: '400px',
-                    height: '400px',
-                    borderRadius: '50%',
-                    background: 'radial-gradient(circle, rgba(239, 68, 68, 0.2) 0%, transparent 70%)',
-                    filter: 'blur(80px)',
-                    top: '50%',
-                    left: '50%',
-                    transform: 'translate(-50%, -50%)',
-                    animation: 'pulse 4s ease-in-out infinite'
-                }} />
-
-                {/* Content */}
-                <div style={{
-                    position: 'relative',
-                    zIndex: 1,
-                    textAlign: 'center',
-                    maxWidth: '400px'
-                }}>
-                    {/* Icon */}
-                    <div style={{
-                        width: '80px',
-                        height: '80px',
-                        background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(239, 68, 68, 0.1) 100%)',
-                        borderRadius: '20px',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        margin: '0 auto 24px',
-                        border: '1px solid rgba(239, 68, 68, 0.3)'
-                    }}>
-                        <span style={{ fontSize: '36px' }}>📡</span>
-                    </div>
-
-                    {/* Title */}
-                    <h2 style={{
-                        fontSize: '24px',
-                        fontWeight: 600,
-                        color: 'white',
-                        margin: '0 0 8px 0'
-                    }}>{t('login', 'loadChannelsError')}</h2>
-
-                    {/* Error Message */}
-                    <p style={{
-                        fontSize: '14px',
-                        color: 'rgba(255,255,255,0.5)',
-                        margin: '0 0 8px 0'
-                    }}>{t('login', 'connectionErrorDetails')}</p>
-
-                    <p style={{
-                        fontSize: '13px',
-                        color: '#f87171',
-                        margin: '0 0 32px 0',
-                        padding: '12px 16px',
-                        background: 'rgba(239, 68, 68, 0.1)',
-                        borderRadius: '8px',
-                        border: '1px solid rgba(239, 68, 68, 0.2)'
-                    }}>{error === 'Not authenticated' ? t('login', 'notAuthenticated') : error}</p>
-
-                    {/* Retry Button — refaz as DUAS buscas, nesta ordem:
-                        `fetchStreams` limpa o `error` na entrada e o
-                        `fetchCategories` só escreve depois do await, então
-                        invertido o erro de categorias seria apagado. */}
-                    <button
-                        onClick={() => { void fetchStreams(); void fetchCategories(); }}
-                        style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: '8px',
-                            padding: '14px 28px',
-                            background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-                            border: 'none',
-                            borderRadius: '12px',
-                            color: 'white',
-                            fontSize: '15px',
-                            fontWeight: 600,
-                            cursor: 'pointer',
-                            boxShadow: '0 8px 32px rgba(239, 68, 68, 0.3)',
-                            transition: 'all 0.3s ease'
-                        }}
-                        onMouseOver={(e) => {
-                            e.currentTarget.style.transform = 'translateY(-2px)';
-                            e.currentTarget.style.boxShadow = '0 12px 40px rgba(239, 68, 68, 0.4)';
-                        }}
-                        onMouseOut={(e) => {
-                            e.currentTarget.style.transform = 'translateY(0)';
-                            e.currentTarget.style.boxShadow = '0 8px 32px rgba(239, 68, 68, 0.3)';
-                        }}
-                    >
-                        <span>🔄</span>
-                        {t('profile', 'tryAgain') || 'Tentar novamente'}
-                    </button>
-                </div>
-
-                <style>{`
-                    @keyframes pulse {
-                        0%, 100% { opacity: 0.5; transform: translate(-50%, -50%) scale(1); }
-                        50% { opacity: 0.8; transform: translate(-50%, -50%) scale(1.1); }
-                    }
-                `}</style>
-            </div>
-        );
+        // Refaz as DUAS buscas, nesta ordem: `fetchStreams` limpa o `error` na
+        // entrada e o `fetchCategories` só escreve depois do await, então
+        // invertido o erro de categorias seria apagado.
+        return <LiveTvError t={t} error={error} onRetry={() => { void fetchStreams(); void fetchCategories(); }} />;
     }
+
+
+    // Handlers dos cards da grade (funções simples, sem hook).
+    const toggleHidden = (stream: LiveStream) => setHiddenIds(hiddenChannelsService.toggle(String(stream.stream_id)));
+    const toggleKids = (stream: LiveStream) => {
+        profileService.toggleKidsChannel(String(stream.stream_id));
+        setKidsAllowedChannelIds(profileService.getKidsAllowedChannelIds());
+    };
+    const startHoverGuide = (stream: LiveStream, rect: DOMRect) => {
+        if (hoverGuideTimer.current) clearTimeout(hoverGuideTimer.current);
+        hoverGuideTimer.current = setTimeout(() => {
+            setHoverGuide({ streamId: stream.stream_id, epgChannelId: stream.epg_channel_id || '', name: stream.name, x: rect.right + 10, y: rect.top });
+        }, 450);
+    };
+    const endHoverGuide = () => {
+        if (hoverGuideTimer.current) clearTimeout(hoverGuideTimer.current);
+        hoverGuideTimer.current = null;
+        setHoverGuide(null);
+    };
 
     return (
         <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
@@ -1200,155 +576,27 @@ export function LiveTV() {
                 placeholder={t('login', 'searchChannels')}
             />
             {/* Toolbar: Multi-view + sort, grouped and aligned, left of the search. */}
-            <div style={{
-                position: 'absolute', top: 22, right: 84, zIndex: 20,
-                display: 'flex', alignItems: 'center', gap: 10,
-            }}>
-                <button
-                    onClick={() => setShowMultiView(true)}
-                    title={t('liveTV', 'multiViewHint')}
-                    style={{
-                        padding: '9px 16px',
-                        borderRadius: 12,
-                        border: '1px solid rgba(var(--ns-accent-rgb), 0.5)',
-                        background: 'rgba(var(--ns-accent-rgb), 0.15)',
-                        color: 'var(--ns-accent-light)',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    🔲 {t('liveTV', 'multiView')}
-                </button>
-                {favoriteChannelIds.size > 0 && (
-                    <button
-                        onClick={() => setShowFavMosaic(true)}
-                        title={t('favMosaic', 'hint')}
-                        style={{
-                            padding: '9px 16px',
-                            borderRadius: 12,
-                            border: '1px solid rgba(var(--ns-accent-rgb), 0.5)',
-                            background: 'rgba(var(--ns-accent-rgb), 0.15)',
-                            color: 'var(--ns-accent-light)',
-                            fontSize: 13,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                        }}
-                    >
-                        🧩 {t('favMosaic', 'title')}
-                    </button>
-                )}
-                {selectedCategory === 'FAVORITES' && (
-                    <button
-                        onClick={() => { void favCheck.check(filteredStreams); }}
-                        disabled={favCheck.busy}
-                        title={t('liveTV', 'favCheckHint').replace('{n}', String(FAV_CHECK_LIMIT))}
-                        style={{
-                            padding: '8px 14px',
-                            borderRadius: 10,
-                            border: '1px solid rgba(255,255,255,0.15)',
-                            background: 'rgba(255,255,255,0.06)',
-                            color: 'rgba(255,255,255,0.7)',
-                            fontSize: 13,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                        }}
-                    >
-                        {favCheck.busy ? `⏳ ${t('liveTV', 'favChecking')}` : favCheck.msg || `🩺 ${t('liveTV', 'favCheck')}`}
-                    </button>
-                )}
-                <button
-                    onClick={() => {
-                        const next = !groupVariants;
-                        setGroupVariantsState(next);
-                        if (next) localStorage.removeItem('neostream_group_variants');
-                        else localStorage.setItem('neostream_group_variants', 'off');
-                    }}
-                    title={t('liveTV', 'groupVariantsHint')}
-                    style={{
-                        padding: '8px 14px',
-                        borderRadius: 10,
-                        border: groupVariants ? '1px solid rgba(var(--ns-accent-rgb), 0.5)' : '1px solid rgba(255,255,255,0.15)',
-                        background: groupVariants ? 'rgba(var(--ns-accent-rgb), 0.15)' : 'rgba(255,255,255,0.06)',
-                        color: groupVariants ? 'var(--ns-accent-light)' : 'rgba(255,255,255,0.7)',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    🧬 FHD/HD/SD
-                </button>
-                <button
-                    onClick={() => {
-                        const pool = filteredStreams.filter(s => s.stream_id !== playingChannel?.stream_id);
-                        const list = pool.length > 0 ? pool : filteredStreams;
-                        if (list.length === 0) return;
-                        const target = list[Math.floor(Math.random() * list.length)];
-                        setSelectedChannel(target);
-                        setPlayingChannel(target);
-                    }}
-                    title={t('liveTV', 'randomZapHint')}
-                    style={{
-                        padding: '8px 14px',
-                        borderRadius: 10,
-                        border: '1px solid rgba(255,255,255,0.15)',
-                        background: 'rgba(255,255,255,0.06)',
-                        color: 'rgba(255,255,255,0.7)',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    🎲
-                </button>
-                <button
-                    onClick={() => {
-                        const next = !onlyWithEpg;
-                        setOnlyWithEpgState(next);
-                        if (next) localStorage.setItem('neostream_live_only_epg', 'on');
-                        else localStorage.removeItem('neostream_live_only_epg');
-                    }}
-                    title={t('liveTV', 'onlyEpgHint')}
-                    style={{
-                        padding: '8px 14px',
-                        borderRadius: 10,
-                        border: onlyWithEpg ? '1px solid rgba(var(--ns-accent-rgb), 0.5)' : '1px solid rgba(255,255,255,0.15)',
-                        background: onlyWithEpg ? 'rgba(var(--ns-accent-rgb), 0.15)' : 'rgba(255,255,255,0.06)',
-                        color: onlyWithEpg ? 'var(--ns-accent-light)' : 'rgba(255,255,255,0.7)',
-                        fontSize: 13,
-                        fontWeight: 700,
-                        cursor: 'pointer',
-                        whiteSpace: 'nowrap',
-                    }}
-                >
-                    📅 EPG
-                </button>
-                {(hiddenIds.size > 0 || showHidden) && (
-                    <button
-                        onClick={() => setShowHidden(v => !v)}
-                        title={t('liveTV', 'hiddenHint')}
-                        style={{
-                            padding: '8px 14px',
-                            borderRadius: 10,
-                            border: showHidden ? '1px solid rgba(var(--ns-accent-rgb), 0.5)' : '1px solid rgba(255,255,255,0.15)',
-                            background: showHidden ? 'rgba(var(--ns-accent-rgb), 0.15)' : 'rgba(255,255,255,0.06)',
-                            color: showHidden ? 'var(--ns-accent-light)' : 'rgba(255,255,255,0.7)',
-                            fontSize: 13,
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            whiteSpace: 'nowrap',
-                        }}
-                    >
-                        🙈 {hiddenIds.size}
-                    </button>
-                )}
-                <SortSelect value={sortBy} onChange={setSortBy} withRating={false} withMyWatch inline />
-            </div>
+            <LiveTvToolbar
+                t={t}
+                filteredStreams={filteredStreams}
+                playingChannel={playingChannel}
+                hasFavorites={favoriteChannelIds.size > 0}
+                favoritesSelected={selectedCategory === 'FAVORITES'}
+                favCheck={favCheck}
+                groupVariants={groupVariants}
+                setGroupVariantsState={setGroupVariantsState}
+                onlyWithEpg={onlyWithEpg}
+                setOnlyWithEpgState={setOnlyWithEpgState}
+                hiddenCount={hiddenIds.size}
+                showHidden={showHidden}
+                setShowHidden={setShowHidden}
+                sortBy={sortBy}
+                setSortBy={setSortBy}
+                setSelectedChannel={setSelectedChannel}
+                setPlayingChannel={setPlayingChannel}
+                onOpenMultiView={() => setShowMultiView(true)}
+                onOpenFavMosaic={() => setShowFavMosaic(true)}
+            />
             <CategoryMenu
                 onSelectCategory={setSelectedCategory}
                 selectedCategory={selectedCategory}
@@ -1363,457 +611,23 @@ export function LiveTV() {
                 `useWindowedGrid`. */}
             <div style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, overflowY: 'auto', paddingTop: '40px' }}>
                 {selectedChannel && (
-                    <div style={{
-                        padding: '24px 20px 24px 60px',
-                        marginBottom: '24px',
-                        background: 'linear-gradient(135deg, rgba(17, 24, 39, 0.98) 0%, rgba(31, 41, 55, 0.95) 50%, rgba(17, 24, 39, 0.98) 100%)',
-                        borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
-                        animation: 'slideDown 0.4s cubic-bezier(0.4, 0, 0.2, 1)',
-                        backdropFilter: 'blur(20px)'
-                    }}>
-                        <style>{`
-                            @keyframes slideDown {
-                                from { opacity: 0; transform: translateY(-20px); }
-                                to { opacity: 1; transform: translateY(0); }
-                            }
-                            @keyframes fadeInScale {
-                                from { opacity: 0; transform: scale(0.95); }
-                                to { opacity: 1; transform: scale(1); }
-                            }
-                            @keyframes shimmer {
-                                0% { background-position: -200% 0; }
-                                100% { background-position: 200% 0; }
-                            }
-                            @keyframes progressGlow {
-                                0%, 100% { box-shadow: 0 0 8px rgba(59, 130, 246, 0.5); }
-                                50% { box-shadow: 0 0 16px rgba(59, 130, 246, 0.8); }
-                            }
-                            @keyframes pulse {
-                                0%, 100% { opacity: 1; }
-                                50% { opacity: 0.6; }
-                            }
-                            @keyframes liveGlow {
-                                0%, 100% { box-shadow: 0 0 10px rgba(239, 68, 68, 0.6), 0 0 20px rgba(239, 68, 68, 0.4); }
-                                50% { box-shadow: 0 0 20px rgba(239, 68, 68, 0.8), 0 0 40px rgba(239, 68, 68, 0.5); }
-                            }
-                            @keyframes liveDot {
-                                0%, 100% { opacity: 1; transform: scale(1); }
-                                50% { opacity: 0.5; transform: scale(0.7); }
-                            }
-                            @keyframes slideUp {
-                                from { opacity: 0; transform: translateY(20px); }
-                                to { opacity: 1; transform: translateY(0); }
-                            }
-                            .epg-program-item {
-                                animation: slideUp 0.4s ease-out forwards;
-                            }
-                            .epg-item { transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); }
-                            .epg-item:hover { transform: translateX(8px); background: rgba(255, 255, 255, 0.1) !important; }
-                            .preview-container { flex: 1; min-width: 0; }
-                            .epg-container { flex: 1; min-width: 0; }
-                            @media (max-width: 1200px) {
-                                .preview-epg-wrapper { flex-direction: column !important; }
-                                .preview-container, .epg-container { flex: none !important; width: 100% !important; }
-                            }
-                        `}</style>
-
-                        {/* Channel Title */}
-                        <h2 style={{
-                            fontSize: 'clamp(24px, 3vw, 32px)',
-                            fontWeight: '800',
-                            background: 'linear-gradient(135deg, #ffffff 0%, #94a3b8 100%)',
-                            WebkitBackgroundClip: 'text',
-                            WebkitTextFillColor: 'transparent',
-                            marginBottom: '20px',
-                            letterSpacing: '-0.5px',
-                            animation: 'fadeInScale 0.5s ease-out'
-                        }}>
-                            {selectedChannel.name}
-                        </h2>
-
-                        <div className="preview-epg-wrapper" style={{ display: 'flex', gap: '24px', alignItems: 'flex-start' }}>
-                            {/* Preview Video Container - 50% */}
-                            <div className="preview-container" style={{ animation: 'fadeInScale 0.5s ease-out 0.1s both' }}>
-                                <div style={{
-                                    width: '100%',
-                                    aspectRatio: '16/9',
-                                    borderRadius: '16px',
-                                    overflow: 'hidden',
-                                    position: 'relative',
-                                    marginBottom: '20px',
-                                    boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.5)',
-                                    border: '1px solid rgba(255, 255, 255, 0.1)'
-                                }}>
-                                    <video
-                                        id="preview-video"
-                                        key={selectedChannel.stream_id}
-                                        ref={previewVideoRef}
-                                        autoPlay
-                                        muted
-                                        playsInline
-                                        style={{ width: '100%', height: '100%', objectFit: 'cover', background: 'transparent' }}
-                                    />
-                                    {/* Live Badge */}
-                                    <div style={{
-                                        position: 'absolute',
-                                        top: '16px',
-                                        right: '16px',
-                                        background: 'linear-gradient(135deg, #ef4444 0%, #b91c1c 100%)',
-                                        padding: '8px 16px',
-                                        borderRadius: '24px',
-                                        fontSize: '11px',
-                                        fontWeight: '700',
-                                        color: 'white',
-                                        textTransform: 'uppercase',
-                                        letterSpacing: '1.5px',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '8px',
-                                        animation: 'liveGlow 2s ease-in-out infinite'
-                                    }}>
-                                        <span style={{
-                                            width: '8px',
-                                            height: '8px',
-                                            background: 'white',
-                                            borderRadius: '50%',
-                                            animation: 'liveDot 1s ease-in-out infinite'
-                                        }} />
-                                        {t('liveTV', 'live')}
-                                    </div>
-                                </div>
-
-                                {/* Buttons */}
-                                <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
-                                    {(variantsResult.variantsOf.get(String(selectedChannel.stream_id)) ?? []).map(variant => (
-                                        <button
-                                            key={variant.stream_id}
-                                            title={variant.name}
-                                            onClick={() => {
-                                                setPlayingChannel(variant);
-                                                setSelectedChannel(null);
-                                            }}
-                                            style={{
-                                                padding: '14px 18px',
-                                                background: 'rgba(255, 255, 255, 0.08)',
-                                                color: 'white',
-                                                fontWeight: '700',
-                                                fontSize: '13px',
-                                                borderRadius: '12px',
-                                                border: '1px solid rgba(255, 255, 255, 0.15)',
-                                                cursor: 'pointer',
-                                            }}
-                                        >
-                                            {qualityLabel(variant.name)}
-                                        </button>
-                                    ))}
-                                    <button
-                                        onClick={() => {
-                                            setPlayingChannel(selectedChannel);
-                                            setSelectedChannel(null);
-                                        }}
-                                        style={{
-                                            flex: '1 1 auto',
-                                            minWidth: '150px',
-                                            padding: '14px 32px',
-                                            background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-                                            color: 'white',
-                                            fontWeight: '700',
-                                            fontSize: '15px',
-                                            borderRadius: '12px',
-                                            border: 'none',
-                                            cursor: 'pointer',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            gap: '10px',
-                                            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                                            boxShadow: '0 10px 30px -5px rgba(59, 130, 246, 0.5)'
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            e.currentTarget.style.transform = 'translateY(-2px) scale(1.02)';
-                                            e.currentTarget.style.boxShadow = '0 15px 40px -5px rgba(59, 130, 246, 0.6)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            e.currentTarget.style.transform = 'translateY(0) scale(1)';
-                                            e.currentTarget.style.boxShadow = '0 10px 30px -5px rgba(59, 130, 246, 0.5)';
-                                        }}
-                                    >
-                                        <span style={{ fontSize: '18px' }}>▶</span> {t('liveTV', 'watchNow')}
-                                    </button>
-
-                                    {currentProgram && isRestartable(currentProgram, selectedChannel) && (
-                                        <button
-                                            onClick={() => setReplayPlayback({ channel: selectedChannel, program: currentProgram })}
-                                            title={currentProgram.title}
-                                            style={{
-                                                padding: '14px 18px',
-                                                background: 'rgba(var(--ns-accent-rgb), 0.18)',
-                                                color: 'var(--ns-accent-light)',
-                                                fontWeight: '700',
-                                                fontSize: '13px',
-                                                borderRadius: '12px',
-                                                border: '1px solid rgba(var(--ns-accent-rgb), 0.4)',
-                                                cursor: 'pointer',
-                                            }}
-                                        >
-                                            ⏮ {t('liveTV', 'restartProgram')}
-                                        </button>
-                                    )}
-
-                                    <button
-                                        onClick={() => {
-                                            const id = String(selectedChannel.stream_id);
-                                            if (favoriteChannelIds.has(id)) {
-                                                favoritesService.remove(id, 'channel');
-                                            } else {
-                                                favoritesService.add({
-                                                    id,
-                                                    type: 'channel',
-                                                    title: selectedChannel.name,
-                                                    poster: selectedChannel.stream_icon || '',
-                                                    streamId: selectedChannel.stream_id
-                                                });
-                                            }
-                                            setFavoriteChannelIds(new Set(
-                                                favoritesService.getAll().filter(f => f.type === 'channel').map(f => f.id)));
-                                        }}
-                                        title={favoriteChannelIds.has(String(selectedChannel.stream_id))
-                                            ? t('liveTV', 'unfavoriteChannel')
-                                            : t('liveTV', 'favoriteChannel')}
-                                        style={{
-                                            padding: '14px 20px',
-                                            background: favoriteChannelIds.has(String(selectedChannel.stream_id))
-                                                ? 'rgba(251, 191, 36, 0.2)'
-                                                : 'rgba(255, 255, 255, 0.05)',
-                                            color: favoriteChannelIds.has(String(selectedChannel.stream_id)) ? '#fbbf24' : 'rgba(255, 255, 255, 0.9)',
-                                            fontWeight: '600',
-                                            fontSize: '17px',
-                                            borderRadius: '12px',
-                                            border: favoriteChannelIds.has(String(selectedChannel.stream_id))
-                                                ? '1px solid rgba(251, 191, 36, 0.5)'
-                                                : '1px solid rgba(255, 255, 255, 0.15)',
-                                            cursor: 'pointer',
-                                            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)'
-                                        }}
-                                    >
-                                        {favoriteChannelIds.has(String(selectedChannel.stream_id)) ? '⭐' : '☆'}
-                                    </button>
-
-                                    <button
-                                        onClick={() => {
-                                            void window.ipcRenderer.invoke('web-remote:play-on-mobile', {
-                                                streamId: selectedChannel.stream_id,
-                                                name: selectedChannel.name
-                                            }).then((result: { success?: boolean; delivered?: number; status?: string }) => {
-                                                setSendMobileMsg(t('common', mobilePushMessageKey(result)));
-                                                setTimeout(() => setSendMobileMsg(''), 4000);
-                                            }).catch(() => undefined);
-                                        }}
-                                        title={t('liveTV', 'sendToPhone')}
-                                        style={{
-                                            padding: '14px 20px',
-                                            background: 'rgba(255, 255, 255, 0.05)',
-                                            color: 'rgba(255, 255, 255, 0.9)',
-                                            fontWeight: '600',
-                                            fontSize: '17px',
-                                            borderRadius: '12px',
-                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                            cursor: 'pointer',
-                                        }}
-                                    >
-                                        📱
-                                    </button>
-
-                                    {sendMobileMsg && (
-                                        <span style={{ alignSelf: 'center', color: 'rgba(255,255,255,0.75)', fontSize: '12px' }}>
-                                            {sendMobileMsg}
-                                        </span>
-                                    )}
-
-                                    <button
-                                        onClick={() => setSelectedChannel(null)}
-                                        style={{
-                                            padding: '14px 24px',
-                                            background: 'rgba(255, 255, 255, 0.05)',
-                                            color: 'rgba(255, 255, 255, 0.9)',
-                                            fontWeight: '600',
-                                            fontSize: '15px',
-                                            borderRadius: '12px',
-                                            border: '1px solid rgba(255, 255, 255, 0.15)',
-                                            cursor: 'pointer',
-                                            transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                                            backdropFilter: 'blur(10px)'
-                                        }}
-                                        onMouseEnter={(e) => {
-                                            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.12)';
-                                            e.currentTarget.style.transform = 'translateY(-2px)';
-                                        }}
-                                        onMouseLeave={(e) => {
-                                            e.currentTarget.style.background = 'rgba(255, 255, 255, 0.05)';
-                                            e.currentTarget.style.transform = 'translateY(0)';
-                                        }}
-                                    >
-                                        ✕ {t('liveTV', 'close')}
-                                    </button>
-                                </div>
-                            </div>
-
-                            {/* EPG Schedule Panel - 50% */}
-                            <div className="epg-container" style={{
-                                background: 'linear-gradient(145deg, rgba(30, 41, 59, 0.8) 0%, rgba(15, 23, 42, 0.9) 100%)',
-                                borderRadius: '16px',
-                                padding: 'clamp(16px, 2vw, 24px)',
-                                border: '1px solid rgba(255, 255, 255, 0.08)',
-                                backdropFilter: 'blur(20px)',
-                                animation: 'fadeInScale 0.5s ease-out 0.2s both',
-                                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.4)',
-                                height: 'fit-content'
-                            }}>
-                                <h3 style={{
-                                    fontSize: 'clamp(16px, 2vw, 18px)',
-                                    fontWeight: '700',
-                                    color: 'white',
-                                    marginBottom: '20px',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    gap: '10px'
-                                }}>
-                                    <span style={{
-                                        background: 'linear-gradient(135deg, #3b82f6 0%, var(--ns-accent) 100%)',
-                                        padding: '8px',
-                                        borderRadius: '10px',
-                                        display: 'flex',
-                                        boxShadow: '0 4px 15px rgba(59, 130, 246, 0.3)'
-                                    }}>📺</span>
-                                    {t('liveTV', 'scheduleTitle')}
-                                </h3>
-
-                                {currentProgram ? (
-                                    <>
-                                        {/* Current Program */}
-                                        <div style={{
-                                            marginBottom: '20px',
-                                            padding: 'clamp(14px, 2vw, 20px)',
-                                            background: 'linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(var(--ns-accent-rgb), 0.1) 100%)',
-                                            borderRadius: '14px',
-                                            border: '1px solid rgba(59, 130, 246, 0.25)',
-                                            position: 'relative',
-                                            overflow: 'hidden'
-                                        }}>
-                                            <div style={{
-                                                position: 'absolute',
-                                                top: 0, left: 0, right: 0, bottom: 0,
-                                                background: 'linear-gradient(90deg, transparent, rgba(255,255,255,0.03), transparent)',
-                                                backgroundSize: '200% 100%',
-                                                animation: 'shimmer 3s infinite',
-                                                pointerEvents: 'none'
-                                            }} />
-
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
-                                                <span style={{
-                                                    width: '10px',
-                                                    height: '10px',
-                                                    background: '#ef4444',
-                                                    borderRadius: '50%',
-                                                    animation: 'pulse 1.5s ease-in-out infinite',
-                                                    boxShadow: '0 0 10px rgba(239, 68, 68, 0.6)'
-                                                }} />
-                                                <span style={{ fontSize: '12px', color: '#93c5fd', fontWeight: '700', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                                                    {t('liveTV', 'nowPlaying')}
-                                                </span>
-                                            </div>
-
-                                            <div style={{ fontSize: 'clamp(14px, 1.5vw, 18px)', color: 'white', fontWeight: '700', marginBottom: '8px', lineHeight: '1.4' }}>
-                                                {currentProgram.title}
-                                            </div>
-
-                                            <div style={{ fontSize: '13px', color: 'rgba(148, 163, 184, 1)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                                <span>🕐</span>
-                                                {epgService.formatTime(currentProgram.start)} - {epgService.formatTime(currentProgram.end)}
-                                            </div>
-
-                                            {/* Progress Bar */}
-                                            <div key={`progress-${progressTick}`} style={{ width: '100%', height: '6px', background: 'rgba(255, 255, 255, 0.1)', borderRadius: '3px', overflow: 'hidden' }}>
-                                                <div style={{
-                                                    width: `${epgService.getProgramProgress(currentProgram)}%`,
-                                                    height: '100%',
-                                                    background: 'linear-gradient(90deg, #3b82f6 0%, var(--ns-accent) 100%)',
-                                                    borderRadius: '3px',
-                                                    transition: 'width 1s ease',
-                                                    animation: 'progressGlow 2s ease-in-out infinite'
-                                                }} />
-                                            </div>
-                                        </div>
-
-                                        {/* Upcoming Programs */}
-                                        <UpNextList programs={upcomingPrograms} heading={t('liveTV', 'upNext')} />
-                                    </>
-                                ) : (
-                                    <div style={{ textAlign: 'center', padding: '40px 20px', color: 'rgba(148, 163, 184, 0.8)' }}>
-                                        <div style={{ fontSize: '48px', marginBottom: '16px', filter: 'grayscale(0.3)' }}>📺</div>
-                                        <div style={{ fontWeight: '500' }}>{t('liveTV', 'noScheduleInfo')}</div>
-                                    </div>
-                                )}
-
-                                {/* Replay (catch-up): recent past programs on archive channels */}
-                                {replayablePrograms.length > 0 && (
-                                    <div style={{ marginTop: '20px' }}>
-                                        <div style={{ fontSize: '13px', color: 'rgba(148, 163, 184, 1)', marginBottom: '14px', fontWeight: '600', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                                            ⏪ {t('guide', 'replay')}
-                                        </div>
-                                        {replayablePrograms.map((program, index) => (
-                                            <div
-                                                key={program.id || `${program.start}-${index}`}
-                                                className="epg-item epg-program-item"
-                                                style={{
-                                                    marginBottom: '10px',
-                                                    padding: 'clamp(10px, 1.5vw, 14px) clamp(12px, 1.5vw, 16px)',
-                                                    background: 'rgba(var(--ns-accent-rgb), 0.05)',
-                                                    borderRadius: '10px',
-                                                    border: '1px solid rgba(255, 255, 255, 0.05)',
-                                                    borderLeft: '3px solid rgba(var(--ns-accent-rgb), 0.5)',
-                                                    display: 'flex',
-                                                    alignItems: 'center',
-                                                    gap: '12px',
-                                                    animationDelay: `${index * 0.1}s`
-                                                }}
-                                            >
-                                                <div style={{ flex: 1, minWidth: 0 }}>
-                                                    <div style={{ fontSize: 'clamp(12px, 1.2vw, 14px)', color: 'white', fontWeight: '500', marginBottom: '6px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                                        {program.title}
-                                                    </div>
-                                                    <div style={{ fontSize: '12px', color: 'rgba(148, 163, 184, 0.8)', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                        <span style={{ opacity: 0.7 }}>🕐</span>
-                                                        {epgService.formatTime(program.start)} - {epgService.formatTime(program.end)}
-                                                    </div>
-                                                </div>
-                                                <button
-                                                    title={t('guide', 'replayOf').replace('{title}', program.title)}
-                                                    onClick={() => setReplayPlayback({ channel: selectedChannel!, program })}
-                                                    style={{
-                                                        flexShrink: 0,
-                                                        padding: '8px 14px',
-                                                        background: 'rgba(var(--ns-accent-rgb), 0.18)',
-                                                        color: 'var(--ns-accent-light)',
-                                                        border: '1px solid rgba(var(--ns-accent-rgb), 0.4)',
-                                                        borderRadius: '8px',
-                                                        fontSize: '12px',
-                                                        fontWeight: 600,
-                                                        cursor: 'pointer',
-                                                        transition: 'background 0.2s ease'
-                                                    }}
-                                                    onMouseEnter={(e) => { e.currentTarget.style.background = 'rgba(var(--ns-accent-rgb), 0.32)'; }}
-                                                    onMouseLeave={(e) => { e.currentTarget.style.background = 'rgba(var(--ns-accent-rgb), 0.18)'; }}
-                                                >
-                                                    ▶ {t('guide', 'replay')}
-                                                </button>
-                                            </div>
-                                        ))}
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    </div>
+                    <LiveTvSelectedPanel
+                        t={t}
+                        selectedChannel={selectedChannel}
+                        qualityVariants={variantsResult.variantsOf.get(String(selectedChannel.stream_id)) ?? []}
+                        previewVideoRef={previewVideoRef}
+                        currentProgram={currentProgram}
+                        upcomingPrograms={upcomingPrograms}
+                        progressTick={progressTick}
+                        replayablePrograms={replayablePrograms}
+                        favoriteChannelIds={favoriteChannelIds}
+                        setFavoriteChannelIds={setFavoriteChannelIds}
+                        sendMobileMsg={sendMobileMsg}
+                        setSendMobileMsg={setSendMobileMsg}
+                        setSelectedChannel={setSelectedChannel}
+                        setPlayingChannel={setPlayingChannel}
+                        setReplayPlayback={setReplayPlayback}
+                    />
                 )}
 
                 {hoverGuide && (
@@ -1828,53 +642,7 @@ export function LiveTV() {
                 )}
 
                 <div ref={scrollContainerRef} className="livetv-scroll-container p-8" style={{ paddingLeft: '60px', position: 'relative', zIndex: 1, height: 'calc(100vh - 120px)', overflowY: 'auto', paddingRight: '8px', scrollbarWidth: 'thin', scrollbarColor: 'rgba(var(--ns-accent-rgb), 0.4) transparent' }}>
-                    <style>{`
-                        .channel-card {
-                            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-                            transform-origin: center;
-                            animation: channelFadeIn 0.4s ease backwards;
-                        }
-                        @keyframes channelFadeIn {
-                            from { opacity: 0; transform: translateY(10px) scale(0.98); }
-                            to { opacity: 1; transform: translateY(0) scale(1); }
-                        }
-                        .channel-card:hover {
-                            transform: translateY(-4px) scale(1.02);
-                            background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(31, 41, 55, 0.95) 100%) !important;
-                            border-color: rgba(59, 130, 246, 0.4) !important;
-                            box-shadow: 0 15px 40px -10px rgba(59, 130, 246, 0.35);
-                        }
-                        .channel-card:hover .channel-logo { transform: scale(1.1); }
-                        .channel-logo { transition: transform 0.3s ease; }
-                        .channel-card:active { transform: translateY(-2px) scale(0.98); }
-                        .channels-grid {
-                            display: grid;
-                            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-                            gap: 16px;
-                            overflow: hidden;
-                            padding-right: 8px;
-                        }
-                        @media (max-width: 1200px) {
-                            .channels-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-                        }
-                        @media (max-width: 768px) {
-                            .channels-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-                        }
-                        @media (max-width: 480px) {
-                            .channels-grid { grid-template-columns: 1fr; }
-                        }
-                        /* LiveTV Scrollbar Styling */
-                        .livetv-scroll-container::-webkit-scrollbar {
-                            width: 6px;
-                        }
-                        .livetv-scroll-container::-webkit-scrollbar-track {
-                            background: transparent;
-                        }
-                        .livetv-scroll-container::-webkit-scrollbar-thumb {
-                            background: linear-gradient(180deg, var(--ns-accent), var(--ns-accent-grad-to));
-                            border-radius: 3px;
-                        }
-                    `}</style>
+                    <style>{LIVE_GRID_CSS}</style>
 
                     {filteredStreams.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '60px 20px' }}>
@@ -1888,152 +656,21 @@ export function LiveTV() {
                                 <div data-spacer="true" style={{ gridColumn: '1 / -1', height: gridWindow.topSpacer }} />
                             )}
                             {filteredStreams.slice(windowStart, windowEnd).map((stream) => (
-                                <div
+                                <LiveTvChannelCard
                                     key={stream.stream_id}
-                                    onClick={() => setSelectedChannel(stream)}
-                                    onContextMenu={(e) => {
-                                        e.preventDefault();
-                                        setHiddenIds(hiddenChannelsService.toggle(String(stream.stream_id)));
-                                    }}
-                                    title={t('liveTV', showHidden ? 'unhideHint' : 'hideHint')}
-                                    onMouseEnter={(e) => {
-                                        const rect = e.currentTarget.getBoundingClientRect();
-                                        if (hoverGuideTimer.current) clearTimeout(hoverGuideTimer.current);
-                                        hoverGuideTimer.current = setTimeout(() => {
-                                            setHoverGuide({ streamId: stream.stream_id, epgChannelId: stream.epg_channel_id || '', name: stream.name, x: rect.right + 10, y: rect.top });
-                                        }, 450);
-                                    }}
-                                    onMouseLeave={() => {
-                                        if (hoverGuideTimer.current) clearTimeout(hoverGuideTimer.current);
-                                        hoverGuideTimer.current = null;
-                                        setHoverGuide(null);
-                                    }}
-                                    className="channel-card"
-                                    style={{
-                                        background: selectedChannel?.stream_id === stream.stream_id
-                                            ? 'linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(55, 65, 81, 1) 100%)'
-                                            : 'linear-gradient(135deg, rgba(31, 41, 55, 0.8) 0%, rgba(55, 65, 81, 0.9) 100%)',
-                                        padding: '12px 16px',
-                                        borderRadius: '12px',
-                                        border: selectedChannel?.stream_id === stream.stream_id
-                                            ? '1px solid rgba(59, 130, 246, 0.5)'
-                                            : '1px solid rgba(255, 255, 255, 0.06)',
-                                        cursor: 'pointer',
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        gap: '16px'
-                                    }}
-                                >
-                                    <div
-                                        className="channel-logo"
-                                        style={{
-                                            position: 'relative',
-                                            width: '56px',
-                                            height: '56px',
-                                            background: 'linear-gradient(145deg, rgba(55, 65, 81, 1) 0%, rgba(31, 41, 55, 1) 100%)',
-                                            borderRadius: '10px',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            overflow: 'hidden',
-                                            flexShrink: 0,
-                                            boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)'
-                                        }}
-                                    >
-                                        {stream.tv_archive === 1 && (
-                                            <span
-                                                title={t('liveTV', 'catchupBadge')}
-                                                style={{
-                                                    position: 'absolute', top: 2, right: 2, zIndex: 1,
-                                                    fontSize: 10, lineHeight: 1, padding: '2px 4px',
-                                                    borderRadius: 6,
-                                                    background: 'rgba(var(--ns-accent-rgb), 0.85)',
-                                                    color: 'white'
-                                                }}
-                                            >
-                                                ⏪
-                                            </span>
-                                        )}
-                                        {stream.stream_icon ? (
-                                            <LazyImage
-                                                src={stream.stream_icon}
-                                                alt=""
-                                                style={{ width: '100%', height: '100%', objectFit: 'contain', padding: '4px' }}
-                                                fallback={(
-                                                    <div style={{
-                                                        width: '100%',
-                                                        height: '100%',
-                                                        background: 'linear-gradient(135deg, #3b82f6 0%, var(--ns-accent) 100%)',
-                                                        display: 'flex',
-                                                        alignItems: 'center',
-                                                        justifyContent: 'center',
-                                                        fontSize: '20px'
-                                                    }}>📺</div>
-                                                )}
-                                            />
-                                        ) : (
-                                            <div style={{
-                                                width: '100%',
-                                                height: '100%',
-                                                background: 'linear-gradient(135deg, #3b82f6 0%, var(--ns-accent) 100%)',
-                                                display: 'flex',
-                                                alignItems: 'center',
-                                                justifyContent: 'center',
-                                                fontSize: '20px'
-                                            }}>📺</div>
-                                        )}
-                                    </div>
-                                    <div style={{ flex: 1, minWidth: 0 }}>
-                                        <p style={{
-                                            color: selectedChannel?.stream_id === stream.stream_id ? '#93c5fd' : 'rgba(229, 231, 235, 1)',
-                                            fontSize: '14px',
-                                            fontWeight: selectedChannel?.stream_id === stream.stream_id ? '600' : '500',
-                                            whiteSpace: 'nowrap',
-                                            overflow: 'hidden',
-                                            textOverflow: 'ellipsis',
-                                            letterSpacing: '-0.2px'
-                                        }}>
-                                            {stream.name}
-                                        </p>
-                                        {favCheck.deadIds.has(String(stream.stream_id)) && (
-                                            <span style={{ color: '#f87171', fontSize: 11, fontWeight: 800 }}>⚠ {t('liveTV', 'offAir')}</span>
-                                        )}
-                                    </div>
-                                    {!isKidsProfile && hasKidsProfiles && (
-                                        <button
-                                            onClick={(e) => {
-                                                e.stopPropagation();
-                                                profileService.toggleKidsChannel(String(stream.stream_id));
-                                                setKidsAllowedChannelIds(profileService.getKidsAllowedChannelIds());
-                                            }}
-                                            title={t('liveTV', 'kidsToggleHint')}
-                                            style={{
-                                                flexShrink: 0,
-                                                width: 26,
-                                                height: 26,
-                                                borderRadius: 8,
-                                                border: 'none',
-                                                cursor: 'pointer',
-                                                fontSize: 13,
-                                                background: kidsAllowedChannelIds.has(String(stream.stream_id))
-                                                    ? 'rgba(34, 197, 94, 0.35)'
-                                                    : 'rgba(255, 255, 255, 0.08)'
-                                            }}
-                                        >
-                                            👶
-                                        </button>
-                                    )}
-                                    {selectedChannel?.stream_id === stream.stream_id && (
-                                        <div style={{
-                                            width: '8px',
-                                            height: '8px',
-                                            background: '#3b82f6',
-                                            borderRadius: '50%',
-                                            boxShadow: '0 0 10px rgba(59, 130, 246, 0.6)',
-                                            animation: 'pulse 2s ease-in-out infinite'
-                                        }} />
-                                    )}
-                                </div>
+                                    t={t}
+                                    stream={stream}
+                                    selected={selectedChannel?.stream_id === stream.stream_id}
+                                    dead={favCheck.deadIds.has(String(stream.stream_id))}
+                                    showHidden={showHidden}
+                                    canToggleKids={!isKidsProfile && hasKidsProfiles}
+                                    kidsAllowed={kidsAllowedChannelIds.has(String(stream.stream_id))}
+                                    onSelect={setSelectedChannel}
+                                    onToggleHidden={toggleHidden}
+                                    onToggleKids={toggleKids}
+                                    onHoverStart={startHoverGuide}
+                                    onHoverEnd={endHoverGuide}
+                                />
                             ))}
                             {gridWindow.bottomSpacer > 0 && (
                                 <div data-spacer="true" style={{ gridColumn: '1 / -1', height: gridWindow.bottomSpacer }} />

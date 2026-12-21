@@ -47,10 +47,18 @@ describe('portão da TV ao vivo: sem categorias, a página não abre a grade', (
     })
 
     it('o "Tentar novamente" refaz a busca que quebrou', () => {
+        // A tela de erro é um componente próprio: o botão só chama `onRetry`,
+        // e é a página quem diz QUAIS buscas refazer — as duas, nesta ordem.
         const src = fonte()
-        const inicio = src.indexOf('{/* Retry Button')
+        const inicio = src.indexOf('<LiveTvError')
         expect(inicio).toBeGreaterThan(-1)
-        expect(src.slice(inicio, inicio + 600)).toContain('fetchCategories')
+        const uso = src.slice(inicio, src.indexOf('/>', inicio))
+        expect(uso).toContain('onRetry=')
+        expect(uso.indexOf('fetchStreams')).toBeGreaterThan(-1)
+        expect(uso.indexOf('fetchCategories')).toBeGreaterThan(uso.indexOf('fetchStreams'))
+
+        const tela = fs.readFileSync(path.join(__dirname, '..', 'src', 'pages', 'liveTv', 'LiveTvError.tsx'), 'utf-8')
+        expect(tela).toContain('onClick={onRetry}')
     })
 
     it('em erro a página não publica lista nenhuma (nem pro guia do celular)', () => {
