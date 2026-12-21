@@ -94,6 +94,26 @@ describe('StalkerClient: token e retentativa', () => {
         expect(auth(ult)).toBe('Bearer t2')
     })
 
+    it('token com mais de 10 minutos e renovado', async () => {
+        let tokens = 0
+        h.get.mockImplementation((url: string) => {
+            const u = String(url)
+            if (u.includes('action=handshake')) return handshakeOk(`t${++tokens}`)
+            return ok({ js: [{ id: '1', title: 'A' }] })
+        })
+        const c = novoCliente()
+        const agora = Date.now()
+        const spy = vi.spyOn(Date, 'now').mockReturnValue(agora)
+        try {
+            await c.getGenres()
+            spy.mockReturnValue(agora + 10 * 60 * 1000 + 1)
+            await c.getGenres()
+        } finally {
+            spy.mockRestore()
+        }
+        expect(tokens).toBe(2)
+    })
+
     it('duas respostas inesperadas viram erro', async () => {
         h.get.mockImplementation((url: string) =>
             String(url).includes('action=handshake') ? handshakeOk() : ok('sem json'))
@@ -172,8 +192,7 @@ describe('StalkerClient: catalogo paginado', () => {
             return ok({ js: {} })
         })
         const itens = await novoCliente().getVodItems(15)
-        expect(itens.length).toBeLessThanOrEqual(15)
-        expect(itens.length).toBeGreaterThan(0)
+        expect(itens).toHaveLength(15)
     })
 
     it('primeira pagina sem js termina sem lancar', async () => {

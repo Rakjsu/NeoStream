@@ -173,8 +173,17 @@ describe('autoUpdater: instalacao', () => {
         iniciar()
         emite('update-downloaded', infoBoa)
         expect(h.updater.quitAndInstall).not.toHaveBeenCalled()
-        await vi.advanceTimersByTimeAsync(5000)
+        await vi.advanceTimersByTimeAsync(4999)
+        expect(h.updater.quitAndInstall).not.toHaveBeenCalled()
+        await vi.advanceTimersByTimeAsync(1)
         expect(h.updater.quitAndInstall).toHaveBeenCalledWith(true, true)
+    })
+
+    it('autoInstall fora do mac baixa sozinho ao anunciar a versao', () => {
+        h.store.data.updateConfig = { autoInstall: true }
+        iniciar()
+        emite('update-available', infoBoa)
+        expect(h.updater.downloadUpdate).toHaveBeenCalledTimes(1)
     })
 })
 
@@ -255,6 +264,13 @@ describe('autoUpdater: check-now e config', () => {
         iniciar()
         const r = await invoca('update:check-now')
         expect(r).toMatchObject({ updateAvailable: true, latestVersion: '4.52.0' })
+        expect((h.store.data.updateConfig as { lastCheck: number }).lastCheck).toBeGreaterThan(0)
+    })
+
+    it('update-not-available avisa a tela e grava lastCheck', () => {
+        iniciar()
+        emite('update-not-available')
+        expect(janela.webContents.send).toHaveBeenCalledWith('update:not-available')
         expect((h.store.data.updateConfig as { lastCheck: number }).lastCheck).toBeGreaterThan(0)
     })
 
