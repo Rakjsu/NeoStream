@@ -28,6 +28,17 @@ describe('modais usam ModalBase (Esc so no topo, trava de foco, role=dialog)', (
         }
     });
 
+    it('a ficha so segura Esc/Tab enquanto nao ha player por cima (suspended)', () => {
+        expect(ler('components/ContentDetailModal.tsx')).toContain('aberto={!suspended}');
+    });
+
+    it('os 6 modais do ProfileManager e o PIN da barra lateral nao voltaram a ser div solto', () => {
+        const gerenciador = ler('components/ProfileManager.tsx');
+        expect((gerenciador.match(/<ModalBase/g) ?? []).length).toBeGreaterThanOrEqual(6);
+        expect(gerenciador).not.toMatch(/<div className="pm-(modal|pin)-overlay"/);
+        expect(ler('components/Sidebar.tsx')).not.toMatch(/<div className="sidebar-pin-overlay"/);
+    });
+
     it('useDialogA11y so deixa o dialogo do topo da pilha reagir', () => {
         expect(ler('hooks/useDialogA11y.ts')).toContain('topoDaPilha');
     });

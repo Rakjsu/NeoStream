@@ -74,6 +74,18 @@ describe('ModalBase — dialogos empilhados', () => {
         expect(fecharSeletor).not.toHaveBeenCalled();
     });
 
+    it('seletor aberto DEPOIS da ficha e fechado: o Esc volta para a ficha (pilha sem resto)', () => {
+        const fecharFicha = vi.fn();
+        const fecharSeletor = vi.fn();
+        act(() => root.render(<Empilhado fichaAberta seletorAberto={false} aoFecharFicha={fecharFicha} aoFecharSeletor={fecharSeletor} />));
+        act(() => root.render(<Empilhado fichaAberta seletorAberto aoFecharFicha={fecharFicha} aoFecharSeletor={fecharSeletor} />));
+        act(() => root.render(<Empilhado fichaAberta seletorAberto={false} aoFecharFicha={fecharFicha} aoFecharSeletor={fecharSeletor} />));
+
+        esc();
+        expect(fecharFicha).toHaveBeenCalledTimes(1);
+        expect(fecharSeletor).not.toHaveBeenCalled();
+    });
+
     it('declara role=dialog, aria-modal e o rotulo', () => {
         act(() => root.render(<ModalBase rotulo="Meu titulo" aoFechar={() => { }}><button>ok</button></ModalBase>));
         const dialogo = container.querySelector('[role="dialog"]')!;
