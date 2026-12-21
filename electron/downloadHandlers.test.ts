@@ -37,6 +37,7 @@ const h = await vi.hoisted(async () => {
         handlers: new Map<string, IpcHandler>(),
         sends: [] as { channel: string; payload: unknown }[],
         abertos: [] as string[],
+        erroAbrir: '',
         taskbar: [] as (number | null)[],
         userData: '',
         /**
@@ -157,7 +158,7 @@ vi.mock('electron', () => ({
             },
         }],
     },
-    shell: { openPath: (...a: unknown[]) => { h.state.abertos.push(String(a[0])); return Promise.resolve('') } },
+    shell: { openPath: (...a: unknown[]) => { h.state.abertos.push(String(a[0])); return Promise.resolve(h.state.erroAbrir) } },
     Notification: Object.assign(function FakeNotification() { /* nunca instanciado */ },
         { isSupported: () => false }),
 }))
@@ -628,6 +629,7 @@ describe('download:open-file — só abre arquivo da pasta de downloads', () => 
     beforeEach(() => {
         state.handlers.clear()
         state.abertos = []
+        state.erroAbrir = ''
         state.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-open-'))
         fora = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-fora-'))
         setupDownloadHandlers()
@@ -647,6 +649,31 @@ describe('download:open-file — só abre arquivo da pasta de downloads', () => 
         fs.writeFileSync(arq, 'x')
         expect((await abrir(arq)).success).toBe(true)
         expect(state.abertos.map(a => a.toLowerCase())).toEqual([fs.realpathSync(arq).toLowerCase()])
+    })
+
+    it('caminho relativo é resolvido dentro de downloads e abre o arquivo certo', async () => {
+        const pasta = path.join(state.userData, 'downloads', 'movies')
+        fs.mkdirSync(pasta, { recursive: true })
+        const arq = path.join(pasta, 'Filme.mp4')
+        fs.writeFileSync(arq, 'x')
+        expect((await abrir(path.join('movies', 'Filme.mp4'))).success).toBe(true)
+        expect(state.abertos.map(a => a.toLowerCase())).toEqual([fs.realpathSync(arq).toLowerCase()])
+    })
+
+    it('recusa pasta (só abre arquivo) dentro de downloads', async () => {
+        const pasta = path.join(state.userData, 'downloads', 'movies')
+        fs.mkdirSync(pasta, { recursive: true })
+        expect((await abrir(pasta)).success).toBe(false)
+        expect(state.abertos).toEqual([])
+    })
+
+    it('devolve o erro do SO quando o openPath falha', async () => {
+        const pasta = path.join(state.userData, 'downloads', 'movies')
+        fs.mkdirSync(pasta, { recursive: true })
+        const arq = path.join(pasta, 'Filme.mp4')
+        fs.writeFileSync(arq, 'x')
+        state.erroAbrir = 'sem programa associado'
+        expect(await abrir(arq)).toEqual({ success: false, error: 'sem programa associado' })
     })
 
     it('recusa um executável fora da pasta e não chama o SO', async () => {
