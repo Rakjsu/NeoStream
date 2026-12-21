@@ -299,3 +299,15 @@ describe('autoUpdater: check-now e config', () => {
         expect(h.updater.checkForUpdates).not.toHaveBeenCalled()
     })
 })
+
+describe('autoUpdater: update:set-config so grava o que reconhece', () => {
+    it('ignora chaves estranhas e valores de tipo errado', () => {
+        iniciar()
+        invoca('update:set-config', { checkFrequency: 'toda-hora', autoInstall: 'sim', lastCheck: 5, lixo: 1, skippedVersion: 'x'.repeat(500) })
+        expect(h.store.data.updateConfig).toMatchObject({ checkFrequency: 'on-open', autoInstall: false, lastCheck: 0 })
+        expect(h.store.data.updateConfig).not.toHaveProperty('lixo')
+        invoca('update:set-config', { checkFrequency: '1-week', autoInstall: true, lixo: 1 })
+        expect(h.store.data.updateConfig).toMatchObject({ checkFrequency: '1-week', autoInstall: true })
+        expect(h.store.data.updateConfig).not.toHaveProperty('lixo')
+    })
+})

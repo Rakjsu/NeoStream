@@ -11,6 +11,7 @@ import { updateInstallDecision } from './updateInstallPolicy';
 import { hasMediaOpen } from './trayMode';
 import { activeRecordingCount } from './dvrHandlers';
 import { isCastSessionActive } from './castHandlers';
+import { filtrarConfigDeAtualizacao } from './configFilters';
 
 interface UpdateConfig {
     checkFrequency: 'on-open' | '1-day' | '1-week' | '1-month';
@@ -312,12 +313,12 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
     });
 
     ipcMain.handle('update:set-config', (_, config: Partial<UpdateConfig>) => {
-        saveConfig(config);
+        saveConfig(filtrarConfigDeAtualizacao(config));
         return { success: true };
     });
 
     ipcMain.handle('update:skip-version', (_, version: string) => {
-        saveConfig({ skippedVersion: version });
+        saveConfig(filtrarConfigDeAtualizacao({ skippedVersion: version }));
         return { success: true };
     });
 
