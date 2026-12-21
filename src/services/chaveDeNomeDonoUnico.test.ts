@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import fonteDaHome from '../pages/Home.tsx?raw';
+import fonteDaFileira from '../pages/home/renderContentSection.tsx?raw';
 
 /**
  * D059 — a chave de nome que decide o que o perfil Infantil pode ver tem UM
@@ -107,6 +108,9 @@ describe('chave de nome do portão infantil tem dono único (contentGate)', () =
         // contentGate (o clique usa a regra de portão desligado, #D173).
         expect(/import \{[^}]*\bnormalizeContentName\b[^}]*\} from '\.\.\/services\/contentGate';/.test(home)).toBe(true);
         expect(home.includes('const itemKey = `${contentType}_${normalizeContentName(name)}`;')).toBe(true);
-        expect(home.includes('hiddenItems.has(`${alvo.kind}_${normalizeContentName(alvo.name)}`)')).toBe(true);
+        // O card escondido é filtrado na fileira (home/renderContentSection.tsx).
+        const fileira = fonteDaFileira.replace(/\r\n/g, '\n');
+        expect(/import \{[^}]*\bnormalizeContentName\b[^}]*\} from '\.\.\/\.\.\/services\/contentGate';/.test(fileira)).toBe(true);
+        expect(fileira.includes('hiddenItems.has(`${alvo.kind}_${normalizeContentName(alvo.name)}`)')).toBe(true);
     });
 });
