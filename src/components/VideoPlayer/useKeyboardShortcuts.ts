@@ -22,6 +22,8 @@ export interface UseKeyboardShortcutsParams {
     showDeviceSelector: boolean;
     controls: PlayerKeyboardControls;
     currentTime: number;
+    /** Tempo real do <video>; o estado pode estar até 1 s velho com a barra escondida (#N041). */
+    lerTempoAtual?: () => number;
     duration: number;
     volume: number;
     containerRef: React.RefObject<HTMLDivElement | null>;
@@ -48,6 +50,7 @@ export function useKeyboardShortcuts({
     showDeviceSelector,
     controls,
     currentTime,
+    lerTempoAtual,
     duration,
     volume,
     containerRef,
@@ -130,11 +133,11 @@ export function useKeyboardShortcuts({
             case 'seekBack':
                 e.preventDefault();
                 // Shift pula 30s — feito pra varrer gravações e VOD longos.
-                controls.seek(Math.max(0, currentTime - (e.shiftKey ? 30 : 10)));
+                controls.seek(Math.max(0, (lerTempoAtual?.() ?? currentTime) - (e.shiftKey ? 30 : 10)));
                 break;
             case 'seekForward':
                 e.preventDefault();
-                controls.seek(Math.min(duration, currentTime + (e.shiftKey ? 30 : 10)));
+                controls.seek(Math.min(duration, (lerTempoAtual?.() ?? currentTime) + (e.shiftKey ? 30 : 10)));
                 break;
             case 'stats':
                 if (onToggleStats) {

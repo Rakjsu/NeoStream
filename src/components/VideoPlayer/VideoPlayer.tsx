@@ -459,11 +459,11 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     const [bookmarkFlash, setBookmarkFlash] = useState(false);
     const addBookmark = useCallback(() => {
         if (!contentId || contentType === 'live') return;
-        const updated = bookmarkService.add(contentId, state.currentTime);
+        const updated = bookmarkService.add(contentId, videoRef.current?.currentTime ?? state.currentTime);
         setBookmarkPanel(prev => (prev !== null ? updated : prev));
         setBookmarkFlash(true);
         setTimeout(() => setBookmarkFlash(false), 1200);
-    }, [contentId, contentType, state.currentTime]);
+    }, [contentId, contentType, state.currentTime, videoRef]);
     const toggleBookmarkPanel = useCallback(() => {
         if (!contentId || contentType === 'live') return;
         setBookmarkPanel(prev => (prev === null ? bookmarkService.list(contentId) : null));
@@ -969,6 +969,7 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
         showDeviceSelector,
         controls,
         currentTime: state.currentTime,
+        lerTempoAtual: () => videoRef.current?.currentTime ?? state.currentTime,
         duration: state.duration,
         volume: state.volume,
         containerRef,

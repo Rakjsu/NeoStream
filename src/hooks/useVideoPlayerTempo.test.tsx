@@ -79,4 +79,12 @@ describe('useVideoPlayer: tempo com a barra escondida (#N041)', () => {
         tocarAte(10);
         expect(atual.h!.state.currentTime).toBe(10);
     });
+
+    it('pause publica o tempo exato mesmo com a barra escondida', () => {
+        act(() => { atual.h!.controls.setFineTime(false); });
+        tocarAte(0.5);
+        expect(atual.h!.state.currentTime).toBe(0);
+        act(() => { video.dispatchEvent(new Event('pause')); });
+        expect(atual.h!.state.currentTime).toBe(0.5);
+    });
 });
