@@ -293,6 +293,17 @@ describe('dvrHandlers — ciclo de vida da gravação', () => {
         expect(proc.killed).toBe(true)
     })
 
+    it('ffmpeg repetindo o mesmo time= (sem avançar) conta como parado', async () => {
+        await gravar()
+        const proc = state.procs[0]
+        for (let i = 0; i < 14; i++) {
+            proc.stderr.emit('data', Buffer.from('time=00:00:05.00'))
+            await vi.advanceTimersByTimeAsync(5_000)
+        }
+        expect(activeRecordingCount()).toBe(0)
+        expect((avisosDeFim()[0].payload as { error?: string }).error).toBe('stream parou')
+    })
+
     it('gravação que avança não é derrubada pelo vigia', async () => {
         await gravar()
         const proc = state.procs[0]
