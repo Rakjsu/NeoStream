@@ -302,6 +302,15 @@ function endAirplaySession(motivo: string): void {
     airplayFirstSilenceAt = 0;
 }
 
+/** Fim do app: para a busca mDNS e derruba o socket do bonjour. Idempotente. */
+export function teardownAirplay(): void {
+    try { airplayBrowser?.stop() } catch { /* ja parado */ }
+    try { bonjour?.destroy() } catch { /* ja destruido */ }
+    airplayBrowser = null
+    bonjour = null
+    discoveredDevices.clear()
+}
+
 export function isAirplaySessionActive(): boolean {
     return airplaySession !== null;
 }

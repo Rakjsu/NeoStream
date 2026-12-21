@@ -8,8 +8,8 @@ import log from './logger'
 import { setupIpcHandlers } from './ipcHandlers'
 
 log.info('NeoStream main process starting')
-import { setupDLNAHandlers } from './dlnaHandlers'
-import { setupAirPlayHandlers } from './airplayHandlers'
+import { setupDLNAHandlers, teardownDlna } from './dlnaHandlers'
+import { setupAirPlayHandlers, teardownAirplay } from './airplayHandlers'
 import { setupCastHandlers, teardownCast } from './castHandlers'
 import { setupWebRemote, teardownWebRemote } from './webRemoteServer'
 import { closeCatalogStore } from './catalogCache'
@@ -89,7 +89,7 @@ setupAirPlayHandlers()
 setupCastHandlers()
 setupWebRemote()
 app.on('will-quit', () => { liberarAtalhosDoPip() })
-app.on('before-quit', () => { teardownCast(); teardownWebRemote(); teardownTimeshift(); closeCatalogStore(); })
+app.on('before-quit', () => { teardownCast(); teardownDlna(); teardownAirplay(); teardownWebRemote(); teardownTimeshift(); closeCatalogStore(); })
 setupDownloadHandlers()
 setupTransferHandlers()
 setupCertificateErrorHandler()
