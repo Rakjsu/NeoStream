@@ -27,6 +27,7 @@ jobs:
   # os artefatos de Windows e mac subirem. Aqui nada sobe se a suíte cair.
   verificar:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
@@ -38,15 +39,30 @@ jobs:
       - name: Install dependencies
         run: npm ci || (sleep 15 && npm ci) || (sleep 60 && npm ci)
 
+      # Mesmos portões do ci.yml: a release não pode sair com menos
+      # verificação que um PR (N029).
+      - name: Audit production dependencies
+        run: node scripts/audit-prod.mjs
+
       - name: Typecheck
         run: npx tsc -b
+
+      - name: Lint
+        run: npx eslint src electron
 
       - name: Unit tests
         run: npx vitest run
 
+      - name: Renderer + main build
+        run: npx vite build
+
+      - name: Bundle guard (ffmpeg-static inline mata DVR/transcode)
+        run: node scripts/check-bundle.mjs
+
   release:
     needs: verificar
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
 
     strategy:
       matrix:
