@@ -96,6 +96,11 @@ export function VOD() {
         checkingItem,
         blockMessage,
         isItemVisible,
+        criarFiltroDeVisibilidade,
+        hiddenItems,
+        blockedCategoryIds,
+        categoriesFailed,
+        cachedRatings,
         handleItemClick: handleMovieClick
     } = useContentFiltering<VODStream>({
         contentType: 'movie',
@@ -326,6 +331,8 @@ export function VOD() {
         const watchedMovies = selectedCategory === 'WATCHED'
             ? new Set(movieProgressService.getWatchedMovies())
             : null;
+        // Config parental + sessionStorage lidos uma vez por passada, não por card.
+        const visivel = criarFiltroDeVisibilidade();
         return sortedStreams.filter(stream => {
             const matchesSearch = fuzzyIncludes(stream.name, searchQuery);
             if (hideWatched && selectedCategory !== 'WATCHED' && traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizeTitle(stream.name))) {
@@ -336,7 +343,7 @@ export function VOD() {
             }
 
             // Kids profile + Parental Control gating (categories, cached ratings, hidden items)
-            if (!isItemVisible(stream)) {
+            if (!visivel(stream)) {
                 return false;
             }
 
@@ -351,11 +358,11 @@ export function VOD() {
             const matchesCategory = !selectedCategory || selectedCategory === '' || selectedCategory === 'all' || stream.category_id === selectedCategory;
             return matchesSearch && matchesCategory;
         });
-    // isItemVisible reads parental/kids state that only changes via a profile/
-    // settings switch (which reloads streams / remounts this page), so it doesn't
-    // need to be a dep — keeping it out is what makes scrolling cheap.
+    // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
+    // depois da lista: entram nas deps pra grade refiltrar quando chegam. Trocar de
+    // perfil/parental remonta a página, então o resto do gate não precisa de dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sortedStreams, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles]);
+    }, [sortedStreams, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
 
     // Windowed rendering: only ~3 screens of cards stay mounted while the
     // scrollbar reflects the full list (spacer rows keep the geometry).

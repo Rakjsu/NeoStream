@@ -123,6 +123,11 @@ export function Series() {
         checkingItem,
         blockMessage,
         isItemVisible,
+        criarFiltroDeVisibilidade,
+        hiddenItems,
+        blockedCategoryIds,
+        categoriesFailed,
+        cachedRatings,
         handleItemClick: handleSeriesClick
     } = useContentFiltering<Series>({
         contentType: 'series',
@@ -325,6 +330,8 @@ export function Series() {
         const emProgresso = selectedCategory === 'CONTINUE_WATCHING'
             ? watchProgressService.getContinueWatching()
             : null;
+        // Config parental + sessionStorage lidos uma vez por passada, não por card.
+        const visivel = criarFiltroDeVisibilidade();
         return sortedSeries.filter(s => {
             const matchesSearch = fuzzyIncludes(s.name, searchQuery);
             // A categoria 🏆 É a lista de concluídas: se o 🙈 também as tirasse
@@ -336,7 +343,7 @@ export function Series() {
             }
 
             // Kids profile + Parental Control filtering
-            if (!isItemVisible(s)) {
+            if (!visivel(s)) {
                 return false;
             }
 
@@ -352,10 +359,10 @@ export function Series() {
             const matchesCategory = !selectedCategory || selectedCategory === '' || selectedCategory === 'all' || categories.includes(selectedCategory);
             return matchesSearch && matchesCategory;
         });
-    // isItemVisible reads parental/kids state that only changes via a profile/
-    // settings switch (which reloads the library), so it's intentionally omitted.
+    // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
+    // depois da lista: entram nas deps pra grade refiltrar quando chegam.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sortedSeries, searchQuery, selectedCategory, hideWatched, watchedSeriesIds]);
+    }, [sortedSeries, searchQuery, selectedCategory, hideWatched, watchedSeriesIds, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
 
     // Windowed rendering (same mechanism as VOD): spacer rows keep the
     // scrollbar honest while only ~3 screens of cards stay mounted.

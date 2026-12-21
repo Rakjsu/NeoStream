@@ -9,6 +9,7 @@ import { categoriasAdultas } from '../services/categoriasAdultas';
 import {
     BLOCKED_CATEGORY_PATTERNS,
     isCategoryNameBlocked,
+    criarFiltroDeItens,
     isItemVisibleUnderGate,
     normalizeContentName,
     shouldBlockAdultCategories,
@@ -128,23 +129,39 @@ export function useContentFiltering<T>({
     // Kids/Parental portion of the grid filter (search/category filtering stays
     // in the page). A regra em si vive em contentGate — o controle web aplica
     // a MESMA função antes de mandar catálogo pro celular.
-    const isItemVisible = (item: T): boolean => {
+    const montarEntrada = () => {
         const parentalConfig = parentalService.getConfig();
-        if (categoriesFailed) return false;
-        return isItemVisibleUnderGate({
-            categoryIds: getItemCategoryIds(item),
-            name: getItemName(item),
+        return {
             blockedCategoryIds,
             hiddenNames: hiddenItems,
             cachedRatings,
-            isRatingBlocked: rating => parentalService.isContentBlocked(rating),
+            isRatingBlocked: (rating: string) => parentalService.isContentBlocked(rating),
             state: {
                 isKidsProfile,
                 parentalEnabled: parentalConfig.enabled,
                 blockAdultCategories: parentalConfig.blockAdultCategories,
                 sessionUnlocked: parentalService.isSessionUnlocked(),
             },
+        };
+    };
+
+    // Sem saber quais categorias são adultas (falha no IPC) com o filtro
+    // valendo, a grade fica fechada (N022) — nos dois caminhos.
+    const isItemVisible = (item: T): boolean => {
+        if (categoriesFailed) return false;
+        return isItemVisibleUnderGate({
+            ...montarEntrada(),
+            categoryIds: getItemCategoryIds(item),
+            name: getItemName(item),
         });
+    };
+
+    // Para o filter da grade: lê config parental e sessionStorage UMA vez e
+    // memoriza a normalização do nome, em vez de repetir isso por item.
+    const criarFiltroDeVisibilidade = (): ((item: T) => boolean) => {
+        if (categoriesFailed) return () => false;
+        const filtro = criarFiltroDeItens(montarEntrada());
+        return item => filtro(getItemName(item), getItemCategoryIds(item));
     };
 
     // Handle content card click - check Kids filter and Parental Control, always cache for future use
@@ -268,10 +285,12 @@ export function useContentFiltering<T>({
     return {
         hiddenItems,
         blockedCategoryIds,
+        categoriesFailed,
         cachedRatings,
         checkingItem,
         blockMessage,
         isItemVisible,
+        criarFiltroDeVisibilidade,
         handleItemClick
     };
 }

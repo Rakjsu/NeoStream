@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+    criarFiltroDeItens,
     isCategoryNameBlocked,
     isCategoryNameKidsAllowed,
     isContentGateOff,
@@ -222,6 +223,70 @@ describe('isLiveChannelVisible (o portão de um canal ao vivo)', () => {
         )).toBe(false)
     })
 })
+
+describe('criarFiltroDeItens (filtro da grade, N027)', () => {
+    const base = {
+        blockedCategoryIds: new Set(['7']),
+        hiddenNames: new Set(['filme oculto']),
+        cachedRatings: new Map<string, string | null>([['filme adulto', '18']]),
+        isRatingBlocked: (r: string) => r === '18',
+    };
+    const estados = [
+        { isKidsProfile: false, parentalEnabled: false, blockAdultCategories: false, sessionUnlocked: false },
+        { isKidsProfile: true, parentalEnabled: false, blockAdultCategories: false, sessionUnlocked: false },
+        { isKidsProfile: false, parentalEnabled: true, blockAdultCategories: true, sessionUnlocked: false },
+        { isKidsProfile: false, parentalEnabled: true, blockAdultCategories: true, sessionUnlocked: true },
+    ];
+    const casos: Array<[string, string[]]> = [
+        ['Filme Adulto', ['1']], ['Filme Oculto!', ['1']], ['Qualquer', ['7']], ['Qualquer', ['1']],
+    ];
+
+    it('decide igual a isItemVisibleUnderGate em todos os estados', () => {
+        for (const state of estados) {
+            const filtro = criarFiltroDeItens({ ...base, state });
+            for (const [name, categoryIds] of casos) {
+                expect(filtro(name, categoryIds))
+                    .toBe(isItemVisibleUnderGate({ ...base, state, name, categoryIds }));
+            }
+        }
+    });
+
+    it('lê o estado parental uma vez, na criação, e não por item', () => {
+        let leituras = 0;
+        const state = {
+            isKidsProfile: false, blockAdultCategories: false, sessionUnlocked: false,
+            get parentalEnabled() { leituras++; return true; },
+        };
+        const filtro = criarFiltroDeItens({ ...base, state });
+        const antes = leituras;
+        for (let i = 0; i < 100; i++) filtro('Filme Adulto', ['1']);
+        expect(leituras).toBe(antes);
+    });
+
+    it('decide como o esperado (valores absolutos, sem depender de isItemVisibleUnderGate)', () => {
+        // [estado, nome, categorias, visível]
+        const esperado: Array<[number, string, string[], boolean]> = [
+            [0, 'Filme Adulto', ['1'], true], [0, 'Filme Oculto!', ['1'], true], [0, 'Qualquer', ['7'], false],
+            [1, 'Filme Adulto', ['1'], true], [1, 'Filme Oculto!', ['1'], false], [1, 'Qualquer', ['1'], true],
+            [2, 'Filme Adulto', ['1'], false], [2, 'Filme Oculto!', ['1'], true], [2, 'Qualquer', ['7'], false],
+            [3, 'Filme Adulto', ['1'], true], [3, 'Qualquer', ['1'], true],
+        ];
+        for (const [i, name, categoryIds, visivel] of esperado) {
+            expect(criarFiltroDeItens({ ...base, state: estados[i] })(name, categoryIds)).toBe(visivel);
+        }
+    });
+
+    it('normaliza o mesmo nome uma só vez (memória por nome)', () => {
+        let chamadas = 0;
+        // normalizeContentName faz String(nome) (N013): conta as conversões do nome.
+        const nome = {
+            toString() { chamadas++; return 'Filme Adulto'; },
+        } as unknown as string;
+        const filtro = criarFiltroDeItens({ ...base, state: estados[2] });
+        for (let i = 0; i < 50; i++) filtro(nome, ['1']);
+        expect(chamadas).toBe(1);
+    });
+});
 
 describe('N013 - nome de categoria numérico/null', () => {
     it('isCategoryNameBlocked não estoura e não bloqueia o que não casa', () => {

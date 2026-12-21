@@ -99,12 +99,19 @@ describe('filtro infantil: falha fechada e ids como texto', () => {
         await act(async () => { root.render(<Grade />); });
         expect(vitrine.api!.isItemVisible(FILME)).toBe(false);
         expect(vitrine.api!.isItemVisible(FILME_ADULTO)).toBe(false);
+        // A grade de Filmes/Series filtra pelo filtro montado uma vez (N027):
+        // ele tambem tem de fechar.
+        const visivel = vitrine.api!.criarFiltroDeVisibilidade();
+        expect(visivel(FILME)).toBe(false);
+        expect(visivel(FILME_ADULTO)).toBe(false);
+        expect(vitrine.api!.categoriesFailed).toBe(true);
     });
 
     it('N022: resposta success=false tambem fecha a grade', async () => {
         invoke.mockResolvedValue({ success: false, data: [] });
         await act(async () => { root.render(<Grade />); });
         expect(vitrine.api!.isItemVisible(FILME)).toBe(false);
+        expect(vitrine.api!.criarFiltroDeVisibilidade()(FILME)).toBe(false);
     });
 
     it('N022: TMDB lancando erro no clique do perfil infantil NAO abre o titulo', async () => {

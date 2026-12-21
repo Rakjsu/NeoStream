@@ -81,18 +81,47 @@ export interface ItemVisibilityInput {
 
 /** Filme/série visível sob o gate (categoria, classificação e ocultos). */
 export function isItemVisibleUnderGate(input: ItemVisibilityInput): boolean {
-    if (input.categoryIds.some(id => input.blockedCategoryIds.has(id))) return false;
+    return criarFiltroDeItens(input)(input.name, input.categoryIds);
+}
 
-    const normalized = normalizeContentName(input.name);
+/**
+ * Mesma regra de `isItemVisibleUnderGate`, pronta para rodar item a item numa
+ * grade: o que não depende do item (parental valendo?) é decidido UMA vez aqui,
+ * e a normalização do nome — regex + dois replaces — é memorizada por nome
+ * (títulos repetidos, como as versões 4K/FHD/HD, não refazem a conta).
+ * `name`/`categoryIds` do input são ignorados: vêm em cada chamada.
+ */
+export function criarFiltroDeItens(
+    base: Omit<ItemVisibilityInput, 'name' | 'categoryIds'> & Partial<Pick<ItemVisibilityInput, 'name' | 'categoryIds'>>,
+): (name: string, categoryIds: string[]) => boolean {
+    const parentalValendo = isParentalActive(base.state);
+    const infantil = base.state.isKidsProfile;
+    const bloqueadas = base.blockedCategoryIds;
+    const nomesNormalizados = new Map<string, string>();
+    const normalizar = (nome: string): string => {
+        let n = nomesNormalizados.get(nome);
+        if (n === undefined) {
+            n = normalizeContentName(nome);
+            nomesNormalizados.set(nome, n);
+        }
+        return n;
+    };
 
-    if (isParentalActive(input.state)) {
-        const rating = input.cachedRatings.get(normalized);
-        if (rating && input.isRatingBlocked(rating)) return false;
-    }
+    return (name, categoryIds) => {
+        if (bloqueadas.size > 0 && categoryIds.some(id => bloqueadas.has(id))) return false;
+        if (!parentalValendo && !infantil) return true;
 
-    if (input.state.isKidsProfile && input.hiddenNames.has(normalized)) return false;
+        const normalized = normalizar(name);
 
-    return true;
+        if (parentalValendo) {
+            const rating = base.cachedRatings.get(normalized);
+            if (rating && base.isRatingBlocked(rating)) return false;
+        }
+
+        if (infantil && base.hiddenNames.has(normalized)) return false;
+
+        return true;
+    };
 }
 
 /**
