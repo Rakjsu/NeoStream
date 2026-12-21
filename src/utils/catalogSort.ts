@@ -64,3 +64,28 @@ export function compareCatalogItems<T extends { name: string; added?: string | n
     if (aAdded !== bAdded) return bAdded - aAdded;
     return (a.num ?? 0) - (b.num ?? 0);
 }
+
+/**
+ * Os `limit` itens mais recentes, em UMA passada (sem ordenar o catálogo todo:
+ * são ~45 mil filmes e só 30 aparecem). Data = addedEpochOf; sem data legível
+ * (0) ou empatado, vale o id maior (id maior = entrou depois). Nunca dá NaN.
+ */
+export function pickMostRecent<T extends { added?: unknown; last_modified?: unknown }>(
+    items: readonly T[],
+    limit: number,
+    idOf: (item: T) => number
+): T[] {
+    if (limit <= 0) return [];
+    const top: { item: T; epoch: number; id: number }[] = [];
+    const better = (a: { epoch: number; id: number }, b: { epoch: number; id: number }) =>
+        a.epoch !== b.epoch ? a.epoch > b.epoch : a.id > b.id;
+    for (const item of items) {
+        const entry = { item, epoch: addedEpochOf(item), id: Number(idOf(item)) || 0 };
+        if (top.length === limit && !better(entry, top[top.length - 1])) continue;
+        let i = top.length;
+        while (i > 0 && better(entry, top[i - 1])) i--;
+        top.splice(i, 0, entry);
+        if (top.length > limit) top.pop();
+    }
+    return top.map(t => t.item);
+}

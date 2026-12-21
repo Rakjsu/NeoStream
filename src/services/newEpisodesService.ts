@@ -15,7 +15,7 @@ import { playlistScopedKey } from './activePlaylistService';
 export interface FollowableSeries {
     series_id: number;
     name: string;
-    last_modified?: string;
+    last_modified?: string | number;
 }
 
 type SeenMap = Record<string, number>;
@@ -47,7 +47,7 @@ function saveSeen(seen: SeenMap): void {
 }
 
 /** Parse the provider's last_modified (epoch seconds as string) defensively. */
-export function parseLastModified(value: string | undefined): number {
+export function parseLastModified(value: string | number | undefined): number {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }

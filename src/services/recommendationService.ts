@@ -30,7 +30,7 @@ export interface RecMovie {
     rating?: string;
     category_id?: string;
     genre?: string; // provider metadata, sometimes present
-    added?: number;
+    added?: string | number;
 }
 
 export interface RecSeries {
@@ -40,7 +40,7 @@ export interface RecSeries {
     rating?: string;
     category_id?: string;
     genre?: string; // provider metadata, sometimes present
-    added?: number;
+    added?: string | number;
 }
 
 export interface RecSeed {
