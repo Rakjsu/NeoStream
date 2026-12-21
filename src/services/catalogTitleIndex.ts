@@ -21,15 +21,17 @@ export interface CatalogTitleIndex { vod: Map<string, string>; series: Map<strin
 
 let sessionCache: CatalogTitleIndex | null = null;
 let sessionCachePromise: Promise<CatalogTitleIndex> | null = null;
+// Sobe a cada refresh/reset: uma busca que comecou antes nao grava o indice velho.
+let geracao = 0;
 
 // Refresh periódico do catálogo (catalogRefreshService): larga o cache pra
 // próxima ficha remontar o índice.
 if (typeof window !== 'undefined') {
-    window.addEventListener(CATALOG_REFRESH_EVENT, () => { sessionCache = null; sessionCachePromise = null; });
+    window.addEventListener(CATALOG_REFRESH_EVENT, () => { geracao++; sessionCache = null; sessionCachePromise = null; });
 }
 
 /** Só pros testes: zera o cache de módulo entre casos. */
-export function resetCatalogTitleIndex(): void { sessionCache = null; sessionCachePromise = null; }
+export function resetCatalogTitleIndex(): void { geracao++; sessionCache = null; sessionCachePromise = null; }
 
 interface LinhaDoCatalogo { stream_id?: number | string; series_id?: number | string; name?: string; }
 
@@ -50,6 +52,7 @@ function montarIndice(linhas: LinhaDoCatalogo[] | undefined, campo: 'stream_id' 
 export function getCatalogTitleIndex(): Promise<CatalogTitleIndex> {
     if (sessionCache) return Promise.resolve(sessionCache);
     if (!sessionCachePromise) {
+        const minhaGeracao = geracao;
         sessionCachePromise = (async () => {
             const [vodRes, seriesRes] = await Promise.all([
                 window.ipcRenderer.invoke('streams:get-vod').catch(() => null),
@@ -62,12 +65,15 @@ export function getCatalogTitleIndex(): Promise<CatalogTitleIndex> {
             // Só vira cache de sessão o que veio com conteúdo: provedor fora do
             // ar devolve `success:false` sem `data`, e cachear esse vazio tirava
             // "Parecidos" do resto da sessão — antes cada ficha tentava de novo.
-            if (index.vod.size > 0 || index.series.size > 0) sessionCache = index;
-            else sessionCachePromise = null;
+            // Se o catalogo foi atualizado no meio da busca, o resultado e velho: nao grava.
+            if (minhaGeracao === geracao) {
+                if (index.vod.size > 0 || index.series.size > 0) sessionCache = index;
+                else sessionCachePromise = null;
+            }
             return index;
         })().catch(err => {
             // Deixa a próxima ficha tentar em vez de cachear a falha.
-            sessionCachePromise = null;
+            if (minhaGeracao === geracao) sessionCachePromise = null;
             throw err;
         });
     }

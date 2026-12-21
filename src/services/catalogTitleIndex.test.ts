@@ -74,4 +74,21 @@ describe('getCatalogTitleIndex', () => {
         const depois = await getCatalogTitleIndex();
         expect(depois.vod.get('matrix')).toBe('1');
     });
+
+    it('refresh no meio da busca: o indice velho nao vira cache', async () => {
+        let soltar!: (v: unknown) => void;
+        invoke.mockImplementation((canal: string) => {
+            if (canal === 'streams:get-vod') return new Promise(res => { soltar = res; });
+            return Promise.resolve({ success: true, data: [] });
+        });
+        const velha = getCatalogTitleIndex();
+        window.dispatchEvent(new Event(CATALOG_REFRESH_EVENT));
+        soltar({ success: true, data: [{ stream_id: 1, name: 'Matrix' }] });
+        await velha;
+
+        catalogo([{ stream_id: 3, name: 'Duna' }], []);
+        const nova = await getCatalogTitleIndex();
+        expect(nova.vod.get('duna')).toBe('3');
+        expect(nova.vod.has('matrix')).toBe(false);
+    });
 });
