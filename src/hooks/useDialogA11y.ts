@@ -52,6 +52,29 @@ export function focaveisEm(raiz: HTMLElement): HTMLElement[] {
         .filter(ehFocavelDeVerdade);
 }
 
+/**
+ * Pilha dos diálogos abertos (o último é o de CIMA).
+ *
+ * `stopPropagation` não resolve dois diálogos empilhados: os dois ouvintes
+ * estão no MESMO nó (`document`, captura) e o segundo roda mesmo assim. Foi o
+ * que aconteceu com o seletor de TV aberto por cima da ficha — o ouvinte da
+ * ficha (registrado antes) rodava primeiro e fechava a ficha junto. Aqui só o
+ * diálogo do topo da pilha reage a Esc e Tab.
+ */
+const pilhaDeDialogos: HTMLElement[] = [];
+
+/**
+ * Quem esta no topo? O ultimo aberto, EXCETO que um dialogo que contem outro
+ * (o seletor de TV e montado dentro da ficha) nunca e o topo: se os dois
+ * montam no mesmo render, o efeito do filho roda antes e a ordem da pilha
+ * ficaria invertida.
+ */
+function topoDaPilha(): HTMLElement | undefined {
+    const livres = pilhaDeDialogos.filter(
+        el => !pilhaDeDialogos.some(outro => outro !== el && el.contains(outro)));
+    return livres[livres.length - 1];
+}
+
 interface OpcoesDialogo {
     /** Falso enquanto o diálogo não está na tela: nada é registrado. */
     aberto: boolean;
@@ -87,7 +110,11 @@ export function useDialogA11y({ aberto, aoFechar, rotulo }: OpcoesDialogo) {
         const primeiros = focaveisEm(container);
         (primeiros[0] ?? container).focus();
 
+        pilhaDeDialogos.push(container);
+
         const aoTeclar = (evento: KeyboardEvent) => {
+            // Só o diálogo de cima responde; os de baixo esperam a vez.
+            if (topoDaPilha() !== container) return;
             if (evento.key === 'Escape' && aoFecharRef.current) {
                 evento.preventDefault();
                 // O Esc e do dialogo de CIMA. Sem isto ele segue viagem ate os
@@ -122,6 +149,8 @@ export function useDialogA11y({ aberto, aoFechar, rotulo }: OpcoesDialogo) {
         document.addEventListener('keydown', aoTeclar, true);
         return () => {
             document.removeEventListener('keydown', aoTeclar, true);
+            const indice = pilhaDeDialogos.indexOf(container);
+            if (indice >= 0) pilhaDeDialogos.splice(indice, 1);
             // `isConnected`: o elemento anterior pode ter sido desmontado junto.
             if (anterior?.isConnected) anterior.focus();
         };
