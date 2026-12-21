@@ -28,7 +28,7 @@ const h = await vi.hoisted(async () => {
 
     const state = {
         /** inteiro = corpo completo; metade = manda metade e a conexão morre. */
-        modo: 'inteiro' as 'inteiro' | 'metade',
+        modo: 'inteiro' as 'inteiro' | 'metade' | 'cortado' | 'enorme',
         /** 'error' emitido sem ninguém escutando — no main de verdade, crash. */
         semDono: [] as Error[],
         handlers: new Map<string, IpcHandler>(),
@@ -63,6 +63,14 @@ const h = await vi.hoisted(async () => {
             if (state.modo === 'inteiro') {
                 res.push(IMAGEM)
                 res.push(null)
+            } else if (state.modo === 'enorme') {
+                // Sem Content-Length: so a contagem de bytes do handler segura.
+                res.push(Buffer.alloc(6 * 1024 * 1024, 1))
+                res.push(null)
+            } else if (state.modo === 'cortado') {
+                res.push(IMAGEM.subarray(0, 32))
+                // Fecha SEM 'error' e SEM 'end': so o 'close' avisa.
+                setTimeout(() => res.destroy(), 5)
             } else {
                 res.push(IMAGEM.subarray(0, 32))
                 // A conexão morre no meio: nunca chega o 'end'.
@@ -153,6 +161,26 @@ describe('cache de capa: nada de arquivo pela metade', () => {
         expect(fs.existsSync(path.join(capas(), '42.jpg'))).toBe(false)
         // O .tmp sai logo depois: no Windows nao se apaga arquivo com handle
         // aberto, entao a limpeza espera o 'close' do stream.
+        await esperar(() => arquivosDeCapa().length === 0, 'o .tmp continuou no disco')
+    })
+
+    it('conexao que fecha sem erro e sem fim tambem falha (nao fica pendurada)', async () => {
+        h.state.modo = 'cortado'
+        const r = await Promise.race([
+            cachear('42'),
+            new Promise<CacheResult>((res) => setTimeout(() => res({ success: false, error: 'PENDURADA' }), 2000)),
+        ])
+        expect(r.error).toBe('Conexao interrompida')
+        expect(fs.existsSync(path.join(capas(), '42.jpg'))).toBe(false)
+        await esperar(() => arquivosDeCapa().length === 0, 'o .tmp continuou no disco')
+    })
+
+    it('corpo acima do teto de 5 MB sem Content-Length e abortado', async () => {
+        h.state.modo = 'enorme'
+        const r = await cachear('42')
+        expect(r.success).toBe(false)
+        expect(r.error).toBe('Imagem grande demais')
+        expect(fs.existsSync(path.join(capas(), '42.jpg'))).toBe(false)
         await esperar(() => arquivosDeCapa().length === 0, 'o .tmp continuou no disco')
     })
 
