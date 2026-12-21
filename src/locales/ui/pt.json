@@ -827,7 +827,8 @@
     "preparingVideo": "Preparando seu vídeo...",
     "streamInvalidUrl": "Não foi possível carregar o vídeo. URL inválida.",
     "streamLoadFailed": "Erro ao carregar o vídeo. Tente novamente.",
-    "forcedSubtitlesHint": "Placas e diálogos estrangeiros"
+    "forcedSubtitlesHint": "Placas e diálogos estrangeiros",
+    "seekLabel": "Posição da reprodução"
   },
   "notifications": {
     "autoTuneIn": "Trocando pra {channel} em {s}s…",
@@ -856,7 +857,8 @@
     "dvrFinishedTitle": "Gravação concluída",
     "dvrFinishedBody": "{name} — {duration}",
     "dvrNoSpaceTitle": "💾 Sem espaço para gravar",
-    "dvrNoSpaceBody": "a gravação foi cancelada; libere espaço no disco"
+    "dvrNoSpaceBody": "a gravação foi cancelada; libere espaço no disco",
+    "clickToView": "Clique para ver"
   },
   "changelog": {
     "updateInstalled": "Atualização Instalada!",
@@ -1322,5 +1324,28 @@
     "hint": "Tente novamente. Se persistir, volte ao início — o resto do app continua funcionando.",
     "retry": "Tentar novamente",
     "home": "Voltar ao início"
+  },
+  "multiView": {
+    "title": "Multi-view",
+    "hint": "Clique num quadro para levar o áudio · Esc sai",
+    "layout2x2": "4 canais (2×2)",
+    "layout1p2": "1 grande + 2",
+    "layoutSide": "2 lado a lado",
+    "detachTitle": "Abrir em janela própria",
+    "detachButton": "Janela",
+    "screenTimeUp": "Tempo de tela esgotado",
+    "screenTimeUpHint": "O limite de uso deste perfil foi atingido (tempo ou horário).",
+    "swapChannel": "Trocar canal",
+    "removeChannel": "Remover canal",
+    "addChannel": "Adicionar canal",
+    "searchChannel": "Buscar canal...",
+    "channelUnavailable": "Canal indisponível"
+  },
+  "continueWatchingRow": {
+    "title": "Continue Assistindo",
+    "subtitle": "Retome de onde parou",
+    "watched": "assistido",
+    "allSeries": "TODAS AS SÉRIES",
+    "resume": "Continuar Assistindo"
   }
 }

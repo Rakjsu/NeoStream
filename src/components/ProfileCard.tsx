@@ -1,5 +1,6 @@
 import type { Profile } from '../types/profile';
 import { ACCENT_PRESETS } from '../services/themeService';
+import { useLanguage } from '../services/languageService';
 
 interface ProfileCardProps {
     profile: Profile;
@@ -8,6 +9,7 @@ interface ProfileCardProps {
 }
 
 export function ProfileCard({ profile, onClick, onEdit }: ProfileCardProps) {
+    const { t } = useLanguage();
     const isImageAvatar = profile.avatar.startsWith('data:image') || profile.avatar.startsWith('http');
     const accent = ACCENT_PRESETS.find(p => p.id === profile.accentColor);
 
@@ -134,7 +136,7 @@ export function ProfileCard({ profile, onClick, onEdit }: ProfileCardProps) {
                         e.currentTarget.style.backgroundColor = 'rgba(59, 130, 246, 0.9)';
                     }}
                 >
-                    ✏️ Editar
+                    ✏️ {t('profile', 'edit')}
                 </button>
             )}
 

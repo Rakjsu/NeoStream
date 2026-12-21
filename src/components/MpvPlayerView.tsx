@@ -639,7 +639,7 @@ export function MpvPlayerView({
                             step={1}
                             value={shownTime ?? 0}
                             disabled={seekMax <= 0}
-                            aria-label="seek"
+                            aria-label={t('player', 'seekLabel')}
                             style={{
                                 background: `linear-gradient(to right, var(--ns-accent) 0%, var(--ns-accent-grad-to, var(--ns-accent)) ${seekPercent}%, rgba(255, 255, 255, 0.15) ${seekPercent}%)`
                             }}
