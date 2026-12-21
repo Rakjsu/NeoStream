@@ -85,7 +85,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
 
     return (
         // top: 36 = CustomTitleBar height — it sits at z-index 99999 and would
-        // cover this overlay's own top bar (✕ {t('common', 'close')}) if we used inset: 0.
+        // cover this overlay's own top bar (close button) if we used inset: 0.
         <div style={{ position: 'fixed', top: 36, left: 0, right: 0, bottom: 0, zIndex: 9000, background: '#000', display: 'flex', flexDirection: 'column' }}>
             {/* Top bar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', background: 'rgba(15, 15, 35, 0.95)' }}>

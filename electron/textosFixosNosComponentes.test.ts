@@ -61,6 +61,8 @@ describe('textos fixos nos componentes', () => {
             expect(mv).not.toContain(txt)
         }
         expect(ler('MpvPlayerView.tsx')).not.toContain('aria-label="seek"')
+        expect(ler('FloatingMiniPlayer.tsx')).not.toMatch(/title="(Canal anterior|Pr\u00f3ximo canal)"/)
+        expect(ler('EpisodeToast.tsx')).not.toContain('Clique para ver')
         expect(ler('ContinueWatching.tsx')).not.toMatch(/Continue Assistindo|Retome de onde parou/)
     })
 })
