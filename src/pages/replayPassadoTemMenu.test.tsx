@@ -32,7 +32,7 @@ vi.mock('../services/timeshiftService', () => ({
 interface Prog { id: string; start: string; end: string; title: string; channel_id: string }
 const programasPorCanal = new Map<string, Prog[]>();
 vi.mock('../services/guiaEpgCache', () => ({
-    epgEmCache: (nome: string) => programasPorCanal.get(nome),
+    epgEmCache: (canal: { name: string }) => programasPorCanal.get(canal.name),
     loadChannelEpg: async (canal: { name: string }) => programasPorCanal.get(canal.name) ?? [],
     snapshotEpgCache: () => new Map(programasPorCanal),
 }));
