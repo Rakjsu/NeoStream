@@ -1535,6 +1535,13 @@ function start(): Promise<void> {
         } else {
             server = http.createServer(guarded)
         }
+        // 📤 O Node corta qualquer pedido que leve mais de 5 min (requestTimeout
+        // padrão): um filme grande enviado do celular pela LAN em Wi-Fi lento
+        // morria no meio do POST /transfer. 0 = sem teto para o pedido inteiro;
+        // o cabeçalho continua com prazo curto (anti slowloris) e o tamanho do
+        // corpo já é limitado por transferSizeVerdict.
+        server.requestTimeout = 0
+        server.headersTimeout = 60_000
         server.on('upgrade', (req, socket) => {
             // Mesma razão do handleUpgrade: o 403 abaixo é um write em socket
             // cru, e quem foi barrado costuma ser exatamente quem já fechou.
