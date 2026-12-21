@@ -25,24 +25,27 @@ import path from 'node:path'
  */
 const HOME = path.join(__dirname, '..', 'src', 'pages', 'Home.tsx')
 const fonte = fs.readFileSync(HOME, 'utf-8').replace(/\r\n/g, '\n')
+// O filtro das fileiras mora em home/renderContentSection.tsx (divisão da Home, #N004).
+const FILEIRA = path.join(__dirname, '..', 'src', 'pages', 'home', 'renderContentSection.tsx')
+const fonteDaFileira = fs.readFileSync(FILEIRA, 'utf-8').replace(/\r\n/g, '\n')
 
 /** Recorta o argumento entre parênteses balanceados a partir de `abre`. */
-function argumentoDe(origem: number, abre: string, rotulo: string): string {
-    const ini = fonte.indexOf(abre, origem)
-    expect(ini, `não achei \`${abre}\` (${rotulo}) em Home.tsx`).toBeGreaterThan(-1)
+function argumentoDe(origem: number, abre: string, rotulo: string, texto: string = fonte): string {
+    const ini = texto.indexOf(abre, origem)
+    expect(ini, `não achei \`${abre}\` (${rotulo}) no fonte`).toBeGreaterThan(-1)
     let i = ini + abre.length - 1
     let nivel = 0
-    for (; i < fonte.length; i++) {
-        if (fonte[i] === '(') nivel++
-        else if (fonte[i] === ')') {
+    for (; i < texto.length; i++) {
+        if (texto[i] === '(') nivel++
+        else if (texto[i] === ')') {
             nivel--
             if (nivel === 0) break
         }
     }
-    expect(i, `parênteses não fecharam em ${rotulo}`).toBeLessThan(fonte.length)
+    expect(i, `parênteses não fecharam em ${rotulo}`).toBeLessThan(texto.length)
     // `as const` é a única anotação de tipo dentro dos trechos recortados;
     // sai para o `new Function` compilar JavaScript puro.
-    return fonte.slice(ini + abre.length, i).replace(/ as const/g, '')
+    return texto.slice(ini + abre.length, i).replace(/ as const/g, '')
 }
 
 /** Primeiro argumento de uma lista: o `useCallback(fn, [deps])` traz os dois. */
@@ -75,7 +78,7 @@ function descreverItemDaHome(item: Record<string, unknown>, fileira: string): It
 
 describe('a Home entrega as fileiras ao portão', () => {
     it('o filtro roda para TODA fileira e julga com a categoria do item', () => {
-        const corpo = argumentoDe(fonte.indexOf('const visibleItems'), 'items.filter(', 'o filtro das fileiras')
+        const corpo = argumentoDe(fonteDaFileira.indexOf('const visibleItems'), 'items.filter(', 'o filtro das fileiras', fonteDaFileira)
         const filtrar = new Function(
             'descreverItemDaHome', 'passaNoPortao', 'isKidsProfile', 'hiddenItems', 'normalizeName', 'type',
             `return (${corpo});`,
@@ -131,6 +134,7 @@ describe('a Home entrega as fileiras ao portão', () => {
         // Era `isKidsProfile ? items.filter(...) : items`: com parental ligado
         // num perfil adulto, a Home mostrava tudo.
         expect(fonte.includes('const visibleItems = isKidsProfile ?')).toBe(false)
+        expect(fonteDaFileira.includes('const visibleItems = isKidsProfile ?')).toBe(false)
     })
 
     it('a roleta sorteia DENTRO do portão', () => {
