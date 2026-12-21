@@ -863,6 +863,11 @@
     "dvrFinishedBody": "{name} — {duration}",
     "dvrNoSpaceTitle": "💾 Sem espaço para gravar",
     "dvrNoSpaceBody": "a gravação foi cancelada; libere espaço no disco",
+    "scheduledRecStartedTitle": "⏺ Gravação iniciada",
+    "scheduledRecFailedTitle": "⚠️ Falha na gravação agendada",
+    "scheduledRecDoneTitle": "⏺ Gravação concluída",
+    "wrappedAnnualTitle": "Sua Retrospectiva NeoStream chegou! 🎁",
+    "wrappedAnnualBody": "Você assistiu {horas}h este ano. Veja seu resumo.",
     "clickToView": "Clique para ver"
   },
   "changelog": {
