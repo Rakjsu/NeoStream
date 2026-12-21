@@ -17,13 +17,30 @@ import path from 'node:path'
  * linhas, e o projeto não tem @testing-library. O comportamento do lado do
  * main está coberto em `electron/renomearGravacao.test.ts`.
  */
+/**
+ * A tela de Downloads foi dividida: a página fica em `Downloads.tsx` e os
+ * pedaços (painel de gravações, cartão da fila, modais) em `downloads/*.tsx`.
+ * O guarda lê a tela INTEIRA — a página primeiro, depois os pedaços em ordem —
+ * para continuar travando a mesma invariante, onde quer que o código more.
+ */
 const DOWNLOADS = path.join(__dirname, '..', 'src', 'pages', 'Downloads.tsx')
+const PASTA_DOWNLOADS = path.join(__dirname, '..', 'src', 'pages', 'downloads')
+
+function fonteDaTelaDeDownloads(): string {
+    const pedacos = fs.readdirSync(PASTA_DOWNLOADS)
+        .filter(n => /\.tsx$/.test(n))
+        .sort()
+        .map(n => path.join(PASTA_DOWNLOADS, n))
+    return [DOWNLOADS, ...pedacos]
+        .map(p => fs.readFileSync(p, 'utf-8').split('\r\n').join('\n'))
+        .join('\n')
+}
 
 /** Canais de arquivo do DVR: todos podem falhar, e todos explicam por quê. */
 const CANAIS = ['dvr:rename-file', 'dvr:export-file', 'dvr:delete-file', 'dvr:convert-mp4']
 
 function fonte(): string {
-    return fs.readFileSync(DOWNLOADS, 'utf-8').split('\r\n').join('\n')
+    return fonteDaTelaDeDownloads()
 }
 
 /**
