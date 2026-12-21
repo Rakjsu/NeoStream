@@ -33,5 +33,24 @@ describe('tmdb cache: gravacao agrupada e teto', () => {
         flushTmdbCacheWrites();
         const gravado = JSON.parse(localStorage.getItem('tmdb_movie_search') ?? '{}') as Record<string, unknown>;
         expect(Object.keys(gravado).length).toBeLessThanOrEqual(TMDB_CACHE_MAX_ENTRIES);
+        // Saem as mais antigas, nao as novas.
+        const texto = JSON.stringify(gravado);
+        expect(texto).toContain('numero x419419');
+        expect(texto).not.toContain('numero xxx00"');
+    });
+
+    it('entradas vencidas no disco nao sobem para a memoria nem voltam ao disco', async () => {
+        const antigo = Date.now() - 25 * 60 * 60 * 1000;
+        localStorage.setItem('tmdb_movie_search', JSON.stringify({
+            'vencido filme': { data: '99', timestamp: antigo },
+            'vivo filme': { data: '77', timestamp: Date.now() },
+        }));
+        vi.resetModules();
+        const mod = await import('./tmdb');
+        await mod.resolveMovieDetails(undefined, 'outro filme novo');
+        mod.flushTmdbCacheWrites();
+        const gravado = localStorage.getItem('tmdb_movie_search') ?? '';
+        expect(gravado).not.toContain('vencido filme');
+        expect(gravado).toContain('vivo filme');
     });
 });

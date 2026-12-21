@@ -267,6 +267,16 @@ describe('backup com senha (AES-GCM)', () => {
         const { decryptBackup } = await import('./backupService');
         expect(await decryptBackup('NEOENC3:999999999999:AAAA', 'x')).toBeNull();
         expect(await decryptBackup('NEOENC3:semdoispontos', 'x')).toBeNull();
+        // Teto e piso do cabecalho: fora da faixa nem chega a derivar a chave.
+        const derivar = vi.spyOn(crypto.subtle, 'deriveKey');
+        try {
+            expect(await decryptBackup('NEOENC3:5000001:AAAA', 'x')).toBeNull();
+            expect(await decryptBackup('NEOENC3:99999:AAAA', 'x')).toBeNull();
+            expect(await decryptBackup('NEOENC3:0:AAAA', 'x')).toBeNull();
+            expect(derivar).not.toHaveBeenCalled();
+        } finally {
+            derivar.mockRestore();
+        }
     });
 
     it('texto sem prefixo passa direto (backup antigo sem senha)', async () => {
