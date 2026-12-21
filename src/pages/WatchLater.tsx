@@ -8,6 +8,7 @@ import { ContentDetailModal } from '../components/ContentDetailModal';
 import AsyncVideoPlayer from '../components/AsyncVideoPlayer';
 import { PerguntaDeRetomada } from '../components/PerguntaDeRetomada';
 import { usePlayFlow } from '../hooks/usePlayFlow';
+import { ConfirmClear } from '../components/ConfirmClear';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
@@ -108,10 +109,11 @@ export function WatchLater() {
         });
     };
 
+    const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
+    const fecharConfirmacao = useCallback(() => setConfirmarLimpeza(false), []);
     const clearAll = () => {
-        items.forEach(item => {
-            watchLaterService.remove(item.id, item.type);
-        });
+        watchLaterService.clear();
+        setConfirmarLimpeza(false);
         loadItems();
     };
 
@@ -220,7 +222,7 @@ export function WatchLater() {
                             </button>
                         )}
                         {items.length > 0 && (
-                            <button className="clear-all-btn" onClick={clearAll}>
+                            <button className="clear-all-btn" onClick={() => setConfirmarLimpeza(true)}>
                                 <span>🗑️</span>
                                 <span>{t('watchLater', 'clearAll')}</span>
                             </button>
@@ -445,6 +447,12 @@ export function WatchLater() {
             )}
 
             <PerguntaDeRetomada pendingPlay={pendingPlay} onRetomar={retomar} onRecomecar={recomecar} onCancelar={cancelar} />
+            <ConfirmClear
+                aberto={confirmarLimpeza}
+                titulo={t('watchLater', 'clearAll')}
+                aoConfirmar={clearAll}
+                aoFechar={fecharConfirmacao}
+            />
         </>
     );
 }

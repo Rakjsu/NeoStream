@@ -9,6 +9,7 @@ import AsyncVideoPlayer from '../components/AsyncVideoPlayer';
 import { PerguntaDeRetomada } from '../components/PerguntaDeRetomada';
 import { usePlayFlow } from '../hooks/usePlayFlow';
 import { LazyImage } from '../components/LazyImage';
+import { ConfirmClear } from '../components/ConfirmClear';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
@@ -168,8 +169,11 @@ export function Favorites() {
         });
     };
 
+    const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
+    const fecharConfirmacao = useCallback(() => setConfirmarLimpeza(false), []);
     const clearAll = () => {
         favoritesService.clear();
+        setConfirmarLimpeza(false);
         loadItems();
     };
 
@@ -260,7 +264,7 @@ export function Favorites() {
                         </div>
                     </div>
                     {items.length > 0 && (
-                        <button className="clear-btn" onClick={clearAll}>
+                        <button className="clear-btn" onClick={() => setConfirmarLimpeza(true)}>
                             <span>🗑️</span>
                             <span>{t('favoritesPage', 'clearAll')}</span>
                         </button>
@@ -442,6 +446,12 @@ export function Favorites() {
             )}
 
             <PerguntaDeRetomada pendingPlay={pendingPlay} onRetomar={retomar} onRecomecar={recomecar} onCancelar={cancelar} />
+            <ConfirmClear
+                aberto={confirmarLimpeza}
+                titulo={t('favoritesPage', 'clearAll')}
+                aoConfirmar={clearAll}
+                aoFechar={fecharConfirmacao}
+            />
         </>
     );
 }
