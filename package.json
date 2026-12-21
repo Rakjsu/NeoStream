@@ -16,7 +16,6 @@
     "build:installer-images": "node build/generate-installer-images.js",
     "build:custom-installer": "node build/build-custom-installer.cjs",
     "dev:installer-shell": "electron installer-shell --preview",
-    "package:win": "vite build && npx @electron/packager . \"NeoStream IPTV\" --platform=win32 --arch=x64 --out=release --overwrite --asar --executable-name=\"NeoStream IPTV\" --icon=public/app-icon.png",
     "lint": "eslint .",
     "preview": "vite preview",
     "test": "vitest",
@@ -40,7 +39,6 @@
     "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
-    "@electron/packager": "^20.3.0",
     "@emnapi/core": "^1.11.3",
     "@emnapi/runtime": "^1.11.3",
     "@emnapi/wasi-threads": "^2.1.0",
