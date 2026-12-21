@@ -57,4 +57,13 @@ describe('guiaEpgCache', () => {
         expect(epgEmCache(canal(MAX_EPG_CACHE + 1))).toBeDefined();
         expect(snapshotEpgCache().size).toBe(MAX_EPG_CACHE);
     });
+
+    it('canal relido conta como usado: o que sai é o parado há mais tempo', async () => {
+        fetchChannelEPG.mockResolvedValue(prog('a'));
+        for (let i = 1; i <= MAX_EPG_CACHE; i++) await loadChannelEpg(canal(i));
+        await loadChannelEpg(canal(1)); // acerto no cache renova a posição
+        await loadChannelEpg(canal(MAX_EPG_CACHE + 1));
+        expect(epgEmCache(canal(1))).toBeDefined();
+        expect(epgEmCache(canal(2))).toBeUndefined();
+    });
 });

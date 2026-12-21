@@ -394,6 +394,11 @@ describe('fiação da varredura', () => {
         expect(guia.includes('new Map<string, EPGProgram[]>()')).toBe(false);
         expect(guia.includes("from '../services/guiaEpgCache'")).toBe(true);
     });
+
+    it('a busca do Guia tem debounce e zera o termo antigo ao limpar o campo', () => {
+        const guia = semCr(fonteGuia);
+        expect(/setTimeout\(\(\) => setDebouncedQuery\(searchQuery\), searchQuery === '' \? 0 : 200\)/.test(guia)).toBe(true);
+    });
 });
 
 describe('escolherCanaisParaVarredura', () => {

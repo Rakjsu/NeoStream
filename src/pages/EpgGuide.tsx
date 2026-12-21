@@ -129,8 +129,9 @@ export function EpgGuide() {
     // A busca varre todo o cache: só roda depois de uma pausa na digitação.
     const [debouncedQuery, setDebouncedQuery] = useState('');
     useEffect(() => {
-        if (searchQuery === '') return;
-        const id = setTimeout(() => setDebouncedQuery(searchQuery), 200);
+        // Campo vazio zera já (0 ms): senão o próximo termo mostraria o resultado
+        // do anterior por 200 ms.
+        const id = setTimeout(() => setDebouncedQuery(searchQuery), searchQuery === '' ? 0 : 200);
         return () => clearTimeout(id);
     }, [searchQuery]);
     const [pendingScrollChannel, setPendingScrollChannel] = useState<string | null>(null);
