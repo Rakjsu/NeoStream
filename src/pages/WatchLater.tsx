@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { watchLaterService, type WatchLaterItem } from '../services/watchLater';
 import { fetchTraktWatchlist } from '../services/traktService';
@@ -80,13 +80,25 @@ export function WatchLater() {
         setItems(watchLaterService.getAll());
     }, []);
 
+    // O item sai do servico NA HORA (se a pessoa sair da tela no meio, nada
+    // fica pela metade); o atraso e so a animacao do card sumindo. Os timers
+    // ficam numa ref e sao limpos ao sair da tela.
+    const timersDeRemocao = useRef(new Set<ReturnType<typeof setTimeout>>());
+    useEffect(() => {
+        const timers = timersDeRemocao.current;
+        return () => { timers.forEach(clearTimeout); timers.clear(); };
+    }, []);
+
     const removeItem = useCallback((id: string, type: 'series' | 'movie') => {
-        setRemovingId(`${type}-${id}`);
-        setTimeout(() => {
-            watchLaterService.remove(id, type);
+        const chave = `${type}-${id}`;
+        watchLaterService.remove(id, type);
+        setRemovingId(chave);
+        const timer = setTimeout(() => {
+            timersDeRemocao.current.delete(timer);
             loadItems();
-            setRemovingId(null);
+            setRemovingId(atual => (atual === chave ? null : atual));
         }, 300);
+        timersDeRemocao.current.add(timer);
     }, [loadItems]);
 
     const getMovieProgress = (movieId: string) => {
