@@ -19,6 +19,7 @@ let pipWindow: BrowserWindow | null = null;
 let mainWindow: BrowserWindow | null = null;
 let currentPipContent: PipContent | null = null;
 let clickThroughMode = false;
+let proximoCanalDeResposta = 0;
 
 let atalhosRegistrados = false;
 
@@ -317,30 +318,38 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
         log.info('[PiP Main] getNextEpisode request:', data);
         // Forward request to main window and wait for response
         if (mainWindow && !mainWindow.isDestroyed()) {
+            const janelaPrincipal = mainWindow;
             return new Promise((resolve) => {
-                const responseChannel = `pip:nextEpisodeResponse:${Date.now()}`;
+                // Contador, não relógio: dois pedidos no mesmo milissegundo
+                // não podem dividir o canal de resposta.
+                const responseChannel = `pip:nextEpisodeResponse:${++proximoCanalDeResposta}`;
                 log.info('[PiP Main] Waiting for response on:', responseChannel);
 
-                const handler = (_event: IpcMainEvent, response: unknown) => {
+                const espera: { timer?: ReturnType<typeof setTimeout> } = {};
+
+                const handler = (event: IpcMainEvent, response: unknown) => {
+                    // Só a janela principal responde este canal.
+                    if (event.sender !== janelaPrincipal.webContents) return;
                     log.info('[PiP Main] Received response:', response);
+                    clearTimeout(espera.timer);
                     ipcMain.removeListener(responseChannel, handler);
                     resolve(response);
                 };
 
-                ipcMain.once(responseChannel, handler);
-
-                // Request next episode from main window
-                mainWindow!.webContents.send('pip:requestNextEpisode', {
-                    ...data,
-                    responseChannel
-                });
+                ipcMain.on(responseChannel, handler);
 
                 // Timeout after 10 seconds
-                setTimeout(() => {
+                espera.timer = setTimeout(() => {
                     log.info('[PiP Main] Timeout waiting for response');
                     ipcMain.removeListener(responseChannel, handler);
                     resolve(null);
                 }, 10000);
+
+                // Request next episode from main window
+                janelaPrincipal.webContents.send('pip:requestNextEpisode', {
+                    ...data,
+                    responseChannel
+                });
             });
         }
         return null;
