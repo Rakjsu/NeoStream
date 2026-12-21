@@ -30,6 +30,7 @@ import { favoredCategoryIds, spinRoulette } from '../services/rouletteService';
 import { useLanguage } from '../services/languageService';
 
 import { asList } from '../utils/catalogPayload';
+import { pickMostRecent } from '../utils/catalogSort';
 interface ContentCounts {
     live: number;
     vod: number;
@@ -42,7 +43,8 @@ interface SeriesData {
     cover: string;
     rating?: string;
     category_id?: string;
-    added?: number; // timestamp when added
+    added?: string | number; // epoch (s/ms) ou data por extenso
+    last_modified?: string | number; // data da série no provedor
 }
 
 interface MovieData {
@@ -52,7 +54,7 @@ interface MovieData {
     cover?: string;
     rating?: string;
     category_id?: string;
-    added?: number; // timestamp when added
+    added?: string | number; // epoch (s/ms) ou data por extenso
 }
 
 interface ContinueWatchingItem {
@@ -280,21 +282,9 @@ export function Home() {
                     setAllSeries(dataCache.series);
                     setAllMovies(dataCache.movies);
 
-                    // Sort cached series
-                    const sortedSeries = [...dataCache.series].sort((a, b) => {
-                        const aDate = a.added || a.series_id;
-                        const bDate = b.added || b.series_id;
-                        return bDate - aDate;
-                    });
-                    setRecentSeries(sortedSeries.slice(0, 30));
+                    setRecentSeries(pickMostRecent(dataCache.series, 30, x => x.series_id));
 
-                    // Sort cached movies
-                    const sortedMovies = [...dataCache.movies].sort((a, b) => {
-                        const aDate = a.added || a.stream_id;
-                        const bDate = b.added || b.stream_id;
-                        return bDate - aDate;
-                    });
-                    setRecentMovies(sortedMovies.slice(0, 30));
+                    setRecentMovies(pickMostRecent(dataCache.movies, 30, x => x.stream_id));
 
                     setLoading(false);
                     setTimeout(() => setIsVisible(true), 100);
@@ -319,13 +309,7 @@ export function Home() {
                     const seriesList = asList<SeriesData>(seriesResult.data);
                     setAllSeries(seriesList);
                     dataCache.series = seriesList;
-                    // Sort by added date (or stream_id as fallback - higher = newer)
-                    const sortedSeries = [...seriesList].sort((a: SeriesData, b: SeriesData) => {
-                        const aDate = a.added || a.series_id;
-                        const bDate = b.added || b.series_id;
-                        return bDate - aDate;
-                    });
-                    setRecentSeries(sortedSeries.slice(0, 30));
+                    setRecentSeries(pickMostRecent(seriesList, 30, x => x.series_id));
                 }
 
                 // Fetch movies data
@@ -334,13 +318,7 @@ export function Home() {
                     const moviesList = asList<MovieData>(moviesResult.data);
                     setAllMovies(moviesList);
                     dataCache.movies = moviesList;
-                    // Sort by added date (or stream_id as fallback - higher = newer)
-                    const sortedMovies = [...moviesList].sort((a: MovieData, b: MovieData) => {
-                        const aDate = a.added || a.stream_id;
-                        const bDate = b.added || b.stream_id;
-                        return bDate - aDate;
-                    });
-                    setRecentMovies(sortedMovies.slice(0, 30));
+                    setRecentMovies(pickMostRecent(moviesList, 30, x => x.stream_id));
                 }
 
                 // Update cache timestamp
