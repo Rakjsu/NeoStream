@@ -23,6 +23,7 @@ import { useWindowedGrid } from '../hooks/useWindowedGrid';
 import { useResetOnFilterChange } from '../hooks/useResetOnFilterChange';
 import { HoverPreviewCard } from '../components/HoverPreviewCard';
 import { closeAllPreviews } from '../components/hoverPreviewActions';
+import { textoDoErroDeLista } from '../services/xtreamLoginError';
 import { useLanguage } from '../services/languageService';
 import { isRecentlyAdded } from '../services/catalogNew';
 import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_OPEN_KEY, GLOBAL_SEARCH_EVENT } from '../components/GlobalSearch';
@@ -537,7 +538,7 @@ export function VOD() {
                     fontSize: '13px', color: '#f87171', margin: '0 0 32px 0',
                     padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)',
                     borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)'
-                }}>{error === 'Not authenticated' ? t('login', 'notAuthenticated') : error}</p>
+                }}>{textoDoErroDeLista(error, t)}</p>
                 <button onClick={fetchStreams} style={{
                     display: 'inline-flex', alignItems: 'center', gap: '8px',
                     padding: '14px 28px', background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
