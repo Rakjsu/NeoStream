@@ -78,8 +78,9 @@ const estado = vi.hoisted(() => {
     const atalhos = new Map<string, () => void>()
     const ocupadas = new Set<string>()
     const ignorados: boolean[] = []
+    const registros: string[] = []
 
-    return { pendentes, criadas, TELA, JanelaFalsa, atalhos, ocupadas, ignorados, handlers: new Map<string, Manipulador>() }
+    return { pendentes, criadas, TELA, JanelaFalsa, atalhos, ocupadas, ignorados, registros, handlers: new Map<string, Manipulador>() }
 })
 
 vi.mock('electron', () => ({
@@ -94,6 +95,7 @@ vi.mock('electron', () => ({
     },
     globalShortcut: {
         register: (tecla: string, fn: () => void) => {
+            estado.registros.push(tecla)
             if (estado.ocupadas.has(tecla)) return false
             estado.atalhos.set(tecla, fn)
             return true
@@ -132,6 +134,7 @@ describe('janela PiP', () => {
         estado.atalhos.clear()
         estado.ocupadas.clear()
         estado.ignorados.length = 0
+        estado.registros.length = 0
         principal = new estado.JanelaFalsa()
         estado.criadas.length = 0 // a janela principal não é uma janela de PiP
         const mod = await import('./pipHandlers')
@@ -216,6 +219,21 @@ describe('janela PiP', () => {
         entregarFechamentos()
 
         await invocar('pip:open', CANAL_B)
+        estado.ignorados.length = 0
+        estado.atalhos.get('F9')?.()
+        expect(estado.ignorados).toEqual([true])
+    })
+
+    it('trocar o conteúdo não registra F9/F10 de novo (register duplicado falha no Electron)', async () => {
+        await invocar('pip:open', CANAL_A)
+        await invocar('pip:open', CANAL_B)
+        expect(estado.registros).toEqual(['F9', 'F10'])
+    })
+
+    it('janela nova nasce sem click-through mesmo se a anterior ainda não terminou de fechar', async () => {
+        await invocar('pip:open', CANAL_A)
+        await invocar('pip:clickThrough', true)
+        await invocar('pip:open', CANAL_B) // o 'closed' da A ainda não chegou
         estado.ignorados.length = 0
         estado.atalhos.get('F9')?.()
         expect(estado.ignorados).toEqual([true])
