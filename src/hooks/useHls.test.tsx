@@ -118,6 +118,42 @@ describe('useHls: a trava de inicialização é por ELEMENTO, não por fonte', (
         expect(video.src).toBe(OUTRA_FONTE);
     });
 
+    it('a MESMA fonte depois de 500 ms volta a inicializar (a janela vale)', () => {
+        const video = document.createElement('video');
+        const loadSpy = vi.spyOn(video, 'load');
+
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(600); });
+        const antes = loadSpy.mock.calls.length;
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+
+        expect(loadSpy.mock.calls.length).toBeGreaterThan(antes);
+    });
+
+    it('o timer de limpeza velho não apaga a marca de uma troca mais nova (N024)', () => {
+        const video = document.createElement('video');
+        const loadSpy = vi.spyOn(video, 'load');
+
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+        act(() => { vi.advanceTimersByTime(900); });
+        act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); }); // timer velho vence em t=1900
+        act(() => { vi.advanceTimersByTime(900); });
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(0); });
+        // marca de OUTRA_FONTE tem 900 ms; reinicializa e fica nova (t=1800)
+        act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(150); }); // t=1950: timer velho (1900) já disparou
+        const antes = loadSpy.mock.calls.length;
+        act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
+
+        expect(loadSpy.mock.calls.length).toBe(antes); // mesma fonte a 150 ms: pulada
+    });
+
     it('a marca de um elemento não tranca o outro', () => {
         // Afirmação positiva de que a chave é o elemento: o `preview` acabou de
         // marcar, e isso não pode custar nada ao `principal` — nem na mesma
