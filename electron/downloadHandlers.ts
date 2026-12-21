@@ -15,6 +15,8 @@ import {
     type DescritorDeDownload,
 } from './downloadPaths'
 import { getErrorMessage } from './errorMessage';
+import { abrirCapaRemota } from './capaRemota';
+import { COVER_MAX_BYTES } from './httpLimits';
 // Módulo puro do renderer, lido pelos dois lados de propósito: a URL da capa
 // em cache tem de sair na mesma grafia que a página de Downloads monta.
 import { urlDeArquivoLocal } from '../src/utils/urlDeArquivoLocal';
@@ -801,8 +803,6 @@ export function setupDownloadHandlers() {
 
             // Download the image
             return new Promise((resolve) => {
-                const protocol = url.startsWith('https') ? https : http;
-
                 // O corpo vai para um .tmp e só vira capa no 'finish', com
                 // rename (atômico no mesmo volume). Escrevendo direto no
                 // destino, uma conexão que caía no meio deixava lá um .jpg
@@ -845,6 +845,8 @@ export function setupDownloadHandlers() {
                     // redirect abaixo não tinha nenhum.
                     writeStream.on('error', (err) => { response.destroy(); falhar(err.message); });
                     response.on('error', (err) => falhar(err.message));
+                    // Conexao cortada no meio: sem 'end' o pipe nunca fecha o arquivo.
+                    response.on('close', () => { if (!response.readableEnded) falhar('Conexao interrompida'); });
                     writeStream.on('finish', () => {
                         if (encerrado) return;
                         encerrado = true;
@@ -872,32 +874,19 @@ export function setupDownloadHandlers() {
                     response.pipe(writeStream);
                 };
 
-                const request = protocol.get(url, (response) => {
-                    // Handle redirects
-                    if (response.statusCode === 301 || response.statusCode === 302) {
-                        const redirectUrl = response.headers.location;
-                        if (redirectUrl) {
-                            const redirectProtocol = redirectUrl.startsWith('https') ? https : http;
-                            redirectProtocol.get(redirectUrl, (redirectRes) => gravar(redirectRes))
-                                .on('error', () => falhar('Redirect download failed'));
-                            return;
+                // Redirect (relativo tambem), tipo, status e tamanho declarado
+                // sao validados em abrirCapaRemota; o teto real e contado aqui.
+                abrirCapaRemota(String(url)).then((response) => {
+                    let recebido = 0;
+                    response.on('data', (chunk: Buffer) => {
+                        recebido += chunk.length;
+                        if (recebido > COVER_MAX_BYTES) {
+                            response.destroy();
+                            falhar('Imagem grande demais');
                         }
-                    }
-
-                    if (response.statusCode !== 200) {
-                        falhar(`HTTP ${response.statusCode}`);
-                        return;
-                    }
-
+                    });
                     gravar(response);
-                });
-
-                request.on('error', (err) => falhar(err.message));
-
-                request.setTimeout(30000, () => {
-                    request.destroy();
-                    falhar('Timeout');
-                });
+                }).catch((err: unknown) => falhar(getErrorMessage(err)));
             });
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) };

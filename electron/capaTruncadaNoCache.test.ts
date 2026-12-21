@@ -44,7 +44,7 @@ const h = await vi.hoisted(async () => {
     /** Resposta que ANOTA um 'error' sem listener em vez de relançar. */
     class Resposta extends Readable {
         statusCode = 200
-        headers: Record<string, string> = {}
+        headers: Record<string, string> = { 'content-type': 'image/jpeg' }
         _read() { /* empurrado de fora */ }
         override emit(evento: string | symbol, ...args: unknown[]): boolean {
             if (evento === 'error' && this.listenerCount('error') === 0) {
@@ -55,7 +55,7 @@ const h = await vi.hoisted(async () => {
         }
     }
 
-    function get(_url: string, cb: (res: Resposta) => void) {
+    function get(_url: string | URL, cb: (res: Resposta) => void) {
         const req = new FakeRequest()
         const res = new Resposta()
         setTimeout(() => {
