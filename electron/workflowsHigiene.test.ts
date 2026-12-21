@@ -76,3 +76,36 @@ describe('N030: todo job tem timeout-minutes', () => {
         expect(ler('build.yml')).toMatch(/^permissions:\n {2}contents: read$/m)
     })
 })
+
+describe('N030: revisão adversarial', () => {
+    const arquivos = fs
+        .readdirSync(path.join(__dirname, '..', '.github', 'workflows'))
+        .filter((n) => n.endsWith('.yml'))
+
+    it.each(arquivos)('%s: todo job de topo tem timeout-minutes', (arq) => {
+        const fonte = ler(arq)
+        const secao = fonte.slice(fonte.search(/^jobs:\n/m))
+        const nomes = [...secao.matchAll(/^ {2}([A-Za-z_][\w-]*):\n/gm)].map((m) => m[1])
+        expect(nomes.length).toBeGreaterThan(0)
+        for (const nome of nomes) {
+            expect(recortarJob(fonte, nome), `${arq}/${nome} sem timeout-minutes`).toMatch(
+                /\n {4}timeout-minutes: \d+\n/,
+            )
+        }
+    })
+
+    it('grupo de concorrência separa PR (número) de push (ref): PR nunca cancela a main', () => {
+        const m = ler('ci.yml').match(/^ {2}group: (.+)$/m)
+        expect(m?.[1]).toContain('github.event.pull_request.number')
+        expect(m?.[1]).toContain('github.ref')
+    })
+
+    it('timeout do release cobre o mac lento (>= 45 min)', () => {
+        const t = recortarJob(ler('release.yml'), 'release').match(/timeout-minutes: (\d+)/)
+        expect(Number(t?.[1])).toBeGreaterThanOrEqual(45)
+    })
+
+    it('release.yml mantém contents: write (publicação)', () => {
+        expect(ler('release.yml')).toMatch(/^permissions:\n(?: {2}.+\n)*? {2}contents: write$/m)
+    })
+})
