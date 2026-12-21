@@ -33,6 +33,7 @@ describe('N029: release.yml, portão verificar', () => {
     const job = recortarJob(ler('release.yml'), 'verificar')
 
     it.each([
+        ['conferencia da tag (N118)', 'node scripts/check-tag-version.cjs'],
         ['auditoria', 'node scripts/audit-prod.mjs'],
         ['lint', 'npx eslint src electron'],
         ['build', 'npx vite build'],

@@ -36,6 +36,11 @@ jobs:
           node-version: 22
           cache: npm
 
+      # A tag tem que bater com o package.json ANTES de gastar o build dos tres
+      # sistemas (antes a conferencia so acontecia no fim, no verify-update-feed).
+      - name: Tag bate com o package.json
+        run: node scripts/check-tag-version.cjs
+
       - name: Install dependencies
         run: npm ci || (sleep 15 && npm ci) || (sleep 60 && npm ci)
 
