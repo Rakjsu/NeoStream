@@ -118,12 +118,25 @@ type TMDBSeriesDetailsResponse = TMDBSeriesDetails & {
     external_ids?: TMDBExternalIds;
 };
 
+/** Teto de entradas por store: passou disso, as mais antigas saem (o cache nao cresce sem fim). */
+export const TMDB_CACHE_MAX_ENTRIES = 400;
+/** Espera antes de regravar um store no localStorage: varias entradas seguidas viram UMA gravacao. */
+const CACHE_WRITE_DEBOUNCE_MS = 1500;
+
 // Load cache from localStorage on init
 function loadCacheFromStorage<T>(key: string): CacheStore<T> {
     try {
         const stored = localStorage.getItem(key);
         if (stored) {
-            return JSON.parse(stored);
+            const parsed = JSON.parse(stored) as CacheStore<T>;
+            // Vencidos nao ficam na memoria nem voltam ao disco.
+            const now = Date.now();
+            const expiryMs = CACHE_EXPIRY_HOURS * 60 * 60 * 1000;
+            const vivos: CacheStore<T> = {};
+            for (const [k, entry] of Object.entries(parsed)) {
+                if (entry && now - entry.timestamp < expiryMs) vivos[k] = entry;
+            }
+            return vivos;
         }
     } catch (e) {
         console.warn(`Failed to load cache ${key}:`, e);
@@ -181,10 +194,32 @@ function getCached<T>(store: CacheStore<T>, key: string): T | null {
     return null;
 }
 
+// Gravacao agrupada: cada setCache so marca o store como sujo; o disco recebe 1 gravacao por store.
+const pendingWrites = new Map<string, CacheStore<unknown>>();
+let writeTimer: ReturnType<typeof setTimeout> | null = null;
+
+/** Grava agora tudo o que esta pendente (tambem chamado ao fechar a janela). */
+export function flushTmdbCacheWrites(): void {
+    if (writeTimer !== null) { clearTimeout(writeTimer); writeTimer = null; }
+    for (const [storageKey, store] of pendingWrites) saveCacheToStorage(storageKey, store);
+    pendingWrites.clear();
+}
+
+if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushTmdbCacheWrites);
+}
+
 // Generic cache set
 function setCache<T>(store: CacheStore<T>, key: string, data: T, storageKey: string): void {
     store[key] = { data, timestamp: Date.now() };
-    saveCacheToStorage(storageKey, store);
+    const chaves = Object.keys(store);
+    if (chaves.length > TMDB_CACHE_MAX_ENTRIES) {
+        // Descarta as mais antigas ate voltar ao teto.
+        chaves.sort((a, b) => store[a].timestamp - store[b].timestamp);
+        for (const velha of chaves.slice(0, chaves.length - TMDB_CACHE_MAX_ENTRIES)) delete store[velha];
+    }
+    pendingWrites.set(storageKey, store as CacheStore<unknown>);
+    if (writeTimer === null) writeTimer = setTimeout(flushTmdbCacheWrites, CACHE_WRITE_DEBOUNCE_MS);
 }
 
 // Normalize search query for consistent cache keys
