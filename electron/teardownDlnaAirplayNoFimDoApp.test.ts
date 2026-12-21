@@ -11,6 +11,7 @@ import path from 'node:path'
 
 const estado = vi.hoisted(() => ({
     servidores: [] as { fechou: number; cortouConexoes: number }[],
+    handlers: [] as ((req: unknown, res: unknown) => unknown)[],
     bonjour: { destruiu: 0, parou: 0 },
 }))
 
@@ -33,7 +34,8 @@ vi.mock('bonjour-service', () => ({
 }))
 vi.mock('http', async () => {
     const { EventEmitter } = await import('node:events')
-    function createServer() {
+    function createServer(handler: (req: unknown, res: unknown) => unknown) {
+        estado.handlers.push(handler)
         const registro = { fechou: 0, cortouConexoes: 0 }
         estado.servidores.push(registro)
         const s = new EventEmitter() as InstanceType<typeof EventEmitter> & Record<string, unknown>
@@ -48,6 +50,7 @@ vi.mock('http', async () => {
 
 beforeEach(() => {
     estado.servidores.length = 0
+    estado.handlers.length = 0
     estado.bonjour.destruiu = 0
     estado.bonjour.parou = 0
 })
@@ -71,6 +74,39 @@ describe('teardownDlna', () => {
     })
 })
 
+describe('teardownDlna: tokens e ffmpeg', () => {
+    async function pedirLegenda(url: string): Promise<number> {
+        const handler = estado.handlers[estado.handlers.length - 1]
+        const porta = new URL(url).port
+        let status = 0
+        await handler(
+            { url: new URL(url).pathname, method: 'GET', headers: { host: `192.168.0.10:${porta}` } },
+            { writeHead: (s: number) => { status = s }, end: () => undefined },
+        )
+        return status
+    }
+
+    it('revoga os tokens: o link antigo não vale no proxy novo', async () => {
+        const dlna = await import('./dlnaHandlers')
+        dlna.teardownDlna() // o módulo vem do teste anterior com proxy vivo
+        const url = await dlna.registerCastSubtitleVtt('WEBVTT', '192.168.0.42')
+        expect(await pedirLegenda(url)).toBe(200)
+
+        dlna.teardownDlna()
+        // sobe um proxy novo; se o mapa não tivesse sido limpo, o token ainda valeria
+        await dlna.registerCastSubtitleVtt('WEBVTT', '192.168.0.42')
+        expect(await pedirLegenda(url)).toBe(404)
+    })
+
+    it('mata os ffmpeg de remux e limpa o conjunto (guarda estrutural)', () => {
+        const fonte = fs.readFileSync(path.join(__dirname, 'dlnaHandlers.ts'), 'utf8')
+        const corpo = fonte.slice(fonte.indexOf('export function teardownDlna'))
+            .split('\n}\n')[0]
+        expect(corpo).toMatch(/for \(const ffmpeg of activeTranscodes\)[\s\S]*ffmpeg\.kill\('SIGKILL'\)/)
+        expect(corpo).toContain('activeTranscodes.clear()')
+    })
+})
+
 describe('teardownAirplay', () => {
     it('para a busca mDNS e destrói o bonjour, uma vez só', async () => {
         const airplay = await import('./airplayHandlers')
@@ -81,6 +117,12 @@ describe('teardownAirplay', () => {
 
         expect(estado.bonjour.parou).toBe(1)
         expect(estado.bonjour.destruiu).toBe(1)
+    })
+
+    it('esquece os aparelhos descobertos (guarda estrutural)', () => {
+        const fonte = fs.readFileSync(path.join(__dirname, 'airplayHandlers.ts'), 'utf8')
+        const corpo = fonte.slice(fonte.indexOf('export function teardownAirplay')).split('\n}\n')[0]
+        expect(corpo).toContain('discoveredDevices.clear()')
     })
 })
 
