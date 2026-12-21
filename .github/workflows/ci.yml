@@ -66,7 +66,7 @@ jobs:
         run: npx tsc -b
 
       - name: Lint
-        run: npx eslint src electron
+        run: npm run lint
 
       - name: Unit tests
         run: npx vitest run
