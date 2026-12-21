@@ -69,4 +69,36 @@ describe('ipcHandlers dividido por assunto', () => {
             .reduce((soma, f) => soma + f.tamanho, 0)
         expect(dentroDeGrupo).toBeGreaterThan(1200)
     })
+
+    it('cada grupo é chamado uma única vez', () => {
+        const setup = fonte.slice(fonte.indexOf('export function setupIpcHandlers()'))
+        for (const grupo of GRUPOS) {
+            expect(setup.split(`${grupo}()`).length - 1).toBe(1)
+        }
+    })
+
+    it('todo ipcMain.handle/on está dentro de um grupo e nenhum comando sumiu', () => {
+        let total = 0
+        let dentro = 0
+        const grupos = funcoesDeTopo().filter((f) => GRUPOS.includes(f.nome))
+        for (let i = 0; i < linhas.length; i++) {
+            if (!/ipcMain\.(handle|on)\(/.test(linhas[i])) continue
+            total++
+            const dono = grupos.find((g) => {
+                const ini = linhas.findIndex((l) => l.startsWith(`function ${g.nome}(`))
+                return i >= ini && i < ini + g.tamanho
+            })
+            if (dono) dentro++
+        }
+        // 54 comandos antes da divisão (setupProviderEpgHandlers registra os dele em outro lugar).
+        expect(total).toBe(54)
+        expect(dentro).toBe(total)
+    })
+
+    it('setupIpcHandlers ainda migra as playlists e registra o EPG do provedor', () => {
+        const setup = fonte.slice(fonte.indexOf('export function setupIpcHandlers()'))
+        expect(setup).toContain('migratePlaylistsOnStartup()')
+        expect(setup).toContain('setupProviderEpgHandlers()')
+        expect(setup.indexOf('migratePlaylistsOnStartup()')).toBeLessThan(setup.indexOf('registrarJanelaHandlers()'))
+    })
 })
