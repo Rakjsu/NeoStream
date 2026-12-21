@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, dialog, screen, shell } from 'electron'
+import { app as appEletron, ipcMain, BrowserWindow, dialog, screen, shell } from 'electron'
 import axios from 'axios'
 import { XtreamClient } from './xtreamClient'
 import store from './store'
@@ -38,6 +38,7 @@ import { parseM3u, looksLikeM3u, m3uToLiveStreams, m3uToVodStreams, m3uCategorie
 import { lerCanaisM3uDoDisco } from './m3uDiskSource'
 import { abrirLinkExterno } from './openExternalSeguro'
 import { slugDeEpgCodificado } from './epgSlug'
+import { userAgentDoOpenSubtitles } from './httpHeaders'
 import { decifrarBackupDoCelular } from './mobileBackupCrypto'
 import { cachedM3uDocument, resetM3uDocumentCache } from './m3uCache'
 import { normalizeMac, stalkerChannelsToLiveStreams, stalkerGenresToCategories, stalkerVodToStreams, stalkerVodCategories, stalkerSeriesToList, stalkerSeriesCategories, stalkerSeriesInfo, parseStalkerEpisodeId, STALKER_SENTINEL } from './stalkerProtocol'
@@ -1494,7 +1495,7 @@ function registrarLegendasHandlers() {
             const headers: Record<string, string> = {
                 'Api-Key': creds.apiKey,
                 'Content-Type': 'application/json',
-                'User-Agent': 'NeoStream IPTV v2.9.0'
+                'User-Agent': userAgentDoOpenSubtitles(appEletron.getVersion())
             }
 
             // Add Authorization header if provided in body
