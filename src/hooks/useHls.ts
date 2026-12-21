@@ -25,7 +25,9 @@ interface UseHlsOptions {
 // miniatura): o que inicializava por último via o lock e era PULADO, ficando
 // sem fonte. Como os efeitos dos filhos rodam antes do pai, o preview vencia
 // e o player principal nunca recebia o stream (o filme "não iniciava").
-const srcInitTimes = new WeakMap<HTMLVideoElement, number>();
+// Guarda também a FONTE: o double-invoke repete a MESMA fonte; uma fonte
+// diferente é troca de verdade e nunca pode ser pulada (N024).
+const srcInitTimes = new WeakMap<HTMLVideoElement, { src: string; t: number }>();
 
 // Track retry attempts per source to trigger fallback after max retries
 const retryAttempts = new Map<string, number>();
@@ -53,15 +55,15 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
 
         // Check if THIS video element was initialized recently (within 500ms
         // = Strict Mode double-invoke on the same element).
-        const lastInitTime = srcInitTimes.get(video) || 0;
-        const timeSinceLastInit = Date.now() - lastInitTime;
+        const ultima = srcInitTimes.get(video);
+        const timeSinceLastInit = Date.now() - (ultima?.t ?? 0);
 
-        if (timeSinceLastInit < 500) {
+        if (ultima && ultima.src === src && timeSinceLastInit < 500) {
             return; // Don't cleanup on skip, just return without doing anything
         }
 
         // Mark this element as being initialized NOW
-        srcInitTimes.set(video, Date.now());
+        srcInitTimes.set(video, { src, t: Date.now() });
         hasStartedPlaying.current = false;
         const tokenMudou = reloadToken !== tokenAplicado.current;
         tokenAplicado.current = reloadToken;
@@ -244,7 +246,8 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
                     timeoutRef.current = null;
                 }
                 // Allow re-initialization after 1 second (for genuine source changes)
-                setTimeout(() => srcInitTimes.delete(video), 1000);
+                const marca = srcInitTimes.get(video);
+                setTimeout(() => { if (srcInitTimes.get(video) === marca) srcInitTimes.delete(video); }, 1000);
                 hls.destroy();
                 hlsRef.current = null;
             };
@@ -298,7 +301,8 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
                 timeoutRef.current = null;
             }
             // Allow re-initialization after 1 second
-            setTimeout(() => srcInitTimes.delete(video), 1000);
+            const marca = srcInitTimes.get(video);
+            setTimeout(() => { if (srcInitTimes.get(video) === marca) srcInitTimes.delete(video); }, 1000);
             // DON'T clear video.src - this causes AbortError
         };
     }, [src, videoRef, reloadToken, reportBandwidth]); // Removed onStreamError - using ref instead
