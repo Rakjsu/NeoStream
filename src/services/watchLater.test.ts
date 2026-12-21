@@ -30,6 +30,12 @@ vi.mock('./activePlaylistService', () => ({
         `${base}_${profileId}__pl_${playlistId}`
 }));
 
+const traktRemove = vi.fn(() => Promise.resolve(false));
+vi.mock('./traktService', () => ({
+    traktWatchlistAdd: () => Promise.resolve(false),
+    traktWatchlistRemove: (...args: unknown[]) => (traktRemove as (...a: unknown[]) => unknown)(...args),
+}));
+
 import { watchLaterService } from './watchLater';
 
 const item = (id: string) => ({
@@ -77,6 +83,14 @@ describe('watchLaterService — per-playlist scoping', () => {
 
         watchLaterService.clear();
         expect(watchLaterService.getAll()).toEqual([]);
+    });
+
+    it('clear() tira cada item da watchlist do Trakt, como o remove() faz', () => {
+        watchLaterService.add(item('m1'));
+        watchLaterService.add(item('m2'));
+        traktRemove.mockClear();
+        watchLaterService.clear();
+        expect(traktRemove).toHaveBeenCalledTimes(2);
     });
 
     it('isolates watch-later across profiles too', () => {

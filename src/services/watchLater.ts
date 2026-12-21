@@ -108,6 +108,8 @@ export const watchLaterService = {
         const key = playlistScopedKey(KEY_BASE, activeProfile.id);
         this.getAll().forEach((item: WatchLaterItem) => {
             syncTombstones.record(key, tombstoneItemKey(item.id, item.type));
+            // Igual ao remove(): tira também da watchlist do Trakt (no-op sem conexão).
+            void traktWatchlistRemove(item.type, item.name);
         });
         this.save(activeProfile, []);
     },
