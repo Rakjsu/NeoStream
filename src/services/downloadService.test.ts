@@ -429,4 +429,52 @@ describe('downloadService: gravação no IndexedDB espera a transação e trata 
         erros.mockRestore();
         downloadService.off('persistError', avisos);
     });
+    it('com o boot ainda abrindo, a gravação espera o ready e não abre 2ª conexão', async () => {
+        const svc = downloadService as unknown as {
+            saveDownload(i: unknown): Promise<void>;
+            db: IDBDatabase | null;
+            ready: Promise<void>;
+        };
+        await svc.ready;
+        const dbAtual = svc.db as IDBDatabase;
+        let liberar!: () => void;
+        const readyOriginal = svc.ready;
+        svc.ready = new Promise<void>(r => { liberar = r; });
+        svc.db = null;
+        const abrir = vi.spyOn(indexedDB, 'open');
+        const p = svc.saveDownload({ id: 'tx_boot', name: 'x', status: 'queued' });
+        await new Promise(r => setTimeout(r, 20));
+        expect(abrir).not.toHaveBeenCalled();
+        svc.db = dbAtual; // o initDB terminou e preencheu o banco
+        liberar();
+        await p;
+        expect(abrir).not.toHaveBeenCalled();
+        abrir.mockRestore();
+        svc.ready = readyOriginal;
+    });
+    it('transação abortada depois de aberta também termina a gravação e é logada', async () => {
+        const svc = downloadService as unknown as {
+            saveDownload(i: unknown): Promise<void>;
+            db: IDBDatabase | null;
+            ready: Promise<void>;
+        };
+        await svc.ready;
+        const db = svc.db as IDBDatabase;
+        const original = db.transaction;
+        const erros = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        db.transaction = (() => {
+            const tx = {
+                error: new Error('QuotaExceededError'),
+                oncomplete: null as null | (() => void),
+                onerror: null as null | (() => void),
+                onabort: null as null | (() => void),
+                objectStore: () => ({ put: () => { setTimeout(() => tx.onabort?.(), 0); } }),
+            };
+            return tx;
+        }) as unknown as IDBDatabase['transaction'];
+        await svc.saveDownload({ id: 'tx_abort', name: 'x', status: 'queued' });
+        db.transaction = original;
+        expect(erros).toHaveBeenCalled();
+        erros.mockRestore();
+    });
 });

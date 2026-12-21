@@ -174,6 +174,10 @@ class DownloadService {
     // navegador (versão trocada, limpeza de armazenamento).
     private async garantirBanco(): Promise<IDBDatabase | null> {
         if (this.db) return this.db;
+        // Boot ainda abrindo: espera em vez de abrir uma 2ª conexão (a do
+        // initDB sobrescreveria esta e ela vazaria).
+        await this.ready;
+        if (this.db) return this.db;
         try {
             const db = await new Promise<IDBDatabase>((resolve, reject) => {
                 const request = indexedDB.open(this.dbName, 1);
