@@ -5,6 +5,7 @@
 
 import { logParentalEvent } from './parentalLogService';
 import { randomSaltHex, hashPinSalgado as hashPin } from './pinCrypto';
+import { bloqueioRestanteMs, registrarFalhaPin, registrarAcertoPin, ESCOPO_PIN_PARENTAL } from './pinTentativas';
 
 export interface ParentalConfig {
     enabled: boolean;
@@ -94,7 +95,10 @@ class ParentalService {
 
     async verifyPin(inputPin: string): Promise<boolean> {
         if (!this.config.pinHash || !this.config.pinSalt) return false;
+        // Muitas tentativas erradas: nem confere o hash enquanto durar o bloqueio.
+        if (bloqueioRestanteMs(ESCOPO_PIN_PARENTAL) > 0) return false;
         const ok = (await hashPin(inputPin, this.config.pinSalt)) === this.config.pinHash;
+        if (ok) registrarAcertoPin(ESCOPO_PIN_PARENTAL); else registrarFalhaPin(ESCOPO_PIN_PARENTAL);
         logParentalEvent(ok ? 'pin_ok' : 'pin_fail', 'PIN parental');
         return ok;
     }

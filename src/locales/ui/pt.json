@@ -587,6 +587,7 @@
     "pinError4Digits": "Digite 4 dígitos",
     "pinCurrentToChange": "Digite o PIN atual para poder trocá-lo",
     "pinIncorrect": "PIN incorreto",
+    "pinLocked": "Muitas tentativas erradas. Tente de novo em {tempo}.",
     "pinMismatch": "Os PINs não coincidem",
     "sessionUnlock": "Liberar nesta sessão",
     "sessionLockAgain": "Trancar de novo",

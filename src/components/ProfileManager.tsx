@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { profileService } from '../services/profileService';
+import { textoErroPin, escopoPinPerfil } from '../services/pinTentativas';
 import type { Profile } from '../types/profile';
 import { CreateProfileModal } from './CreateProfileModal';
 import { ModalBase } from './ModalBase';
@@ -74,7 +75,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
             setProfiles(profileService.getAllProfiles());
             setPendingDelete(null);
         } else {
-            setDeletePinError(t('parental', 'pinIncorrect'));
+            setDeletePinError(textoErroPin(escopoPinPerfil(pendingDelete.id), t('parental', 'pinLocked'), t('parental', 'pinIncorrect')));
             setDeletePinInput('');
         }
     };
@@ -122,7 +123,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                 setPinEditStep('new');
                 setEditPinError('');
             } else {
-                setEditPinError(t('profile', 'currentPinIncorrect'));
+                setEditPinError(textoErroPin(escopoPinPerfil(editingProfile.id), t('parental', 'pinLocked'), t('profile', 'currentPinIncorrect')));
                 setCurrentPinInput('');
             }
         } else if (pinEditStep === 'new') {
@@ -160,7 +161,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                 const updatedProfile = updatedProfiles.find(p => p.id === editingProfile.id);
                 if (updatedProfile) setEditingProfile(updatedProfile);
             } else {
-                setEditPinError(t('parental', 'pinIncorrect'));
+                setEditPinError(textoErroPin(escopoPinPerfil(editingProfile.id), t('parental', 'pinLocked'), t('parental', 'pinIncorrect')));
                 setCurrentPinInput('');
             }
         }
@@ -217,7 +218,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
             // Reload to refresh Continue Watching and Favorites
             window.location.reload();
         } else {
-            setPinError(t('parental', 'pinIncorrect'));
+            setPinError(textoErroPin(escopoPinPerfil(pendingActivation.id), t('parental', 'pinLocked'), t('parental', 'pinIncorrect')));
             setPinInput('');
         }
     };

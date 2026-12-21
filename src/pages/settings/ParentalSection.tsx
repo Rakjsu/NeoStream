@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { parentalService } from '../../services/parentalService';
+import { textoErroPin, ESCOPO_PIN_PARENTAL } from '../../services/pinTentativas';
 import type { ParentalConfig } from '../../services/parentalService';
 import {
     getKidsDailyLimitMinutes, setKidsDailyLimitMinutes,
@@ -162,7 +163,7 @@ export function ParentalSection() {
         if (pedeePinAtual(pinMode)) {
             const destino = depoisDeVerificar(pinMode, await parentalService.verifyPin(pin));
             if (destino === 'pin-incorreto') {
-                setPinError(t('parental', 'pinIncorrect'));
+                setPinError(textoErroPin(ESCOPO_PIN_PARENTAL, t('parental', 'pinLocked'), t('parental', 'pinIncorrect')));
                 setPinInput(['', '', '', '']);
                 return;
             }

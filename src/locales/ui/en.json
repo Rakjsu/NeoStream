@@ -818,6 +818,7 @@
     "pinError4Digits": "Enter 4 digits",
     "pinCurrentToChange": "Enter your current PIN to change it",
     "pinIncorrect": "Incorrect PIN",
+    "pinLocked": "Too many wrong attempts. Try again in {tempo}.",
     "pinMismatch": "PINs do not match",
     "sessionUnlock": "Unlock for this session",
     "sessionLockAgain": "Lock again",
