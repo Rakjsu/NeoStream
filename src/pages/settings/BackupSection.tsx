@@ -19,7 +19,7 @@ export function BackupSection() {
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    // Senha opcional: cifra o export e destranca imports NEOENC2.
+    // Senha opcional: cifra o export e destranca imports NEOENC2 e NEOENC3.
     const [backupPassword, setBackupPassword] = useState('');
     // Auto-backup config (lives in the main process store)
     const [autoBackup, setAutoBackup] = useState<{ enabled: boolean; dirPath: string; lastBackupAt: number } | null>(null);

@@ -238,6 +238,37 @@ describe('backup com senha (AES-GCM)', () => {
         expect(await decryptBackup(packed, 'errada')).toBeNull();
     });
 
+    it('grava no formato NEOENC3 com 600 mil iteracoes no cabecalho', async () => {
+        const { encryptBackup } = await import('./backupService');
+        const packed = await encryptBackup('{"a":1}', 'segredo123');
+        expect(packed.startsWith('NEOENC3:600000:')).toBe(true);
+    });
+
+    it('backup NEOENC2 antigo (100 mil iteracoes) continua abrindo', async () => {
+        const { decryptBackup } = await import('./backupService');
+        // Monta um arquivo no formato antigo: salt 16 + iv 12 + cifra, PBKDF2 de 100 mil.
+        const salt = new Uint8Array(16).fill(7);
+        const iv = new Uint8Array(12).fill(9);
+        const material = await crypto.subtle.importKey('raw', new TextEncoder().encode('senha-velha'), 'PBKDF2', false, ['deriveKey']);
+        const key = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' },
+            material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']
+        );
+        const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode('{"velho":true}')));
+        const packed = new Uint8Array(28 + cipher.length);
+        packed.set(salt, 0); packed.set(iv, 16); packed.set(cipher, 28);
+        const arquivo = 'NEOENC2:' + btoa(String.fromCharCode(...packed));
+
+        expect(await decryptBackup(arquivo, 'senha-velha')).toBe('{"velho":true}');
+        expect(await decryptBackup(arquivo, 'errada')).toBeNull();
+    });
+
+    it('cabecalho NEOENC3 com iteracoes absurdas ou lixo da null sem travar', async () => {
+        const { decryptBackup } = await import('./backupService');
+        expect(await decryptBackup('NEOENC3:999999999999:AAAA', 'x')).toBeNull();
+        expect(await decryptBackup('NEOENC3:semdoispontos', 'x')).toBeNull();
+    });
+
     it('texto sem prefixo passa direto (backup antigo sem senha)', async () => {
         const { decryptBackup } = await import('./backupService');
         expect(await decryptBackup('{"a":1}', 'qualquer')).toBe('{"a":1}');

@@ -402,11 +402,18 @@ export function applyBackup(parsed: unknown): ApplyReport & { playlists: BackupP
 // ----------------- backup com senha (AES-GCM + PBKDF2, Web Crypto) -----------------
 // Opcional: com senha o arquivo sai criptografado inteiro, com o prefixo
 // abaixo marcando o formato (salt 16 + iv 12 + cifra, tudo em base64).
+//  - NEOENC3:<iteracoes>:<base64> -- o que se grava hoje (600 mil iteracoes, numero no cabecalho).
+//  - NEOENC2:<base64>             -- formato antigo (100 mil iteracoes fixas): so LE.
 
-export const ENCRYPTED_PREFIX = 'NEOENC2:';
+export const ENCRYPTED_PREFIX = 'NEOENC3:';
+const LEGACY_ENCRYPTED_PREFIX = 'NEOENC2:';
+const LEGACY_PBKDF2_ITERATIONS = 100_000;
+export const BACKUP_PBKDF2_ITERATIONS = 600_000;
+/** Teto aceito ao LER o cabecalho: um arquivo adulterado nao trava o app com um numero absurdo. */
+const MAX_PBKDF2_ITERATIONS = 5_000_000;
 
 export function isEncryptedBackup(text: string): boolean {
-    return text.startsWith(ENCRYPTED_PREFIX);
+    return text.startsWith(ENCRYPTED_PREFIX) || text.startsWith(LEGACY_ENCRYPTED_PREFIX);
 }
 
 function bytesToB64(bytes: Uint8Array): string {
@@ -424,10 +431,10 @@ function b64ToBytes(b64: string): Uint8Array {
     return bytes;
 }
 
-async function deriveBackupKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
+async function deriveBackupKey(password: string, salt: Uint8Array, iterations: number): Promise<CryptoKey> {
     const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
     return crypto.subtle.deriveKey(
-        { name: 'PBKDF2', salt: salt as BufferSource, iterations: 100_000, hash: 'SHA-256' },
+        { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
         material,
         { name: 'AES-GCM', length: 256 },
         false,
@@ -438,24 +445,35 @@ async function deriveBackupKey(password: string, salt: Uint8Array): Promise<Cryp
 export async function encryptBackup(json: string, password: string): Promise<string> {
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const key = await deriveBackupKey(password, salt);
+    const key = await deriveBackupKey(password, salt, BACKUP_PBKDF2_ITERATIONS);
     const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, new TextEncoder().encode(json)));
     const packed = new Uint8Array(salt.length + iv.length + cipher.length);
     packed.set(salt, 0);
     packed.set(iv, salt.length);
     packed.set(cipher, salt.length + iv.length);
-    return ENCRYPTED_PREFIX + bytesToB64(packed);
+    return `${ENCRYPTED_PREFIX}${BACKUP_PBKDF2_ITERATIONS}:${bytesToB64(packed)}`;
 }
 
 /** null = senha errada ou arquivo corrompido (o GCM autentica a cifra). */
 export async function decryptBackup(text: string, password: string): Promise<string | null> {
     if (!isEncryptedBackup(text)) return text;
     try {
-        const packed = b64ToBytes(text.slice(ENCRYPTED_PREFIX.length).trim());
+        let iterations = LEGACY_PBKDF2_ITERATIONS;
+        let corpo: string;
+        if (text.startsWith(ENCRYPTED_PREFIX)) {
+            const resto = text.slice(ENCRYPTED_PREFIX.length);
+            const sep = resto.indexOf(':');
+            iterations = Number(resto.slice(0, sep));
+            if (sep < 0 || !Number.isInteger(iterations) || iterations < LEGACY_PBKDF2_ITERATIONS || iterations > MAX_PBKDF2_ITERATIONS) return null;
+            corpo = resto.slice(sep + 1);
+        } else {
+            corpo = text.slice(LEGACY_ENCRYPTED_PREFIX.length);
+        }
+        const packed = b64ToBytes(corpo.trim());
         const salt = packed.subarray(0, 16);
         const iv = packed.subarray(16, 28);
         const cipher = packed.subarray(28);
-        const key = await deriveBackupKey(password, salt);
+        const key = await deriveBackupKey(password, salt, iterations);
         const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: iv as BufferSource }, key, cipher as BufferSource);
         return new TextDecoder().decode(plain);
     } catch {
