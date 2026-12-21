@@ -31,7 +31,7 @@ const h = await vi.hoisted(async () => {
          * sem-range = HEAD sem content-length (cai na conexão única) e o GET
          * manda metade do arquivo e fica aberto.
          */
-        mode: 'ok' as 'ok' | 'chunk-error' | 'hang' | 'parcial' | 'sem-range',
+        mode: 'ok' as 'ok' | 'chunk-error' | 'hang' | 'parcial' | 'sem-range' | 'um-falha' | 'ignora-range',
         totalBytes: 400,
         requests: [] as { options: FakeOptions; destroyed: boolean }[],
         handlers: new Map<string, IpcHandler>(),
@@ -95,6 +95,17 @@ const h = await vi.hoisted(async () => {
             aberto.push(Buffer.alloc(state.totalBytes / 2, 0x42))
             return
         }
+        // N008: o servidor anuncia bytes mas ignora o Range e manda tudo (200).
+        if (state.mode === 'ignora-range' && req.options.method !== 'HEAD') {
+            const inteiro = Readable.from([Buffer.alloc(state.totalBytes, 0x43)]) as unknown as {
+                statusCode: number
+                headers: Record<string, string>
+            }
+            inteiro.statusCode = 200
+            inteiro.headers = { 'content-length': String(state.totalBytes) }
+            req.cb(inteiro)
+            return
+        }
         if (req.options.method === 'HEAD') {
             req.cb({
                 statusCode: 200,
@@ -104,6 +115,14 @@ const h = await vi.hoisted(async () => {
         }
         if (state.mode === 'chunk-error') {
             req.cb({ statusCode: 500, headers: {} })
+            return
+        }
+        // N007: só o pedaço 0 falha; os outros ficam pendurados (como um
+        // download real em andamento).
+        if (state.mode === 'um-falha') {
+            if (String(req.options.headers?.Range ?? '').startsWith('bytes=0-')) {
+                req.cb({ statusCode: 500, headers: {} })
+            }
             return
         }
         // 'hang': fica pendurado até alguém chamar destroy() (pause/cancel).
@@ -306,6 +325,34 @@ describe('download:start — limpeza do intervalo de progresso', () => {
         const result = await running
 
         expect(result.success).toBe(false)
+        expectNoZombieTimer()
+    })
+
+    it('N007: um pedaço falha → as outras três conexões são derrubadas antes de devolver o erro', async () => {
+        state.mode = 'um-falha'
+
+        const result = await start('dl-um-falha')
+
+        expect(result.success).toBe(false)
+        const gets = state.requests.filter(r => r.options.method === 'GET')
+        expect(gets).toHaveLength(4)
+        expect(gets.every(r => r.destroyed)).toBe(true)
+        expectNoZombieTimer()
+    })
+
+    it('N008: servidor que ignora o Range (200) cai na conexão única, sem baixar 4 vezes', async () => {
+        state.mode = 'ignora-range'
+
+        const result = await start('dl-ignora-range')
+
+        expect(result.success).toBe(true)
+        expect(fs.statSync(result.filePath!).size).toBe(400)
+        // Sem partes sobrando no disco.
+        for (let i = 0; i < 4; i++) expect(fs.existsSync(`${result.filePath}.part${i}`)).toBe(false)
+        // Cada GET que o servidor ignorou foi só tentativa: o arquivo final veio
+        // da conexão única (um GET sem Range).
+        const semRange = state.requests.filter(r => r.options.method === 'GET' && !r.options.headers?.Range)
+        expect(semRange).toHaveLength(1)
         expectNoZombieTimer()
     })
 
@@ -702,5 +749,59 @@ describe('download:open-file — só abre arquivo da pasta de downloads', () => 
         }
         expect((await abrir(link)).success).toBe(false)
         expect(state.abertos).toEqual([])
+    })
+})
+
+
+/**
+ * N009: a conexão única nunca dava timeout. `timeout` nas options só emite o
+ * evento; sem ouvinte nem destroy, um provedor que para de mandar bytes deixava
+ * o `download:start` pendurado para sempre (e a vaga da fila presa).
+ */
+describe('download:start — conexão única tem timeout e detecta corte', () => {
+    beforeEach(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'] })
+        state.mode = 'sem-range'
+        state.totalBytes = 400
+        state.requests = []
+        state.sends = []
+        state.taskbar = []
+        state.handlers.clear()
+        state.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-dl-'))
+        setupDownloadHandlers()
+    })
+
+    afterEach(() => {
+        vi.useRealTimers()
+        fs.rmSync(state.userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 })
+    })
+
+    async function esperarConexaoUnica() {
+        for (let i = 0; i < 200 && !state.respostaUnica; i++) await new Promise(r => setImmediate(r))
+        // Deixa o stream de escrita abrir e receber os primeiros bytes.
+        for (let i = 0; i < 20; i++) await new Promise(r => setImmediate(r))
+        state.respostaUnica = state.respostaUnica as { destroyed: boolean }
+    }
+
+    it('socket parado (evento timeout) → falha com timeout em vez de pendurar', async () => {
+        state.respostaUnica = null
+        const running = start('dl-timeout')
+        await esperarConexaoUnica()
+        const get = state.requests.filter(r => r.options.method === 'GET').at(-1) as unknown as { emit: (e: string) => void }
+        get.emit('timeout')
+
+        const result = await running
+        expect(result.success).toBe(false)
+        expect(result.error).toMatch(/timeout/i)
+    })
+
+    it('resposta cortada no meio (aborted) → falha em vez de pendurar', async () => {
+        state.respostaUnica = null
+        const running = start('dl-aborted')
+        await esperarConexaoUnica()
+        ;(state.respostaUnica as unknown as { emit: (e: string) => void }).emit('aborted')
+
+        const result = await running
+        expect(result.success).toBe(false)
     })
 })
