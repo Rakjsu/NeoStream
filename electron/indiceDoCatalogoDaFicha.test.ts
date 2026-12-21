@@ -24,14 +24,24 @@ import path from 'node:path'
  */
 const MODAL = path.join(__dirname, '..', 'src', 'components', 'ContentDetailModal.tsx')
 
+/**
+ * A ficha foi dividida em `ContentDetailModal.tsx` + `components/ficha/*`
+ * (subcomponentes e hooks). O guarda continua valendo para o conjunto: lê tudo.
+ */
+const DIR_FICHA = path.join(__dirname, '..', 'src', 'components', 'ficha')
+const fonteDaFichaInteira = (): string =>
+    [MODAL, ...fs.readdirSync(DIR_FICHA).sort().map((n: string) => path.join(DIR_FICHA, n))]
+        .map((f: string) => fs.readFileSync(f, 'utf-8'))
+        .join('\n')
+
 describe('índice do catálogo da ficha', () => {
     it('a ficha não chama os canais do catálogo direto', () => {
-        const fonte = fs.readFileSync(MODAL, 'utf-8')
+        const fonte = fonteDaFichaInteira()
         expect(fonte.includes("invoke('streams:get-vod')")).toBe(false)
         expect(fonte.includes("invoke('streams:get-series')")).toBe(false)
     })
 
     it('a ficha consome o índice compartilhado', () => {
-        expect(fs.readFileSync(MODAL, 'utf-8').includes('getCatalogTitleIndex')).toBe(true)
+        expect(fonteDaFichaInteira().includes('getCatalogTitleIndex')).toBe(true)
     })
 })
