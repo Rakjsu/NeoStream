@@ -244,6 +244,7 @@ const receiveChannels = new Set([
     'update:download-progress',
     'update:downloaded',
     'update:error',
+    'update:install-deferred',
     'update:not-available',
 ])
 

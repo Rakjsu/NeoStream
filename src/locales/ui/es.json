@@ -483,6 +483,7 @@
     "downloading": "Descargando actualización...",
     "downloadingShort": "Descargando...",
     "downloadedRestart": "¡Descarga completa! Reinicia para instalar.",
+    "installDeferred": "¡Descarga completa! Para no interrumpir lo que haces, la actualización se instalará al cerrar la app.",
     "downloadNow": "Descargar Ahora",
     "restartAndInstall": "Reiniciar e instalar",
     "later": "Más Tarde",

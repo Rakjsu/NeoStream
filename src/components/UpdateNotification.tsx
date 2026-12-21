@@ -11,6 +11,7 @@ export function UpdateNotification() {
     const [isDownloading, setIsDownloading] = useState(false);
     const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
     const [isDownloaded, setIsDownloaded] = useState(false);
+    const [instalacaoAdiada, setInstalacaoAdiada] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [isUpToDate, setIsUpToDate] = useState(false);
     const [currentVersion, setCurrentVersion] = useState<string>('');
@@ -62,6 +63,14 @@ export function UpdateNotification() {
             setIsDownloaded(true);
         });
 
+        // Instalação automática adiada: entra no próximo fechamento
+        const cleanupDeferred = updateService.onInstallDeferred(() => {
+            setInstalacaoAdiada(true);
+            setIsDownloading(false);
+            setIsDownloaded(true);
+            setIsVisible(true);
+        });
+
         // Listen for errors
         const cleanupError = updateService.onUpdateError((err) => {
             console.error('Update error:', err);
@@ -75,6 +84,7 @@ export function UpdateNotification() {
             cleanupNotAvailable();
             cleanupProgress();
             cleanupDownloaded();
+            cleanupDeferred();
             cleanupError();
         };
     }, []);
@@ -202,7 +212,7 @@ export function UpdateNotification() {
                     ) : isDownloaded ? (
                         <div className="download-complete">
                             <span className="success-icon">✓</span>
-                            <span>{t('updates', 'downloadedRestart')}</span>
+                            <span>{t('updates', instalacaoAdiada ? 'installDeferred' : 'downloadedRestart')}</span>
                         </div>
                     ) : abriuNoSite ? (
                         <div className="download-complete">
