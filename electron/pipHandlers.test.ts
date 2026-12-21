@@ -63,7 +63,7 @@ const estado = vi.hoisted(() => {
         show() { /* noop */ }
         focus() { /* noop */ }
         setMenuBarVisibility() { /* noop */ }
-        setIgnoreMouseEvents() { /* noop */ }
+        setIgnoreMouseEvents(ativo: boolean) { ignorados.push(ativo) }
     }
 
     const TELA = {
@@ -74,7 +74,12 @@ const estado = vi.hoisted(() => {
         workArea: { x: 0, y: 0, width: 1920, height: 1040 },
     }
 
-    return { pendentes, criadas, TELA, JanelaFalsa, handlers: new Map<string, Manipulador>() }
+    // Atalhos globais: teclas -> callback, como o globalShortcut do Electron.
+    const atalhos = new Map<string, () => void>()
+    const ocupadas = new Set<string>()
+    const ignorados: boolean[] = []
+
+    return { pendentes, criadas, TELA, JanelaFalsa, atalhos, ocupadas, ignorados, handlers: new Map<string, Manipulador>() }
 })
 
 vi.mock('electron', () => ({
@@ -87,7 +92,14 @@ vi.mock('electron', () => ({
         getPrimaryDisplay: () => estado.TELA,
         getAllDisplays: () => [estado.TELA],
     },
-    globalShortcut: { register: () => true },
+    globalShortcut: {
+        register: (tecla: string, fn: () => void) => {
+            if (estado.ocupadas.has(tecla)) return false
+            estado.atalhos.set(tecla, fn)
+            return true
+        },
+        unregister: (tecla: string) => { estado.atalhos.delete(tecla) },
+    },
 }))
 vi.mock('electron-store', () => ({
     default: class {
@@ -117,6 +129,9 @@ describe('janela PiP', () => {
         estado.handlers.clear()
         estado.pendentes.length = 0
         estado.criadas.length = 0
+        estado.atalhos.clear()
+        estado.ocupadas.clear()
+        estado.ignorados.length = 0
         principal = new estado.JanelaFalsa()
         estado.criadas.length = 0 // a janela principal não é uma janela de PiP
         const mod = await import('./pipHandlers')
@@ -162,5 +177,47 @@ describe('janela PiP', () => {
 
         expect(principal.enviados).toContain('pip:closed')
         expect(await invocar('pip:close-and-get')).toEqual({ isOpen: false, content: null })
+    })
+
+    it('F9/F10 só existem enquanto há PiP aberto', async () => {
+        expect(estado.atalhos.size).toBe(0)
+
+        await invocar('pip:open', CANAL_A)
+        expect([...estado.atalhos.keys()].sort()).toEqual(['F10', 'F9'])
+
+        // Trocar o conteúdo (fecha a antiga, abre a nova) mantém os atalhos.
+        await invocar('pip:open', CANAL_B)
+        entregarFechamentos()
+        expect(estado.atalhos.size).toBe(2)
+
+        await invocar('pip:close')
+        entregarFechamentos()
+        expect(estado.atalhos.size).toBe(0)
+    })
+
+    it('janela fechada por fora também solta F9/F10', async () => {
+        await invocar('pip:open', CANAL_A)
+        estado.criadas[0].close()
+        entregarFechamentos()
+        expect(estado.atalhos.size).toBe(0)
+    })
+
+    it('tecla já usada por outro app não derruba a abertura do PiP', async () => {
+        estado.ocupadas.add('F9')
+        await expect(invocar('pip:open', CANAL_A)).resolves.toBe(true)
+        expect(estado.atalhos.has('F9')).toBe(false)
+        expect(estado.atalhos.has('F10')).toBe(true)
+    })
+
+    it('click-through não sobrevive ao fechamento: o F9 da reabertura liga, não desliga', async () => {
+        await invocar('pip:open', CANAL_A)
+        await invocar('pip:clickThrough', true)
+        await invocar('pip:close')
+        entregarFechamentos()
+
+        await invocar('pip:open', CANAL_B)
+        estado.ignorados.length = 0
+        estado.atalhos.get('F9')?.()
+        expect(estado.ignorados).toEqual([true])
     })
 })

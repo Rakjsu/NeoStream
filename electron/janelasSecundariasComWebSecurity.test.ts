@@ -81,7 +81,7 @@ vi.mock('electron', () => ({
         getPrimaryDisplay: () => estado.TELA,
         getAllDisplays: () => [estado.TELA],
     },
-    globalShortcut: { register: () => true },
+    globalShortcut: { register: () => true, unregister: () => undefined },
 }))
 vi.mock('electron-store', () => ({
     default: class {
