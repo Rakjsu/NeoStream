@@ -181,9 +181,9 @@ function createWindow() {
     })
 
     if (VITE_DEV_SERVER_URL) {
-        win.loadURL(VITE_DEV_SERVER_URL)
+        win.loadURL(VITE_DEV_SERVER_URL).catch((error: unknown) => log.error('[main] loadURL falhou:', error))
     } else {
-        win.loadFile(path.join(process.env.DIST || '', 'index.html'))
+        win.loadFile(path.join(process.env.DIST || '', 'index.html')).catch((error: unknown) => log.error('[main] loadFile falhou:', error))
     }
 }
 
@@ -230,4 +230,4 @@ app.whenReady().then(() => {
         initializeAutoUpdater(win)
         setupPipHandlers(win)
     }
-})
+}).catch((error: unknown) => log.error('[main] falha ao iniciar o app:', error))

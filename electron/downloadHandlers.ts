@@ -808,7 +808,8 @@ export function setupDownloadHandlers() {
     // Open folder
     ipcMain.handle('download:open-folder', async () => {
         try {
-            shell.openPath(getDownloadsPath());
+            const falha = await shell.openPath(getDownloadsPath());
+            if (falha) return { success: false, error: falha };
             return { success: true };
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) };
