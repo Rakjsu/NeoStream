@@ -175,11 +175,6 @@ function createWindow() {
     // Renderer caiu ou travou: loga o motivo e recarrega (com limite por minuto).
     recuperarJanela(win.webContents, { log, saindo: () => appSaindo })
 
-    // Test active push message to Renderer-process.
-    win.webContents.on('did-finish-load', () => {
-        win?.webContents.send('main-process-message', (new Date).toLocaleString())
-    })
-
     if (VITE_DEV_SERVER_URL) {
         win.loadURL(VITE_DEV_SERVER_URL).catch((error: unknown) => log.error('[main] loadURL falhou:', error))
     } else {
