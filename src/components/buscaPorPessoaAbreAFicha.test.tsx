@@ -56,7 +56,7 @@ const fetchTmdb = vi.fn(async (url: string) => {
         : url.includes('/person/7/combined_credits')
             ? { cast: [{ title: 'Filme Um' }, { name: 'Serie Dois' }], crew: [] }
             : {};
-    return { ok: true, json: async () => corpo } as unknown as Response;
+    return new Response(JSON.stringify(corpo), { status: 200 });
 });
 
 describe('busca por pessoa ("@nome"): clicar no resultado abre a ficha, igual ao resultado normal', { timeout: 20000 }, () => {

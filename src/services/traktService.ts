@@ -8,6 +8,7 @@
 
 import { searchMovieByName, searchSeriesByName } from './tmdb';
 
+const TRAKT_TIMEOUT_MS = 10000;
 const API = 'https://api.trakt.tv';
 const CREDS_KEY = 'neostream_trakt_creds';
 const TOKEN_KEY = 'neostream_trakt_token';
@@ -79,6 +80,7 @@ export async function startDeviceAuth(): Promise<DeviceAuth | null> {
     try {
         const response = await fetch(`${API}/oauth/device/code`, {
             method: 'POST',
+            signal: AbortSignal.timeout(TRAKT_TIMEOUT_MS),
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ client_id: clientId }),
         });
@@ -106,6 +108,7 @@ export async function pollDeviceToken(deviceCode: string): Promise<'ok' | 'pendi
     try {
         const response = await fetch(`${API}/oauth/device/token`, {
             method: 'POST',
+            signal: AbortSignal.timeout(TRAKT_TIMEOUT_MS),
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ code: deviceCode, client_id: clientId, client_secret: clientSecret }),
         });
@@ -160,6 +163,7 @@ async function renovarTokenTrakt(): Promise<string | null> {
     try {
         const response = await fetch(`${API}/oauth/token`, {
             method: 'POST',
+            signal: AbortSignal.timeout(TRAKT_TIMEOUT_MS),
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 refresh_token: token.refresh,
@@ -211,6 +215,7 @@ function renovarTokenTraktUmaVez(): Promise<string | null> {
 async function traktFetch(path: string, clientId: string, access: string, init?: RequestInit): Promise<Response> {
     const chamar = (bearer: string) => fetch(`${API}${path}`, {
         ...init,
+        signal: init?.signal ?? AbortSignal.timeout(TRAKT_TIMEOUT_MS),
         headers: {
             'Content-Type': 'application/json',
             'trakt-api-version': '2',

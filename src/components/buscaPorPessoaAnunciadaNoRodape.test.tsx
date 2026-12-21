@@ -53,7 +53,7 @@ const fetchTmdb = vi.fn(async (url: string) => {
         : url.includes('/person/7/combined_credits')
             ? { cast: [{ title: 'Filme Um' }], crew: [] }
             : {};
-    return { ok: true, json: async () => corpo } as unknown as Response;
+    return new Response(JSON.stringify(corpo), { status: 200 });
 });
 
 describe('busca por ator/diretor ("@") anunciada no rodape da busca global', { timeout: 20000 }, () => {
@@ -138,7 +138,7 @@ describe('busca por ator/diretor ("@") anunciada no rodape da busca global', { t
         await esperar(() => !!container.textContent?.includes('Com Fulana de Tal'), 'secao da pessoa');
         // Vai à TMDB com a chave do usuário e com o nome SEM o "@" do atalho.
         expect(fetchTmdb.mock.calls.some(([url]) =>
-            url.includes('/search/person') && url.includes('api_key=chave-de-teste') && url.endsWith('query=Fulana')
+            url.includes('/search/person') && url.includes('api_key=chave-de-teste') && url.includes('query=Fulana&')
         )).toBe(true);
         expect(container.textContent?.includes('Filme Um')).toBe(true);
     });
