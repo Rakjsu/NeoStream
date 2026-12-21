@@ -1160,19 +1160,6 @@ function registrarEpgHandlers() {
     })
 
     /**
-     * 📺 Programas de UM canal, a partir do índice do XMLTV.
-     *
-     * O `epg:get-cached` acima devolve o documento INTEIRO — e o renderer
-     * rodava um regex global nele só pra achar um canal, a cada zap e a cada
-     * 60 s. Com o guia dos EUA (297 mil blocos de programa em 10 arquivos)
-     * isso custava centenas de MB e até 2 s de thread travada por troca de
-     * canal. Aqui o documento é indexado UMA vez por arquivo e só os programas
-     * pedidos atravessam o IPC.
-     *
-     * O índice é invalidado pelo mtime do arquivo, então o refresh de 24 h do
-     * `epg:get-cached` continua mandando — sem segunda política de validade.
-     */
-    /**
      * 📺 Programas de UM canal, a partir do índice do grupo de arquivos.
      *
      * O `epg:get-cached` devolve o documento INTEIRO — e o renderer rodava um
