@@ -12,6 +12,7 @@ import { ConfirmClear } from '../components/ConfirmClear';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
+import { formatRemaining } from '../utils/formatRemaining';
 
 export function WatchLater() {
     const [items, setItems] = useState<WatchLaterItem[]>(() => watchLaterService.getAll());
@@ -89,15 +90,6 @@ export function WatchLater() {
 
     const getMovieProgress = (movieId: string) => {
         return movieProgressService.getMoviePositionById(movieId);
-    };
-
-    const formatRemainingTime = (currentTime: number, duration: number) => {
-        const remaining = Math.max(0, duration - currentTime);
-        const minutes = Math.floor(remaining / 60);
-        if (minutes < 60) return `${minutes} ${t('home', 'minRemaining')}`;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}h ${mins}min ${t('home', 'hRemaining').replace('h ', '')}`;
     };
 
     const handleItemClick = (item: WatchLaterItem) => {
@@ -354,7 +346,7 @@ export function WatchLater() {
                                             {/* Remaining Time Badge (shown on hover) */}
                                             {movieProgress && movieProgress.currentTime > 0 && progressPercent < 95 && (
                                                 <div className="remaining-time-badge">
-                                                    {formatRemainingTime(movieProgress.currentTime, movieProgress.duration)}
+                                                    {formatRemaining(t, movieProgress.currentTime, movieProgress.duration)}
                                                 </div>
                                             )}
 

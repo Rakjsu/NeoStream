@@ -31,6 +31,7 @@ import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
+import { formatRemaining } from '../utils/formatRemaining';
 interface VODStream {
     num: number;
     name: string;
@@ -470,15 +471,6 @@ export function VOD() {
         return progressById.get(movieId.toString()) ?? null;
     };
 
-    const formatRemainingTime = (currentTime: number, duration: number) => {
-        const remaining = Math.max(0, duration - currentTime);
-        const minutes = Math.floor(remaining / 60);
-        if (minutes < 60) return `${minutes}min restantes`;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}h ${mins}min restantes`;
-    };
-
     // Movie card click gating (Kids/Parental) is handleMovieClick from
     // useContentFiltering above — identical flow to the one Series.tsx uses.
 
@@ -716,7 +708,7 @@ export function VOD() {
                                                         fontSize: 11,
                                                         color: 'white'
                                                     }}>
-                                                        {formatRemainingTime(movieProgress.currentTime, movieProgress.duration)}
+                                                        {formatRemaining(t, movieProgress.currentTime, movieProgress.duration)}
                                                     </div>
                                                 )}
 

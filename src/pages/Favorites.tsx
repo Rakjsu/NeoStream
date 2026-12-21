@@ -13,6 +13,7 @@ import { ConfirmClear } from '../components/ConfirmClear';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
+import { formatRemaining } from '../utils/formatRemaining';
 
 interface ProviderEpisode {
     id: string | number;
@@ -150,15 +151,6 @@ export function Favorites() {
     // e de série um a um, e cada consulta reparseava o histórico inteiro.
     const movieProgressById = movieProgressService.getProgressIndex();
     const seriesProgressById = watchProgressService.getSeriesProgressIndex();
-
-    const formatRemainingTime = (currentTime: number, duration: number) => {
-        const remaining = Math.max(0, duration - currentTime);
-        const minutes = Math.floor(remaining / 60);
-        if (minutes < 60) return `${minutes} ${t('home', 'minRemaining')}`;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}h ${mins}min ${t('home', 'hRemaining').replace('h ', '')}`;
-    };
 
     const handleItemClick = (item: CatalogFavorite) => {
         setSelectedContent({
@@ -360,7 +352,7 @@ export function Favorites() {
                                     {/* Remaining Time Badge (shown on hover) */}
                                     {movieProgress && movieProgress.currentTime > 0 && progressPercent < 95 && (
                                         <div className="remaining-time-badge">
-                                            {formatRemainingTime(movieProgress.currentTime, movieProgress.duration)}
+                                            {formatRemaining(t, movieProgress.currentTime, movieProgress.duration)}
                                         </div>
                                     )}
 
