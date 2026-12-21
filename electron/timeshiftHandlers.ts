@@ -16,6 +16,7 @@ import fs from 'node:fs'
 import { randomUUID } from 'node:crypto'
 import log from './logger'
 import { isAppOwnOrigin } from './localServerGuard'
+import { enviarArquivo } from './enviarArquivo'
 import {
     buildTimeshiftArgs,
     resolveTimeshiftFile,
@@ -169,12 +170,12 @@ export function setupTimeshiftHandlers(): void {
                     return
                 }
                 const file = resolveTimeshiftFile(dir, request.url ?? '', token)
-                if (!file || !fs.existsSync(file)) {
+                if (!file) {
                     response.writeHead(404)
                     response.end()
                     return
                 }
-                response.writeHead(200, {
+                enviarArquivo(file, response, {
                     'Content-Type': timeshiftContentType(file),
                     'Cache-Control': 'no-store',
                     // Mantido porque o renderer empacotado carrega de file://
@@ -184,7 +185,6 @@ export function setupTimeshiftHandlers(): void {
                     'Access-Control-Allow-Origin': '*',
                     'Vary': 'Origin',
                 })
-                fs.createReadStream(file).pipe(response)
             })
             await new Promise<void>((resolve, reject) => {
                 server.once('error', reject)

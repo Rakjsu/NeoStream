@@ -86,6 +86,7 @@ import { dlnaStateFields } from './dlnaRemoteRouting'
 import { airplayRemoteControl, isAirplaySessionActive, getAirplayStatusSnapshot } from './airplayHandlers'
 import { airplayStateFields } from './airplayRemoteRouting'
 import { localRequestVerdict } from './localServerGuard'
+import { enviarArquivo } from './enviarArquivo'
 
 interface WebRemoteConfig {
     enabled: boolean
@@ -1407,18 +1408,19 @@ function start(): Promise<void> {
             // 403/404 era o oráculo que tornava a força bruta observável.
             if (!respondPin(req, res, query.get('pin') ?? '', 404)) return
             const file = path.join(recordingsDir(), name)
-            if (!name || !fs.existsSync(file)) {
+            let tamanho = -1
+            try { tamanho = name ? fs.statSync(file).size : -1 } catch { /* sumiu: 404 abaixo */ }
+            if (tamanho < 0) {
                 res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end('not found')
                 return
             }
-            res.writeHead(200, {
+            enviarArquivo(file, res, {
                 'Content-Type': 'application/octet-stream',
-                'Content-Length': fs.statSync(file).size,
+                'Content-Length': tamanho,
                 'Content-Disposition': `attachment; filename="${encodeURIComponent(name)}"`,
                 'Cache-Control': 'no-store',
             })
-            fs.createReadStream(file).pipe(res)
             return
         }
         if (req.url === '/health') {
