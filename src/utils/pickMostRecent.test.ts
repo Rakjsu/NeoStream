@@ -26,4 +26,12 @@ describe('pickMostRecent', () => {
         expect(pickMostRecent(list, 30, idOf)).toEqual(full);
         expect(list).toEqual(copy);
     });
+    it('limite zero devolve vazio e empate total mantem a ordem de entrada', () => {
+        expect(pickMostRecent([{ id: 1, added: '5' }], 0, idOf)).toEqual([]);
+        const a = { id: 4, added: '1700000000', tag: 'a' };
+        const b = { id: 4, added: '1700000000', tag: 'b' };
+        const c = { id: 4, added: '1700000000', tag: 'c' };
+        expect(pickMostRecent([a, b, c], 3, x => x.id)).toEqual([a, b, c]);
+        expect(pickMostRecent([a, b, c], 2, x => x.id)).toEqual([a, b]);
+    });
 });
