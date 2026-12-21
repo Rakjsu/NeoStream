@@ -27,6 +27,17 @@ describe('autoUpdater consulta a política antes de reiniciar', () => {
         expect(src.indexOf('updateInstallDecision({')).toBeLessThan(src.indexOf('quitAndInstall(true, true)'))
         expect(src).toContain("'update:install-deferred'")
     })
+    it('ao adiar, avisa a tela e SAI antes de quitAndInstall', () => {
+        const bloco = src.slice(src.indexOf("if (decisao === 'defer')"), src.indexOf('quitAndInstall(true, true)'))
+        expect(bloco).toMatch(/update:install-deferred[\s\S]*return;/)
+    })
+    it('a política lê o estado real do player, das gravações e do cast', () => {
+        expect(src).toMatch(/hasMedia:\s*hasMediaOpen\(\)/)
+        expect(src).toMatch(/activeRecordings:\s*activeRecordingCount\(\)/)
+        expect(src).toMatch(/castActive:\s*isCastSessionActive\(\)/)
+        const tray = fs.readFileSync(path.join(__dirname, 'trayMode.ts'), 'utf-8')
+        expect(tray).toMatch(/hasMediaOpen\(\)[^{]*\{\s*return mediaState\.hasMedia/)
+    })
     it('o canal está liberado no preload', () => {
         const pre = fs.readFileSync(path.join(__dirname, 'preload.ts'), 'utf-8')
         expect(pre).toContain("'update:install-deferred'")
