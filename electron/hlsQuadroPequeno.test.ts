@@ -30,5 +30,11 @@ describe('HLS em quadro pequeno', () => {
         const fonte = ler(...caminho)
         const trecho = fonte.slice(fonte.indexOf('new Hls('), fonte.indexOf('new Hls(') + 200)
         expect(trecho).toContain('...HLS_QUADRO_PEQUENO')
+        // Nada depois do spread pode sobrescrever as chaves que limitam o quadro.
+        const apos = fonte.slice(fonte.indexOf('...HLS_QUADRO_PEQUENO'), fonte.indexOf('new Hls(') + 400)
+        const fim = apos.indexOf('})')
+        expect(apos.slice(0, fim)).not.toMatch(
+            /capLevelToPlayerSize|startLevel|maxBufferLength|backBufferLength/,
+        )
     })
 })
