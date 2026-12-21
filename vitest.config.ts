@@ -15,6 +15,19 @@ export default defineConfig({
     // passa aqui (UTC-4) e falha no CI (UTC) — ou, pior, passa nos dois e
     // deixa passar um bug que so aparece pra quem mora fora de Greenwich.
     env: { TZ: 'America/Sao_Paulo' },
+    // Cobertura (N123): SO relatorio, nunca reprova (sem piso). Fica
+    // desligada por padrao (o `npm test` local nao paga o custo do v8); o CI
+    // liga no Linux com COVERAGE=1 dentro do MESMO `vitest run` (nao e uma
+    // segunda rodada da suite). O provider @vitest/coverage-v8 tem que ter a
+    // MESMA versao do vitest (peer dependency exata).
+    coverage: {
+      enabled: process.env.COVERAGE === '1',
+      provider: 'v8',
+      include: ['electron/**/*.ts', 'src/services/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts'],
+      reporter: ['text-summary', 'json-summary'],
+      reportsDirectory: 'coverage',
+    },
     // electron is a runtime, not something we want to import in unit tests
     // (any module that imports 'electron' should be unit-tested via mocks).
   },
