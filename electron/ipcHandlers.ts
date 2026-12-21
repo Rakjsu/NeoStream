@@ -38,7 +38,7 @@ import { parseM3u, looksLikeM3u, m3uToLiveStreams, m3uToVodStreams, m3uCategorie
 import { lerCanaisM3uDoDisco } from './m3uDiskSource'
 import { abrirLinkExterno } from './openExternalSeguro'
 import { slugDeEpgCodificado } from './epgSlug'
-import { userAgentDoOpenSubtitles } from './httpHeaders'
+import { PROVIDER_USER_AGENT, userAgentDoOpenSubtitles } from './httpHeaders'
 import { decifrarBackupDoCelular } from './mobileBackupCrypto'
 import { cachedM3uDocument, resetM3uDocumentCache } from './m3uCache'
 import { normalizeMac, stalkerChannelsToLiveStreams, stalkerGenresToCategories, stalkerVodToStreams, stalkerVodCategories, stalkerSeriesToList, stalkerSeriesCategories, stalkerSeriesInfo, parseStalkerEpisodeId, STALKER_SENTINEL } from './stalkerProtocol'
@@ -419,7 +419,7 @@ async function baixarEpgParaCache(url: string, cacheKey: string, forceRefresh: b
             // Generous: EPG XML files are big; a failure falls back to stale cache.
             signal: AbortSignal.timeout(60000),
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'User-Agent': PROVIDER_USER_AGENT,
                 'Accept': 'application/xml, text/xml, */*'
             }
         }))
@@ -1117,7 +1117,7 @@ function registrarEpgHandlers() {
             const response = await fetchWithRetry(() => fetch(url, {
                 signal: AbortSignal.timeout(15000),
                 headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'User-Agent': PROVIDER_USER_AGENT,
                     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
                 }
             }))

@@ -55,6 +55,7 @@ import {
 } from './dlnaProxyGuard';
 import { getCertificateSettings } from './certificatePolicy';
 import { resolveFfmpegPath } from './ffmpegPath'
+import { PROVIDER_USER_AGENT } from './httpHeaders'
 
 const require = createRequire(import.meta.url);
 
@@ -238,7 +239,7 @@ function descartarCorpo(body: NodeJS.ReadableStream | null | undefined): void {
 async function fetchUpstream(url: string, range?: string) {
     const fetch = (await import('node-fetch')).default
     const headers = {
-        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+        'User-Agent': PROVIDER_USER_AGENT,
         'Accept': '*/*',
         ...(range ? { Range: range } : {})
     }
@@ -472,7 +473,7 @@ async function ensureProxyServer(): Promise<number> {
                 // play regardless of the source container (MKV/AVI).
                 const ffmpeg = spawn(ffmpegPath, [
                     '-hide_banner', '-loglevel', 'error',
-                    '-user_agent', 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    '-user_agent', PROVIDER_USER_AGENT,
                     '-i', entry.url,
                     '-c', 'copy',
                     '-f', 'mpegts',

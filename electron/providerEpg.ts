@@ -33,6 +33,7 @@ import {
 } from './providerEpgProtocol'
 import type { ProviderEpgProgram, XmltvChannelNames, XmltvIndexResult } from './providerEpgProtocol'
 import { getErrorMessage } from './errorMessage'
+import { PROVIDER_USER_AGENT } from './httpHeaders'
 
 const XMLTV_CACHE_KEY_PREFIX = 'provider-xmltv'
 const XMLTV_CACHE_TTL_MS = 24 * 60 * 60 * 1000
@@ -50,7 +51,7 @@ const SIMPLE_TABLE_TTL_MS = 60 * 60 * 1000
  */
 const XMLTV_INDEX_TTL_MS = 6 * 60 * 60 * 1000
 const FETCH_HEADERS = {
-    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+    'User-Agent': PROVIDER_USER_AGENT,
     'Accept': 'application/xml, text/xml, application/json, */*'
 }
 
