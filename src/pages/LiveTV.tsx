@@ -1,5 +1,4 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import Hls from 'hls.js';
 import { usageStatsService } from '../services/usageStatsService';
 import { isLiveChannelVisible, shouldBlockAdultCategories } from '../services/contentGate';
 import { groupChannelVariants } from '../services/channelVariantsService';
@@ -12,7 +11,6 @@ import { useWindowedGrid } from '../hooks/useWindowedGrid';
 import { useFavoritesHealthCheck, type MontarUrlDaSonda } from '../hooks/useFavoritesHealthCheck';
 import { ehPortalStalker, urlDoCanalAoVivoSemPortal, type CredenciaisDoProvedor } from '../services/urlDoCanalAoVivo';
 import { epgService } from '../services/epgService';
-import { scheduledRecordingService } from '../services/scheduledRecordingService';
 import { profileService } from '../services/profileService';
 import { favoritesService } from '../services/favoritesService';
 import { FavoritesMosaic } from '../components/FavoritesMosaic';
@@ -30,36 +28,23 @@ import { resolveRemoteChannel } from '../services/webRemoteTune';
 
 import { asList } from '../utils/catalogPayload';
 import { buildChannelVariantIndex, findQualityVariants } from '../utils/channelQualityVariants';
-import { channelEpgKey, needsEpgRefetch } from '../utils/liveEpgSchedule';
-import { createTtlMemo } from '../utils/ttlMemo';
 import type { EPGProgram, LiveStream, LiveCategory, MiniPlayerExpandDetail } from './liveTv/types';
 import { LiveTvLoading } from './liveTv/LiveTvLoading';
 import { LiveTvError } from './liveTv/LiveTvError';
 import { LiveTvToolbar } from './liveTv/LiveTvToolbar';
 import { LiveTvSelectedPanel } from './liveTv/LiveTvSelectedPanel';
 import { LiveTvChannelCard } from './liveTv/LiveTvChannelCard';
-
-/** Prazo pro pedido do celular esperar a lista de canais carregar. */
-const REMOTE_TUNE_WAIT_MS = 15000;
-
-/** Zapping rápido não busca EPG dos canais de passagem — só de onde o dedo
- *  parou. Curto de propósito: acima disso o mini-guia parece travado. */
-const EPG_ZAP_DEBOUNCE_MS = 350;
-/** O guia do provedor tem validade de horas; refazer a cadeia a cada zap ou a
- *  cada minuto não traz informação nova. */
-const EPG_MEMO_TTL_MS = 5 * 60 * 1000;
-/** Teto de canais guardados no memo (zapar a lista inteira não pode reter o
- *  guia de milhares de canais). */
-const EPG_MEMO_MAX_CHANNELS = 80;
-/** De quanto em quanto tempo se PERGUNTA se o guia ainda cobre o agora. */
-const EPG_TICK_MS = 60000;
+import { useLiveEpg } from './liveTv/useLiveEpg';
+import { useRemoteMediaControl } from './liveTv/useRemoteMediaControl';
+import { usePreviewPlayer } from './liveTv/usePreviewPlayer';
+import { useItemsPerPage } from './liveTv/useItemsPerPage';
+import { buildLiveStreamUrl } from './liveTv/buildLiveStreamUrl';
+import { LIVE_GRID_CSS } from './liveTv/gridStyles';
 
 
 
-// Channel card approximate dimensions
-const CARD_WIDTH = 200; // min-width of grid column
-const CARD_HEIGHT = 80; // approximate card height with gap
-const GRID_GAP = 16; // gap between cards
+
+
 const KIDS_ALLOWED_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
 const BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'erotic', 'erótico'];
 
@@ -86,12 +71,6 @@ export function LiveTV() {
         const next = zapHistoryService.push(String(playingChannel.stream_id));
         queueMicrotask(() => setZapRecent(next));
     }, [playingChannel]);
-    const [epgData, setEpgData] = useState<EPGProgram[]>([]);
-    const [currentProgram, setCurrentProgram] = useState<EPGProgram | null>(null);
-    const [upcomingPrograms, setUpcomingPrograms] = useState<EPGProgram[]>([]);
-    const [visibleCount, setVisibleCount] = useState(0);
-    const [itemsPerPage, setItemsPerPage] = useState(48); // Default fallback
-    const [progressTick, setProgressTick] = useState(0);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
     // Phone web-remote guide: fresh channel list for the tap-to-switch handler
@@ -166,37 +145,7 @@ export function LiveTV() {
     const [showHidden, setShowHidden] = useState(false);
     const { t } = useLanguage();
 
-    // Calculate items per page based on window dimensions
-    useEffect(() => {
-        const calculateItemsPerPage = () => {
-            // Use window dimensions directly - more reliable
-            const availableWidth = window.innerWidth - 100; // sidebar + padding
-            const availableHeight = window.innerHeight - 150; // header + padding
-
-            // Calculate how many columns fit
-            const columns = Math.max(1, Math.floor(availableWidth / (CARD_WIDTH + GRID_GAP)));
-            // Calculate how many rows fit + buffer for scroll
-            const rows = Math.max(3, Math.ceil(availableHeight / (CARD_HEIGHT + GRID_GAP)) + 3);
-
-            const calculatedItems = columns * rows;
-
-            setItemsPerPage(calculatedItems);
-            setVisibleCount(calculatedItems);
-        };
-
-        // Initial calculation
-        calculateItemsPerPage();
-
-        // Recalculate after layout is ready
-        setTimeout(calculateItemsPerPage, 200);
-
-        // Listen to window resize
-        window.addEventListener('resize', calculateItemsPerPage);
-
-        return () => {
-            window.removeEventListener('resize', calculateItemsPerPage);
-        };
-    }, []);
+    const { itemsPerPage, visibleCount, setVisibleCount } = useItemsPerPage();
 
     // Global search term-bridge: consume (read + remove) the term stored by
     // the Ctrl+K overlay, both on mount (cross-page navigation) and on the
@@ -232,200 +181,9 @@ export function LiveTV() {
         return () => window.removeEventListener('miniPlayerExpand', handleMiniPlayerExpand as EventListener);
     }, [streams]);
 
-    // Update progress bar every 10 seconds
-    useEffect(() => {
-        if (!currentProgram) return;
-        const interval = setInterval(() => {
-            setProgressTick(t => t + 1);
-        }, 10000);
-        return () => clearInterval(interval);
-    }, [currentProgram]);
+    const { epgData, currentProgram, upcomingPrograms, progressTick } = useLiveEpg(selectedChannel, playingChannel);
 
-
-    // Memo do mini-guia: junta buscas do mesmo canal (zapping rápido dispara
-    // várias) e devolve na hora o guia de um canal já visitado.
-    const epgMemo = useMemo(
-        () => createTtlMemo<EPGProgram[]>({ ttlMs: EPG_MEMO_TTL_MS, maxEntries: EPG_MEMO_MAX_CHANNELS }),
-        []
-    );
-    // Guia em memória do canal ATUAL, pro tick decidir se precisa de rede.
-    const epgDataRef = useRef<EPGProgram[]>([]);
-    useEffect(() => { epgDataRef.current = epgData; }, [epgData]);
-
-    // The guide follows the selected channel — or the PLAYING one, so the
-    // player's mini-EPG survives "Assistir Agora" clearing the side panel.
-    const epgChannel = selectedChannel ?? playingChannel;
-    // Identidade do canal em PRIMITIVAS: com os objetos nas deps o efeito
-    // remontava (e refazia a cadeia inteira) a cada render da página.
-    const epgKey = channelEpgKey(epgChannel);
-    const epgChannelId = epgChannel?.epg_channel_id || '';
-    const epgChannelName = epgChannel?.name || '';
-    const epgStreamId = epgChannel?.stream_id;
-
-    // Fetch EPG when channel is selected
-    useEffect(() => {
-        // Allow EPG fetch if we have any identifier (epg_channel_id OR name)
-        if (!epgKey) {
-            queueMicrotask(() => {
-                setEpgData([]);
-                setCurrentProgram(null);
-                setUpcomingPrograms([]);
-            });
-            return;
-        }
-
-        // Canal novo: o guia do canal anterior não conta como cobertura.
-        epgDataRef.current = [];
-        let cancelled = false;
-
-        const fetchEPG = async () => {
-            try {
-                // Pass both EPG ID and channel name (for Open-EPG Portugal and meuguia.tv fallback)
-                const programs = await epgMemo.run(
-                    epgKey,
-                    () => epgService.fetchChannelEPG(epgChannelId, epgChannelName, epgStreamId)
-                );
-                // ⛔ O usuário já zapeou: o guia deste canal não entra na tela
-                // (antes, cadeias fora de ordem pintavam o canal de passagem).
-                if (cancelled) return;
-                setEpgData(programs);
-
-                const current = epgService.getCurrentProgram(programs);
-                setCurrentProgram(current);
-
-                const upcoming = epgService.getUpcomingPrograms(programs, current, 3);
-                setUpcomingPrograms(upcoming);
-            } catch (error) {
-                // Network hiccup on the EPG source: keep whatever guide data we
-                // already have instead of crashing the refresh loop.
-                console.warn('[EPG] Fetch failed, keeping previous data:', error);
-            }
-        };
-
-        // Guia já em memória pinta na hora; canal novo espera o dedo parar.
-        const firstFetch = setTimeout(() => { void fetchEPG(); }, epgMemo.peek(epgKey) ? 0 : EPG_ZAP_DEBOUNCE_MS);
-        // O tick não refaz a busca por refazer: só quando o guia em memória
-        // deixa de cobrir o agora (o "agora/a seguir" sai do array de memória
-        // no tick de 10 s do progresso).
-        const intervalId = setInterval(() => {
-            if (cancelled || !needsEpgRefetch(epgDataRef.current, Date.now())) return;
-            void fetchEPG();
-        }, EPG_TICK_MS);
-
-        return () => {
-            cancelled = true;
-            clearTimeout(firstFetch);
-            clearInterval(intervalId);
-        };
-    }, [epgKey, epgChannelId, epgChannelName, epgStreamId, epgMemo]);
-
-    // Turn the current program over locally on the 10s progress tick, from the
-    // already-fetched EPG (no network). Without this the "agora/a seguir" — in
-    // the mini-EPG and in the phone guide it feeds — only advances on the 60s
-    // refetch, so a boundary could sit up to a minute stale. Guarded by program
-    // id and deferred (queueMicrotask) so it just converges, never loops.
-    useEffect(() => {
-        if (epgData.length === 0) return;
-        const current = epgService.getCurrentProgram(epgData);
-        if ((current?.id ?? '') === (currentProgram?.id ?? '')) return;
-        queueMicrotask(() => {
-            setCurrentProgram(current);
-            setUpcomingPrograms(epgService.getUpcomingPrograms(epgData, current, 3));
-        });
-    }, [progressTick, epgData, currentProgram]);
-
-    // Phone web-remote → "trocar canal": the server forwards a playChannel
-    // command over the shared media:control channel. Look the id up in the
-    // gated list (same filter the phone sees) and zap to it. Subscribed once;
-    // the current channel list lives in a ref to keep this handler stable.
-    useEffect(() => {
-        const handler = (_e: unknown, action: string, arg?: unknown, arg2?: unknown) => {
-            if (action === 'openMultiview') {
-                // 🎛️ Pedido do celular: abre o mosaico por cima da TV ao vivo.
-                setShowMultiView(true);
-                return;
-            }
-            if (action === 'playChannel') {
-                const id = String(arg ?? '');
-                const name = typeof arg2 === 'string' ? arg2 : '';
-                if (zapStreamsRef.current.length === 0 && !streamsLoadedRef.current) {
-                    pendingRemoteTuneRef.current = { id, name };
-                    // A lista pode nunca carregar (erro de rede/provedor): sem
-                    // este prazo o celular ficaria esperando pra sempre.
-                    window.setTimeout(() => {
-                        if (pendingRemoteTuneRef.current?.id !== id) return;
-                        pendingRemoteTuneRef.current = null;
-                        window.ipcRenderer.send('web-remote:play-channel-result', { status: 'notFound', channelId: id });
-                    }, REMOTE_TUNE_WAIT_MS);
-                    return;
-                }
-                tuneFromRemote(id, name);
-                return;
-            }
-            if (action === 'scheduleNext') {
-                // Phone asked to record this channel's NEXT program: resolve it
-                // from the EPG and hand it to the scheduler (runs on this PC).
-                const id = String(arg ?? '');
-                const channel = zapStreamsRef.current.find(s => String(s.stream_id) === id);
-                if (!channel) return;
-                void (async () => {
-                    try {
-                        const programs = await epgService.fetchChannelEPG(
-                            channel.epg_channel_id || '', channel.name, channel.stream_id);
-                        const current = epgService.getCurrentProgram(programs);
-                        const next = epgService.getUpcomingPrograms(programs, current, 1)[0] || null;
-                        if (!next) {
-                            window.ipcRenderer.send('web-remote:schedule-result', { status: 'error', title: '' });
-                            return;
-                        }
-                        scheduledRecordingService.add({
-                            channelName: channel.name,
-                            streamId: channel.stream_id,
-                            title: next.title,
-                            startIso: next.start,
-                            endIso: next.end,
-                        });
-                        window.ipcRenderer.send('web-remote:schedule-result', { status: 'ok', title: next.title });
-                    } catch {
-                        window.ipcRenderer.send('web-remote:schedule-result', { status: 'error', title: '' });
-                    }
-                })();
-                return;
-            }
-            if (action === 'requestEpg') {
-                // Phone tapped a channel's ⓘ: fetch its now/next on demand and
-                // push it back to the guide. Best-effort — silent on failure.
-                const id = String(arg ?? '');
-                const channel = zapStreamsRef.current.find(s => String(s.stream_id) === id);
-                if (!channel) return;
-                void (async () => {
-                    try {
-                        const programs = await epgService.fetchChannelEPG(
-                            channel.epg_channel_id || '', channel.name, channel.stream_id);
-                        const current = epgService.getCurrentProgram(programs);
-                        const next = epgService.getUpcomingPrograms(programs, current, 1)[0] || null;
-                        window.ipcRenderer.send('web-remote:channel-epg', {
-                            channelId: id,
-                            now: current?.title || '',
-                            nowStart: current ? epgService.formatTime(current.start) : '',
-                            nowEnd: current ? epgService.formatTime(current.end) : '',
-                            next: next?.title || '',
-                        });
-                    } catch { /* keep quiet; phone shows "sem info" */ }
-                })();
-            }
-        };
-        window.ipcRenderer.on('media:control', handler);
-        return () => window.ipcRenderer.off('media:control', handler);
-    }, [tuneFromRemote]);
-
-    // Tell the phone guide the page is gone (shows the "open TV ao vivo" hint)
-    // when LiveTV unmounts.
-    useEffect(() => {
-        return () => {
-            window.ipcRenderer.send('web-remote:guide', { channels: [], playingId: '', epg: null });
-        };
-    }, []);
+    useRemoteMediaControl({ zapStreamsRef, streamsLoadedRef, pendingRemoteTuneRef, tuneFromRemote, setShowMultiView });
 
     const fetchStreams = async () => {
         setLoading(true);
@@ -622,7 +380,7 @@ export function LiveTV() {
             setSelectedChannel(null);
         });
         if (scrollContainerRef.current) scrollContainerRef.current.scrollTop = 0;
-    }, [searchQuery, selectedCategory, itemsPerPage]);
+    }, [searchQuery, selectedCategory, itemsPerPage, setVisibleCount]);
 
     // Push the second-screen guide to the phone web-remote: the gated channel
     // list (so the phone can't switch to a blocked channel) + the now/next EPG
@@ -712,35 +470,6 @@ export function LiveTV() {
         }
     }, [filteredStreams]);
 
-    // Memoized so AsyncVideoPlayer's URL effect (which lists buildStreamUrl in
-    // its deps) doesn't re-run on every LiveTV render. Without this, the rapid
-    // re-runs cancel + restart the load, which under the experimental MPV path
-    // could mount→unmount MpvPlayerView (launch then immediate stop).
-    const buildLiveStreamUrl = useCallback(async (channel: LiveStream): Promise<string> => {
-        try {
-            const result = await window.ipcRenderer.invoke('auth:get-credentials');
-
-            if (result.success) {
-                // M3U carries the play URL on the channel itself; Xtream keeps
-                // the classic URL (same rule the favorites probe uses — #D175).
-                const semPortal = urlDoCanalAoVivoSemPortal(result.credentials, channel);
-                if (semPortal !== null) return semPortal;
-                // Stalker portals: direct_source carries the raw cmd; the main
-                // process resolves it (create_link) into a playable URL.
-                const link = await window.ipcRenderer.invoke('stalker:create-link', {
-                    cmd: channel.direct_source
-                }) as { success: boolean; url?: string; error?: string };
-                if (link.success && link.url) return link.url;
-                throw new Error(link.error || 'Falha ao resolver o canal Stalker');
-            }
-
-            throw new Error('Credenciais não encontradas');
-        } catch (error) {
-            console.error('❌ Error building live stream URL:', error);
-            throw error;
-        }
-    }, []);
-
     // Timeshift URL builder for the replay player — same shared service the
     // EPG guide uses (main process probes the URL form + provider timezone).
     const buildReplayStreamUrl = useCallback(async (channel: LiveStream): Promise<string> => {
@@ -754,61 +483,7 @@ export function LiveTV() {
         return result.url;
     }, [replayPlayback]);
 
-    /**
-     * Prévia do canal selecionado no painel lateral.
-     *
-     * Era um ref-callback que baixava `hls.js@latest` do jsdelivr em runtime —
-     * código remoto, sem versão fixa e sem SRI, num renderer cujo preload
-     * expõe `auth:get-credentials`. Agora o hls.js vem do próprio bundle
-     * (chunk `vendor-hls`), o que também é o que permite `script-src 'self'`.
-     *
-     * Duas coisas que o callback antigo não fazia e que passam a importar
-     * porque ele deixou de depender de um CDN alcançável (antes, sem rede, a
-     * promessa rejeitava e a prévia simplesmente não existia):
-     *
-     * 1. NÃO roda enquanto o player real está aberto. Zapear pelo controle
-     *    remoto, pelo botão aleatório ou pela tecla de mídia seta os DOIS
-     *    canais (`setSelectedChannel` + `setPlayingChannel`), e dois <video>
-     *    na mesma fonte ao vivo é exatamente a armadilha do PR #344 — o
-     *    provedor entrega uma conexão só e o player de verdade fica sem stream.
-     * 2. Destrói a instância na saída. Sem isso cada troca de canal vazava um
-     *    Hls, um worker e uma conexão com o provedor.
-     */
-    useEffect(() => {
-        const videoEl = previewVideoRef.current;
-        if (!videoEl || !selectedChannel || playingChannel) return;
-        let cancelado = false;
-        let hls: Hls | null = null;
-        void (async () => {
-            try {
-                const url = await buildLiveStreamUrl(selectedChannel);
-                if (cancelado) return;
-                if (url.includes('.m3u8') && Hls.isSupported()) {
-                    hls = new Hls({ enableWorker: true, lowLatencyMode: false });
-                    hls.on(Hls.Events.ERROR, (_evt, data) => {
-                        // Prévia é enfeite: erro fatal encerra em vez de ficar
-                        // reconectando em segundo plano atrás do painel.
-                        if (data.fatal) { hls?.destroy(); hls = null; }
-                    });
-                    hls.loadSource(url);
-                    hls.attachMedia(videoEl);
-                    hls.on(Hls.Events.MANIFEST_PARSED, () => { void videoEl.play().catch(() => { }); });
-                    return;
-                }
-                if (url.includes('.m3u8') && !videoEl.canPlayType('application/vnd.apple.mpegurl')) return;
-                videoEl.src = url;
-                await videoEl.play();
-            } catch (error) {
-                console.error('Preview load error:', error);
-            }
-        })();
-        return () => {
-            cancelado = true;
-            hls?.destroy();
-            videoEl.removeAttribute('src');
-            videoEl.load();
-        };
-    }, [selectedChannel, playingChannel, buildLiveStreamUrl]);
+    usePreviewPlayer({ selectedChannel, playingChannel, previewVideoRef, buildLiveStreamUrl });
 
     // 🩺 Verificador de favoritos: sonda os canais da categoria ⭐ e marca
     // quem está fora do ar (a sonda roda no main — sem CORS). O resultado vale
@@ -967,53 +642,7 @@ export function LiveTV() {
                 )}
 
                 <div ref={scrollContainerRef} className="livetv-scroll-container p-8" style={{ paddingLeft: '60px', position: 'relative', zIndex: 1, height: 'calc(100vh - 120px)', overflowY: 'auto', paddingRight: '8px', scrollbarWidth: 'thin', scrollbarColor: 'rgba(var(--ns-accent-rgb), 0.4) transparent' }}>
-                    <style>{`
-                        .channel-card {
-                            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-                            transform-origin: center;
-                            animation: channelFadeIn 0.4s ease backwards;
-                        }
-                        @keyframes channelFadeIn {
-                            from { opacity: 0; transform: translateY(10px) scale(0.98); }
-                            to { opacity: 1; transform: translateY(0) scale(1); }
-                        }
-                        .channel-card:hover {
-                            transform: translateY(-4px) scale(1.02);
-                            background: linear-gradient(135deg, rgba(59, 130, 246, 0.2) 0%, rgba(31, 41, 55, 0.95) 100%) !important;
-                            border-color: rgba(59, 130, 246, 0.4) !important;
-                            box-shadow: 0 15px 40px -10px rgba(59, 130, 246, 0.35);
-                        }
-                        .channel-card:hover .channel-logo { transform: scale(1.1); }
-                        .channel-logo { transition: transform 0.3s ease; }
-                        .channel-card:active { transform: translateY(-2px) scale(0.98); }
-                        .channels-grid {
-                            display: grid;
-                            grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-                            gap: 16px;
-                            overflow: hidden;
-                            padding-right: 8px;
-                        }
-                        @media (max-width: 1200px) {
-                            .channels-grid { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
-                        }
-                        @media (max-width: 768px) {
-                            .channels-grid { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
-                        }
-                        @media (max-width: 480px) {
-                            .channels-grid { grid-template-columns: 1fr; }
-                        }
-                        /* LiveTV Scrollbar Styling */
-                        .livetv-scroll-container::-webkit-scrollbar {
-                            width: 6px;
-                        }
-                        .livetv-scroll-container::-webkit-scrollbar-track {
-                            background: transparent;
-                        }
-                        .livetv-scroll-container::-webkit-scrollbar-thumb {
-                            background: linear-gradient(180deg, var(--ns-accent), var(--ns-accent-grad-to));
-                            border-radius: 3px;
-                        }
-                    `}</style>
+                    <style>{LIVE_GRID_CSS}</style>
 
                     {filteredStreams.length === 0 ? (
                         <div style={{ textAlign: 'center', padding: '60px 20px' }}>
