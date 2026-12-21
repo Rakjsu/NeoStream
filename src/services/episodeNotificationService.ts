@@ -339,8 +339,8 @@ class AppNotificationService {
                             title: `🎉 ${languageService.t('notifications', 'newSeason')}`,
                             message: languageService
                                 .t('notifications', newSeasons > 1 ? 'newSeasonBodyMany' : 'newSeasonBodyOne')
-                                .replace('{name}', () => series.name)
-                                .replace('{count}', String(newSeasons)),
+                                .replace('{count}', String(newSeasons))
+                                .replace('{name}', () => series.name),
                             poster,
                             contentType: 'series',
                             contentId: series.id,
@@ -358,8 +358,8 @@ class AppNotificationService {
                             title: `📺 ${languageService.t('notifications', 'newEpisodes')}`,
                             message: languageService
                                 .t('notifications', newEpisodes > 1 ? 'newEpisodesBodyMany' : 'newEpisodesBodyOne')
-                                .replace('{name}', () => series.name)
-                                .replace('{count}', String(newEpisodes)),
+                                .replace('{count}', String(newEpisodes))
+                                .replace('{name}', () => series.name),
                             poster,
                             contentType: 'series',
                             contentId: series.id,
