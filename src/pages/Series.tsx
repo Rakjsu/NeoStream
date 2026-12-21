@@ -27,6 +27,7 @@ import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_OPEN_KEY, GLOBAL_SEARCH_EVENT } f
 import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
+import { fixImageUrl } from '../utils/fixImageUrl';
 interface Series {
     num: number;
     name: string;
@@ -389,8 +390,6 @@ export function Series() {
             setUpdatedSeriesIds(new Set(updated.map(u => String(u.series_id))));
         });
     }, [series]);
-
-    const fixImageUrl = (url: string): string => url && url.startsWith('http') ? url : `https://${url}`;
 
     // Season/episode entram por parâmetro: quem chama pode ter acabado de fazer
     // setSelectedSeason/Episode no mesmo tick, e o state ainda seria o antigo —
