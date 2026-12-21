@@ -1095,6 +1095,7 @@
     "converting": "🎞️ Convertendo pra MP4...",
     "convertDone": "🎞️ Convertido! O .mp4 apareceu na lista",
     "convertFail": "Não deu pra converter esta gravação",
+    "openFileFail": "Não deu pra abrir este arquivo. Ele pode ter sido movido ou apagado.",
     "renameFail": "Não deu pra renomear esta gravação.",
     "exportFail": "Não deu pra exportar esta gravação.",
     "deleteFail": "Não deu pra apagar esta gravação.",

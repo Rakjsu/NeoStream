@@ -1095,6 +1095,7 @@
     "converting": "🎞️ Converting to MP4...",
     "convertDone": "🎞️ Converted! The .mp4 is now in the list",
     "convertFail": "Could not convert this recording",
+    "openFileFail": "Could not open this file. It may have been moved or deleted.",
     "renameFail": "Could not rename this recording.",
     "exportFail": "Could not export this recording.",
     "deleteFail": "Could not delete this recording.",
