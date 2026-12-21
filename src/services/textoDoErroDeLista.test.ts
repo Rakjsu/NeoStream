@@ -18,6 +18,13 @@ describe('textoDoErroDeLista', () => {
         expect(textoDoErroDeLista('Tempo esgotado ao conectar em: http://x', t)).toBe('login.timeoutError')
         expect(textoDoErroDeLista('HTTP 401: Unauthorized', t)).toBe('login.authError')
     })
+    it('URL inválida tem frase própria', () => {
+        expect(textoDoErroDeLista('Invalid URL', t)).toBe('login.invalidUrl')
+    })
+    it('guia de certificado passa cru (a instrução não pode se perder)', () => {
+        const guia = 'Certificado inválido: instale o certificado do servidor'
+        expect(textoDoErroDeLista(guia, t)).toBe(guia)
+    })
     it('Not authenticated continua traduzido', () => {
         expect(textoDoErroDeLista('Not authenticated', t)).toBe('login.notAuthenticated')
     })
