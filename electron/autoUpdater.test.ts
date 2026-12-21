@@ -50,6 +50,11 @@ vi.mock('./store', () => ({
     },
 }))
 vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
+// Dependências que o autoUpdater pode consultar antes de instalar sozinho
+// (reprodução, gravação, cast). Sem elas o import carrega electron-store real.
+vi.mock('./trayMode', () => ({ hasMediaOpen: () => false }))
+vi.mock('./dvrHandlers', () => ({ activeRecordingCount: () => 0 }))
+vi.mock('./castHandlers', () => ({ isCastSessionActive: () => false }))
 
 import { initializeAutoUpdater } from './autoUpdater'
 
