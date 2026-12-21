@@ -1,3 +1,4 @@
+import { textoDoErroDeLista } from '../../services/xtreamLoginError';
 import { useLanguage } from '../../services/languageService';
 
 type Traduzir = ReturnType<typeof useLanguage>['t'];
@@ -81,7 +82,7 @@ export function LiveTvError({ t, error, onRetry }: LiveTvErrorProps) {
                     background: 'rgba(239, 68, 68, 0.1)',
                     borderRadius: '8px',
                     border: '1px solid rgba(239, 68, 68, 0.2)'
-                }}>{error === 'Not authenticated' ? t('login', 'notAuthenticated') : error}</p>
+                }}>{textoDoErroDeLista(error, t)}</p>
 
                 {/* Retry Button — refaz as DUAS buscas, nesta ordem:
                     `fetchStreams` limpa o `error` na entrada e o
