@@ -16,7 +16,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let pipWindow: BrowserWindow | null = null;
-let mainWindow: BrowserWindow | null = null;
+let obterJanelaPrincipal: () => BrowserWindow | null = () => null;
 let currentPipContent: PipContent | null = null;
 let clickThroughMode = false;
 let proximoCanalDeResposta = 0;
@@ -86,8 +86,17 @@ function pickPipDisplay() {
     return screen.getPrimaryDisplay();
 }
 
-export function setupPipHandlers(mainWin: BrowserWindow) {
-    mainWindow = mainWin;
+/**
+ * A janela principal chega por getter: no macOS fechar a janela a destrói e o
+ * app segue vivo (activate cria outra). Aceita a janela direta por compatibilidade.
+ */
+export function setupPipHandlers(janelaOuGetter: BrowserWindow | (() => BrowserWindow | null)) {
+    obterJanelaPrincipal = typeof janelaOuGetter === 'function' ? janelaOuGetter : () => janelaOuGetter;
+    /** Janela principal viva, ou null (fechada/destruída). */
+    const janelaPrincipalViva = (): BrowserWindow | null => {
+        const win = obterJanelaPrincipal();
+        return win && !win.isDestroyed() ? win : null;
+    };
 
     // Multi-monitor: list displays + persist which one hosts the PiP window.
     ipcMain.handle('pip:get-display-config', () => ({
@@ -245,9 +254,7 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
             pipWindow = null;
             liberarAtalhosDoPip();
             // Notify main window that PiP was closed
-            if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.webContents.send('pip:closed');
-            }
+            janelaPrincipalViva()?.webContents.send('pip:closed');
         });
 
         return true;
@@ -291,19 +298,18 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
         if (currentPipContent && state.currentTime) {
             currentPipContent.currentTime = state.currentTime;
         }
-        if (mainWindow && !mainWindow.isDestroyed()) {
-            mainWindow.webContents.send('pip:state', state);
-        }
+        janelaPrincipalViva()?.webContents.send('pip:state', state);
     });
 
     // Expand PiP to full player in main window
     ipcMain.handle('pip:expand', async (_event, content: PipContent) => {
-        if (mainWindow && !mainWindow.isDestroyed()) {
+        const principal = janelaPrincipalViva();
+        if (principal) {
             // Bring main window to front
-            mainWindow.show();
-            mainWindow.focus();
+            principal.show();
+            principal.focus();
             // Send expand event to main window
-            mainWindow.webContents.send('pip:expand', content);
+            principal.webContents.send('pip:expand', content);
         }
         // Close PiP window
         if (pipWindow && !pipWindow.isDestroyed()) {
@@ -317,8 +323,8 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
     ipcMain.handle('pip:getNextEpisode', async (_event, data: { seriesId: string; currentSeason: number; currentEpisode: number }) => {
         log.info('[PiP Main] getNextEpisode request:', data);
         // Forward request to main window and wait for response
-        if (mainWindow && !mainWindow.isDestroyed()) {
-            const janelaPrincipal = mainWindow;
+        const janelaPrincipal = janelaPrincipalViva();
+        if (janelaPrincipal) {
             return new Promise((resolve) => {
                 // Contador, não relógio: dois pedidos no mesmo milissegundo
                 // não podem dividir o canal de resposta.

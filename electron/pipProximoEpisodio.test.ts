@@ -73,3 +73,17 @@ describe('pip:getNextEpisode', () => {
         expect(e.ouvintes.has(canal)).toBe(false)
     })
 })
+
+describe('pip com janela principal por getter', () => {
+    it('sem janela principal o pedido responde null e pip:state nao quebra', async () => {
+        vi.resetModules()
+        e.handlers.clear()
+        const mod = await import('./pipHandlers')
+        mod.setupPipHandlers((() => null) as never)
+        expect(await (e.handlers.get('pip:getNextEpisode')!(null, DADOS) as Promise<unknown>)).toBeNull()
+        const destruida = { isDestroyed: () => true, webContents: { send: vi.fn() } }
+        mod.setupPipHandlers((() => destruida) as never)
+        expect(await (e.handlers.get('pip:getNextEpisode')!(null, DADOS) as Promise<unknown>)).toBeNull()
+        expect(destruida.webContents.send).not.toHaveBeenCalled()
+    })
+})
