@@ -324,78 +324,48 @@ export async function fetchSeriesDetails(tmdbId: string): Promise<TMDBSeriesDeta
 export async function searchMovieByName(movieName: string, year?: string): Promise<TMDBMovieDetails | null> {
     if (!getTmdbApiKey()) return null; // sem chave configurada — sem metadados TMDB
 
-    const searchKey = normalizeSearchKey(movieName, year);
-
-    // Check if we have a cached TMDB ID for this search
-    const cachedTmdbId = getCached<string | null>(memoryCache.movieSearch, searchKey);
-    if (cachedTmdbId !== null) {
-        if (cachedTmdbId === '') return null; // Cached "not found"
-        return await fetchMovieDetails(cachedTmdbId);
-    }
-
-    try {
-        let cleanName = movieName.replace(/\s*\(\d{4}\)\s*/g, '').trim();
-        cleanName = cleanName.replace(/\s*\[.*?\]\s*/g, '').trim();
-        cleanName = cleanName.replace(/\s+/g, ' ').trim();
-
-        const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/movie?language=pt-BR&query=${encodeURIComponent(cleanName)}&year=${year}`
-            : `${TMDB_BASE_URL}/search/movie?language=pt-BR&query=${encodeURIComponent(cleanName)}`;
-
-        const response = await tmdbFetch(searchUrl);
-        if (!response.ok) return null;
-
-        const data = await response.json() as TMDBSearchResponse;
-
-        if (data.results && data.results.length > 0) {
-            const tmdbId = data.results[0].id.toString();
-            setCache(memoryCache.movieSearch, searchKey, tmdbId, CACHE_KEYS.MOVIE_SEARCH);
-            return await fetchMovieDetails(tmdbId);
-        }
-
-        // Cache "not found" to avoid repeated searches
-        setCache(memoryCache.movieSearch, searchKey, '', CACHE_KEYS.MOVIE_SEARCH);
-        return null;
-    } catch {
-        return null;
-    }
+    const tmdbId = await resolverIdTmdb('movie', movieName, year);
+    if (!tmdbId) return null; // '' = nao achou (cacheado); null = falha
+    return await fetchMovieDetails(tmdbId);
 }
 
 export async function searchSeriesByName(seriesName: string, year?: string): Promise<TMDBSeriesDetails | null> {
     if (!getTmdbApiKey()) return null; // sem chave configurada — sem metadados TMDB
 
-    const searchKey = normalizeSearchKey(seriesName, year);
+    const tmdbId = await resolverIdTmdb('tv', seriesName, year);
+    if (!tmdbId) return null; // '' = nao achou (cacheado); null = falha
+    return await fetchSeriesDetails(tmdbId);
+}
 
-    // Check if we have a cached TMDB ID for this search
-    const cachedTmdbId = getCached<string | null>(memoryCache.seriesSearch, searchKey);
-    if (cachedTmdbId !== null) {
-        if (cachedTmdbId === '') return null; // Cached "not found"
-        return await fetchSeriesDetails(cachedTmdbId);
-    }
+/**
+ * Acha o id do TMDB pelo nome, com o cache de busca (`movieSearch`/`seriesSearch`).
+ * Usado pela ficha (detalhes) e pelo trailer, que antes buscavam o titulo cada um por si.
+ * Devolve o id, '' quando o TMDB nao tem o titulo (negativo cacheado) ou null quando a
+ * busca falhou (rede/chave/limite: nao grava negativo).
+ */
+async function resolverIdTmdb(tipo: 'movie' | 'tv', nome: string, ano?: string): Promise<string | null> {
+    const store = tipo === 'movie' ? memoryCache.movieSearch : memoryCache.seriesSearch;
+    const storageKey = tipo === 'movie' ? CACHE_KEYS.MOVIE_SEARCH : CACHE_KEYS.SERIES_SEARCH;
+    const searchKey = normalizeSearchKey(nome, ano);
+
+    const cached = getCached<string | null>(store, searchKey);
+    if (cached !== null) return cached;
 
     try {
-        let cleanName = seriesName.replace(/\s*\(\d{4}\)\s*/g, '').trim();
+        let cleanName = nome.replace(/\s*\(\d{4}\)\s*/g, '').trim();
         cleanName = cleanName.replace(/\s*\[.*?\]\s*/g, '').trim();
         cleanName = cleanName.replace(/\s+/g, ' ').trim();
 
-        const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/tv?language=pt-BR&query=${encodeURIComponent(cleanName)}&first_air_date_year=${year}`
-            : `${TMDB_BASE_URL}/search/tv?language=pt-BR&query=${encodeURIComponent(cleanName)}`;
+        const anoParam = tipo === 'movie' ? 'year' : 'first_air_date_year';
+        const searchUrl = `${TMDB_BASE_URL}/search/${tipo}?language=pt-BR&query=${encodeURIComponent(cleanName)}${ano ? `&${anoParam}=${ano}` : ''}`;
 
         const response = await tmdbFetch(searchUrl);
         if (!response.ok) return null;
 
         const data = await response.json() as TMDBSearchResponse;
-
-        if (data.results && data.results.length > 0) {
-            const tmdbId = data.results[0].id.toString();
-            setCache(memoryCache.seriesSearch, searchKey, tmdbId, CACHE_KEYS.SERIES_SEARCH);
-            return await fetchSeriesDetails(tmdbId);
-        }
-
-        // Cache "not found" to avoid repeated searches
-        setCache(memoryCache.seriesSearch, searchKey, '', CACHE_KEYS.SERIES_SEARCH);
-        return null;
+        const tmdbId = data.results && data.results.length > 0 ? data.results[0].id.toString() : '';
+        setCache(store, searchKey, tmdbId, storageKey);
+        return tmdbId;
     } catch {
         return null;
     }
@@ -445,26 +415,13 @@ export async function fetchMovieTrailer(movieName: string, year?: string): Promi
     }
 
     try {
-        let cleanName = movieName.replace(/\s*\(\d{4}\)\s*/g, '').trim();
-        cleanName = cleanName.replace(/\s*\[.*?\]\s*/g, '').trim();
-        cleanName = cleanName.replace(/\s+/g, ' ').trim();
-
-        // First, search for the movie
-        const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}&year=${year}`
-            : `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}`;
-
-        const searchResponse = await tmdbFetch(searchUrl);
+        const movieId = await resolverIdTmdb('movie', movieName, year);
         // Falha de rede/chave/limite NAO e "sem trailer": nao grava o negativo.
-        if (!searchResponse.ok) return null;
-
-        const searchData = await searchResponse.json() as TMDBSearchResponse;
-        if (!searchData.results || searchData.results.length === 0) {
+        if (movieId === null) return null;
+        if (movieId === '') {
             setCache(memoryCache.movieTrailers, cacheKey, '', CACHE_KEYS.MOVIE_TRAILERS);
             return null;
         }
-
-        const movieId = searchData.results[0].id;
 
         // Fetch videos for the movie
         const videosResponse = await tmdbFetch(
@@ -525,26 +482,13 @@ export async function fetchSeriesTrailer(seriesName: string, year?: string): Pro
     }
 
     try {
-        let cleanName = seriesName.replace(/\s*\(\d{4}\)\s*/g, '').trim();
-        cleanName = cleanName.replace(/\s*\[.*?\]\s*/g, '').trim();
-        cleanName = cleanName.replace(/\s+/g, ' ').trim();
-
-        // First, search for the series
-        const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/tv?query=${encodeURIComponent(cleanName)}&first_air_date_year=${year}`
-            : `${TMDB_BASE_URL}/search/tv?query=${encodeURIComponent(cleanName)}`;
-
-        const searchResponse = await tmdbFetch(searchUrl);
+        const seriesId = await resolverIdTmdb('tv', seriesName, year);
         // Falha de rede/chave/limite NAO e "sem trailer": nao grava o negativo.
-        if (!searchResponse.ok) return null;
-
-        const searchData = await searchResponse.json() as TMDBSearchResponse;
-        if (!searchData.results || searchData.results.length === 0) {
+        if (seriesId === null) return null;
+        if (seriesId === '') {
             setCache(memoryCache.seriesTrailers, cacheKey, '', CACHE_KEYS.SERIES_TRAILERS);
             return null;
         }
-
-        const seriesId = searchData.results[0].id;
 
         // Fetch videos for the series
         const videosResponse = await tmdbFetch(
