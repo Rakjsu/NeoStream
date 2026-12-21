@@ -6,7 +6,7 @@ import http from 'node:http'
 import { enviarArquivo } from './enviarArquivo'
 
 function servir(file: string) {
-    return new Promise<{ status: number; body: string }>((resolve, reject) => {
+    return new Promise<{ status: number; body: string; tipo?: string }>((resolve, reject) => {
         const server = http.createServer((_req, res) => {
             enviarArquivo(file, res, { 'Content-Type': 'video/mp2t' })
         })
@@ -15,7 +15,7 @@ function servir(file: string) {
             http.get({ port, host: '127.0.0.1' }, (r) => {
                 let body = ''
                 r.on('data', (c) => { body += c })
-                r.on('end', () => { server.close(); resolve({ status: r.statusCode ?? 0, body }) })
+                r.on('end', () => { server.close(); resolve({ status: r.statusCode ?? 0, body, tipo: r.headers['content-type'] }) })
             }).on('error', reject)
         })
     })
@@ -37,7 +37,7 @@ describe('enviarArquivo', () => {
         fs.writeFileSync(f, 'conteudo')
         const r = await servir(f)
         fs.unlinkSync(f)
-        expect(r).toEqual({ status: 200, body: 'conteudo' })
+        expect(r).toEqual({ status: 200, body: 'conteudo', tipo: 'video/mp2t' })
     })
     it('as duas rotas usam o helper, sem pipe cru', () => {
         for (const n of ['timeshiftHandlers.ts', 'webRemoteServer.ts']) {
