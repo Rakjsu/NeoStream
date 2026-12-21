@@ -20,6 +20,8 @@ describe('Filmes, Séries e Ao vivo: "Mais recentes" ordena pela data de entrada
         it(tela, () => {
             const fonte = ler(tela)
             expect(fonte).not.toMatch(/sortBy === 'recent' \? (base|streams) :/)
+            // nenhum atalho que devolva a lista crua quando for 'recent'
+            expect(fonte).not.toMatch(/sortBy\s*===\s*'recent'/)
             expect(fonte).toMatch(/\[\.\.\.(base|streams)\]\.sort\(\(a, b\) => compareCatalogItems\(sortBy, a, b\)\)/)
         })
     }
