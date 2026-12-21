@@ -388,7 +388,7 @@ describe('fiação da varredura', () => {
 
     it('o Guia aplica as regras pela mesma função e dispara a varredura ao criar regra', () => {
         const guia = semCr(fonteGuia);
-        expect(guia.includes('aplicarRegrasDeGravacao(streams, name => epgByChannel[name])')).toBe(true);
+        expect(guia.includes('aplicarRegrasDeGravacao(streams, name => epgByChannel.get(name))')).toBe(true);
         expect(/if \(recordingRuleService\.add\([^)]*\)\) \{[^}]*void dispararVarreduraEpg\(\);[^}]*\}/.test(guia)).toBe(true);
         // O cache do Guia é o compartilhado, não um mapa próprio da página.
         expect(guia.includes('new Map<string, EPGProgram[]>()')).toBe(false);

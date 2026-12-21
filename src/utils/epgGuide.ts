@@ -350,13 +350,14 @@ export function computeGuideRowWindow({
  */
 export function mergeGuideGenres(
     previous: string[],
-    byChannel: Record<string, { category?: string }[] | undefined>,
+    byChannel: Record<string, { category?: string }[] | undefined> | Map<string, { category?: string }[] | undefined>,
     scanned: Set<string>
 ): string[] {
     let added: Set<string> | null = null;
-    for (const channelName of Object.keys(byChannel)) {
+    const nomes = byChannel instanceof Map ? byChannel.keys() : Object.keys(byChannel);
+    for (const channelName of nomes) {
         if (scanned.has(channelName)) continue;
-        const programs = byChannel[channelName];
+        const programs = byChannel instanceof Map ? byChannel.get(channelName) : byChannel[channelName];
         if (programs === undefined) continue;
         scanned.add(channelName);
         for (const program of programs) {
