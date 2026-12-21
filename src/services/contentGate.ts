@@ -61,8 +61,8 @@ export function toCategoryIds(value: unknown): string[] {
 }
 
 /** Chave de comparação de título usada pelos caches de classificação. */
-export function normalizeContentName(name: string): string {
-    return name.toLowerCase().trim().replace(/[^a-z0-9\s]/gi, '').replace(/\s+/g, ' ');
+export function normalizeContentName(name: string | number | null | undefined): string {
+    return String(name ?? '').toLowerCase().trim().replace(/[^a-z0-9\s]/gi, '').replace(/\s+/g, ' ');
 }
 
 export interface ItemVisibilityInput {

@@ -235,3 +235,11 @@ describe('N013 - nome de categoria numérico/null', () => {
         expect(isCategoryNameKidsAllowed(null)).toBe(false)
     })
 })
+
+describe('N013 - normalizeContentName com nome numérico/null', () => {
+    it('não estoura e vira texto', () => {
+        expect(normalizeContentName(2012)).toBe('2012')
+        expect(normalizeContentName(null)).toBe('')
+        expect(normalizeContentName(undefined)).toBe('')
+    })
+})

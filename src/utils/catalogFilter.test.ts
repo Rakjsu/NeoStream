@@ -94,6 +94,12 @@ describe('N013 - nome/busca numéricos', () => {
         expect(fuzzyIncludes('Sala 302', 302 as unknown as string)).toBe(true);
     });
 
+    it('fuzzyIncludes no ramo literal (query só de símbolos) aceita nome numérico/null', () => {
+        expect(fuzzyIncludes(null, '+++')).toBe(false);
+        expect(fuzzyIncludes(18 as unknown as string, '+++')).toBe(false);
+        expect(fuzzyIncludes('A+++B', '+++')).toBe(true);
+    });
+
     it('yearOf e listGenres seguem de pé com número/null', () => {
         expect(yearOf({ name: 'X', release_date: 2019 })).toBe(2019);
         expect(listGenres([{ name: 'a', genre: 5 }, { name: 'b', genre: null }])).toEqual(['5']);
