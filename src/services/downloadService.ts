@@ -170,20 +170,71 @@ class DownloadService {
         });
     }
 
-    private async saveDownload(item: DownloadItem): Promise<void> {
-        if (!this.db) return;
-
-        const transaction = this.db.transaction(this.storeName, 'readwrite');
-        const store = transaction.objectStore(this.storeName);
-        store.put(item);
+    // Abre o banco de novo quando ele não abriu no boot ou foi fechado pelo
+    // navegador (versão trocada, limpeza de armazenamento).
+    private async garantirBanco(): Promise<IDBDatabase | null> {
+        if (this.db) return this.db;
+        try {
+            const db = await new Promise<IDBDatabase>((resolve, reject) => {
+                const request = indexedDB.open(this.dbName, 1);
+                request.onupgradeneeded = () => {
+                    if (!request.result.objectStoreNames.contains(this.storeName)) {
+                        request.result.createObjectStore(this.storeName, { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+            db.onclose = () => { if (this.db === db) this.db = null; };
+            this.db = db;
+            return db;
+        } catch {
+            return null;
+        }
     }
 
-    private async deleteDownloadFromDB(id: string): Promise<void> {
-        if (!this.db) return;
+    // Só resolve quando a transação TERMINOU (oncomplete). Antes o put/delete
+    // saía sem esperar: quem fazia `await saveDownload` seguia com o dado
+    // ainda não gravado, e uma falha (disco cheio, banco fechado) sumia muda.
+    private async gravar(operacao: (store: IDBObjectStore) => void): Promise<void> {
+        try {
+            const db = await this.garantirBanco();
+            if (!db) throw new Error('banco de downloads indisponível');
+            await new Promise<void>((resolve, reject) => {
+                let tx: IDBTransaction;
+                try {
+                    tx = db.transaction(this.storeName, 'readwrite');
+                } catch (erro) {
+                    // Conexão fechada: descarta para reabrir na próxima gravação.
+                    if (this.db === db) this.db = null;
+                    reject(erro);
+                    return;
+                }
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error ?? new Error('erro na transação'));
+                tx.onabort = () => reject(tx.error ?? new Error('transação abortada'));
+                operacao(tx.objectStore(this.storeName));
+            });
+        } catch (erro) {
+            console.error('[downloads] falha ao gravar no IndexedDB:', erro);
+            this.avisarFalhaDeGravacao(erro);
+        }
+    }
 
-        const transaction = this.db.transaction(this.storeName, 'readwrite');
-        const store = transaction.objectStore(this.storeName);
-        store.delete(id);
+    private avisouFalhaDeGravacao = false;
+    // A tela é avisada uma vez só (evento 'persistError'), não a cada tick.
+    private avisarFalhaDeGravacao(erro: unknown): void {
+        if (this.avisouFalhaDeGravacao) return;
+        this.avisouFalhaDeGravacao = true;
+        this.emit('persistError', { id: '', error: String(erro) } as unknown as DownloadItem);
+    }
+
+    private saveDownload(item: DownloadItem): Promise<void> {
+        return this.gravar(store => { store.put(item); });
+    }
+
+    private deleteDownloadFromDB(id: string): Promise<void> {
+        return this.gravar(store => { store.delete(id); });
     }
 
     // Event handling

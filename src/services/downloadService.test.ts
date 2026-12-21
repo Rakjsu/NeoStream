@@ -393,3 +393,40 @@ describe('downloadService: URL do arquivo offline', () => {
             .toBe('file:///D:/NeoStream/downloads/series/Série Offline/T2E8.mkv');
     });
 });
+
+describe('downloadService: gravação no IndexedDB espera a transação e trata erro', () => {
+    it('saveDownload só resolve depois do oncomplete e avisa uma vez se falhar', async () => {
+        const svc = downloadService as unknown as {
+            saveDownload(i: unknown): Promise<void>;
+            db: IDBDatabase | null;
+            ready: Promise<void>;
+        };
+        await svc.ready;
+        const db = svc.db as IDBDatabase;
+        const original = db.transaction.bind(db);
+        let completou = false;
+        db.transaction = ((...args: Parameters<IDBDatabase['transaction']>) => {
+            const tx = original(...args);
+            tx.addEventListener('complete', () => { completou = true; });
+            return tx;
+        }) as IDBDatabase['transaction'];
+        await svc.saveDownload({ id: 'tx_ok', name: 'x', status: 'queued' });
+        expect(completou).toBe(true);
+
+        // Falha: transação que lança -> não derruba, loga e avisa 1 vez.
+        const erros = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+        db.transaction = (() => { throw new Error('InvalidStateError'); }) as IDBDatabase['transaction'];
+        const avisos = vi.fn();
+        downloadService.on('persistError', avisos);
+        await svc.saveDownload({ id: 'tx_falha1', name: 'x', status: 'queued' });
+        db.transaction = (() => { throw new Error('InvalidStateError'); }) as IDBDatabase['transaction'];
+        svc.db = db;
+        await svc.saveDownload({ id: 'tx_falha2', name: 'x', status: 'queued' });
+        expect(avisos).toHaveBeenCalledTimes(1);
+        // Reabriu o banco e voltou a gravar.
+        expect(svc.db).not.toBe(db);
+        await svc.saveDownload({ id: 'tx_volta', name: 'x', status: 'queued' });
+        erros.mockRestore();
+        downloadService.off('persistError', avisos);
+    });
+});
