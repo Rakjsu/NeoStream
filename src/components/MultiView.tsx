@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
 import { useKidsWatchGate } from '../hooks/useKidsWatchGate';
+import { useLanguage } from '../services/languageService';
 
 export interface MultiViewChannel {
     id: string | number;
@@ -25,6 +26,7 @@ interface MultiViewProps {
  * lean hls.js instance — no controls, no fallback chain, mosaic-grade only.
  */
 export function MultiView({ channels, initialChannelId, onClose, onDetach }: MultiViewProps) {
+    const { t } = useLanguage();
     const [slots, setSlots] = useState<(MultiViewChannel | null)[]>(() => {
         const first = initialChannelId !== undefined
             ? channels.find(c => String(c.id) === String(initialChannelId)) ?? null
@@ -83,20 +85,20 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
 
     return (
         // top: 36 = CustomTitleBar height — it sits at z-index 99999 and would
-        // cover this overlay's own top bar (✕ Fechar) if we used inset: 0.
+        // cover this overlay's own top bar (✕ {t('common', 'close')}) if we used inset: 0.
         <div style={{ position: 'fixed', top: 36, left: 0, right: 0, bottom: 0, zIndex: 9000, background: '#000', display: 'flex', flexDirection: 'column' }}>
             {/* Top bar */}
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 16px', background: 'rgba(15, 15, 35, 0.95)' }}>
-                <span style={{ color: 'white', fontWeight: 700, fontSize: 15 }}>🔲 Multi-view</span>
+                <span style={{ color: 'white', fontWeight: 700, fontSize: 15 }}>🔲 {t('multiView', 'title')}</span>
                 <span style={{ color: 'rgba(255,255,255,0.45)', fontSize: 12 }}>
-                    Clique num quadro para levar o áudio · Esc sai
+                    {t('multiView', 'hint')}
                 </span>
                 <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
                     {([['2x2', '⊞'], ['1+2', '◧'], ['side', '◫']] as const).map(([value, icon]) => (
                         <button
                             key={value}
                             onClick={() => setLayout(value)}
-                            title={value === '2x2' ? '4 canais (2×2)' : value === '1+2' ? '1 grande + 2' : '2 lado a lado'}
+                            title={value === '2x2' ? t('multiView', 'layout2x2') : value === '1+2' ? t('multiView', 'layout1p2') : t('multiView', 'layoutSide')}
                             style={{
                                 padding: '8px 12px',
                                 borderRadius: 10,
@@ -114,17 +116,17 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                 {onDetach && (
                     <button
                         onClick={onDetach}
-                        title="Abrir em janela própria"
+                        title={t('multiView', 'detachTitle')}
                         style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
                     >
-                        ⧉ Janela
+                        ⧉ {t('multiView', 'detachButton')}
                     </button>
                 )}
                 <button
                     onClick={onClose}
                     style={{ padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.25)', background: 'transparent', color: 'white', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}
                 >
-                    ✕ Fechar
+                    ✕ {t('common', 'close')}
                 </button>
             </div>
 
@@ -155,9 +157,9 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                         }}
                     >
                         <span style={{ fontSize: 48 }}>⏰</span>
-                        <strong style={{ fontSize: 17 }}>Tempo de tela esgotado</strong>
+                        <strong style={{ fontSize: 17 }}>{t('multiView', 'screenTimeUp')}</strong>
                         <span style={{ color: 'rgba(255,255,255,0.7)', fontSize: 13 }}>
-                            O limite de uso deste perfil foi atingido (tempo ou horário).
+                            {t('multiView', 'screenTimeUpHint')}
                         </span>
                     </div>
                 ) : slots.slice(0, slotCount).map((channel, i) => (
@@ -189,7 +191,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                                             e.stopPropagation();
                                             void detachToWindow(channel, i);
                                         }}
-                                        title="Abrir em janela própria"
+                                        title={t('multiView', 'detachTitle')}
                                         style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.6)', color: 'white', cursor: 'pointer', fontSize: 13 }}
                                     >
                                         ⧉
@@ -200,7 +202,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                                             setPickerQuery('');
                                             setPickerSlot(i);
                                         }}
-                                        title="Trocar canal"
+                                        title={t('multiView', 'swapChannel')}
                                         style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.6)', color: 'white', cursor: 'pointer', fontSize: 13 }}
                                     >
                                         🔄
@@ -210,7 +212,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                                             e.stopPropagation();
                                             setSlots(prev => prev.map((s, idx) => idx === i ? null : s));
                                         }}
-                                        title="Remover canal"
+                                        title={t('multiView', 'removeChannel')}
                                         style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', background: 'rgba(0,0,0,0.6)', color: 'white', cursor: 'pointer', fontSize: 13 }}
                                     >
                                         ✕
@@ -222,7 +224,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                                 onClick={() => { setPickerQuery(''); setPickerSlot(i); }}
                                 style={{ position: 'absolute', inset: 0, border: '2px dashed rgba(255,255,255,0.15)', borderRadius: 10, background: 'transparent', color: 'rgba(255,255,255,0.4)', fontSize: 15, cursor: 'pointer' }}
                             >
-                                + Adicionar canal
+                                + {t('multiView', 'addChannel')}
                             </button>
                         )}
                     </div>
@@ -244,7 +246,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                             type="text"
                             value={pickerQuery}
                             onChange={(e) => setPickerQuery(e.target.value)}
-                            placeholder="Buscar canal..."
+                            placeholder={t('multiView', 'searchChannel')}
                             style={{ padding: '10px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 13, outline: 'none', marginBottom: 10 }}
                         />
                         <div style={{ overflowY: 'auto' }}>
@@ -276,6 +278,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
 
 /** One mosaic tile: resolve the live URL and play it with a lean hls.js. */
 function MultiViewTile({ channel, muted }: { channel: MultiViewChannel; muted: boolean }) {
+    const { t } = useLanguage();
     const videoRef = useRef<HTMLVideoElement>(null);
     const [failed, setFailed] = useState(false);
 
@@ -321,7 +324,7 @@ function MultiViewTile({ channel, muted }: { channel: MultiViewChannel; muted: b
 
     return failed ? (
         <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'rgba(255,255,255,0.4)', fontSize: 13 }}>
-            ⚠️ Canal indisponível
+            ⚠️ {t('multiView', 'channelUnavailable')}
         </div>
     ) : (
         <video

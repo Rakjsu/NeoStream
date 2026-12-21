@@ -2,12 +2,14 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { X, Tv } from 'lucide-react';
 import { episodeNotificationService, type AppNotification } from '../services/episodeNotificationService';
 import { anunciar } from '../services/anunciador';
+import { useLanguage } from '../services/languageService';
 
 interface EpisodeToastProps {
     onNavigateToSeries?: (seriesId: string) => void;
 }
 
 export function EpisodeToast({ onNavigateToSeries }: EpisodeToastProps) {
+    const { t } = useLanguage();
     const [toasts, setToasts] = useState<AppNotification[]>([]);
     const hasCheckedRef = useRef(false);
 
@@ -195,7 +197,7 @@ export function EpisodeToast({ onNavigateToSeries }: EpisodeToastProps) {
                             marginTop: 6,
                             fontWeight: 500
                         }}>
-                            Clique para ver →
+                            {t('notifications', 'clickToView')} →
                         </div>
                     </div>
 

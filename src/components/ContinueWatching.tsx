@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useLanguage } from '../services/languageService';
 import { watchProgressService } from '../services/watchProgressService';
 
 interface SeriesItem {
@@ -27,6 +28,7 @@ interface SeriesWithProgress {
 }
 
 export function ContinueWatching({ allSeries, onSeriesClick, fixImageUrl }: ContinueWatchingProps) {
+    const { t } = useLanguage();
     const continueWatching = useMemo(() => {
         const progressMap = watchProgressService.getContinueWatching();
 
@@ -82,9 +84,9 @@ export function ContinueWatching({ allSeries, onSeriesClick, fixImageUrl }: Cont
                     {/* Title with Gradient */}
                     <div>
                         <h2 className="text-3xl font-bold bg-gradient-to-r from-white via-blue-100 to-purple-200 bg-clip-text text-transparent">
-                            Continue Assistindo
+                            {t('continueWatchingRow', 'title')}
                         </h2>
-                        <p className="text-sm text-gray-400 mt-1">Retome de onde parou</p>
+                        <p className="text-sm text-gray-400 mt-1">{t('continueWatchingRow', 'subtitle')}</p>
                     </div>
                 </div>
 
@@ -136,7 +138,7 @@ export function ContinueWatching({ allSeries, onSeriesClick, fixImageUrl }: Cont
                                         >
                                             <span className="text-white text-base font-bold flex items-center gap-3">
                                                 <span className="text-2xl">▶</span>
-                                                <span>Continuar Assistindo</span>
+                                                <span>{t('continueWatchingRow', 'resume')}</span>
                                             </span>
                                         </div>
                                     </div>
@@ -171,7 +173,7 @@ export function ContinueWatching({ allSeries, onSeriesClick, fixImageUrl }: Cont
                                                 className="w-2 h-2 rounded-full bg-gradient-to-r from-green-400 to-emerald-500 animate-pulse"
                                             ></div>
                                             <span className="text-gray-300 text-xs font-semibold">
-                                                {Math.round(progressPercentage)}% assistido
+                                                {Math.round(progressPercentage)}% {t('continueWatchingRow', 'watched')}
                                             </span>
                                         </div>
                                     </div>
@@ -190,7 +192,7 @@ export function ContinueWatching({ allSeries, onSeriesClick, fixImageUrl }: Cont
                     border: '1px solid rgba(75, 85, 99, 0.3)'
                 }}>
                     <div className="w-2 h-2 rounded-full bg-gradient-to-r from-gray-400 to-gray-500"></div>
-                    <span className="text-gray-400 text-sm font-semibold tracking-wide">TODAS AS SÉRIES</span>
+                    <span className="text-gray-400 text-sm font-semibold tracking-wide">{t('continueWatchingRow', 'allSeries')}</span>
                     <div className="w-2 h-2 rounded-full bg-gradient-to-r from-gray-500 to-gray-400"></div>
                 </div>
                 <div className="flex-1 h-[2px] bg-gradient-to-l from-transparent via-gray-600 to-gray-600 rounded-full"></div>
