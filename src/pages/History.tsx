@@ -4,7 +4,7 @@ import { movieProgressService } from '../services/movieProgressService';
 import { watchProgressService } from '../services/watchProgressService';
 import { LazyImage } from '../components/LazyImage';
 import { useLanguage } from '../services/languageService';
-import { useDialogA11y } from '../hooks/useDialogA11y';
+import { ConfirmClear } from '../components/ConfirmClear';
 
 interface SeriesData {
     series_id: number | string;
@@ -221,16 +221,6 @@ export function History() {
         recarregar();
     };
 
-    // Dialogo de verdade, pelo hook que o app ja usa nos outros modais
-    // (CreateProfileModal, UpdateModal, WrappedOverlay): papel, trava de foco,
-    // Esc, devolucao do foco e o `data-overlay="modal"` que a navegacao por
-    // setas e por controle leem para parar de andar pela pagina de tras.
-    const { containerRef, dialogProps } = useDialogA11y({
-        aberto: confirmarLimpeza,
-        aoFechar: fecharConfirmacao,
-        rotulo: `${t('watchLater', 'clearAll')} — ${t('history', 'title')}`,
-    });
-
     const renderPosterPlaceholder = (entry: HistoryEntry) => (
         <div className="history-poster-fallback">
             <span>{entry.title.trim().charAt(0).toUpperCase() || '🎬'}</span>
@@ -366,39 +356,13 @@ export function History() {
                     ))}
                 </div>
 
-                {confirmarLimpeza && (
-                    <div className="history-confirm-overlay" onClick={fecharConfirmacao}>
-                        <div
-                            className="history-confirm"
-                            ref={containerRef}
-                            {...dialogProps}
-                            onClick={(event) => event.stopPropagation()}
-                        >
-                            <span className="history-confirm-icon" aria-hidden="true">🗑️</span>
-                            <h2>{t('watchLater', 'clearAll')} — {t('history', 'title')}</h2>
-                            <p>{t('profile', 'actionCannotBeUndone')}</p>
-                            <div className="history-confirm-buttons">
-                                {/* Cancelar vem PRIMEIRO no DOM de proposito: e nele
-                                    que a trava de foco pousa ao abrir, nunca no
-                                    botao destrutivo. */}
-                                <button
-                                    type="button"
-                                    className="history-confirm-cancel"
-                                    onClick={fecharConfirmacao}
-                                >
-                                    {t('common', 'cancel')}
-                                </button>
-                                <button
-                                    type="button"
-                                    className="history-confirm-danger"
-                                    onClick={handleClearAll}
-                                >
-                                    {t('watchLater', 'clearAll')}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                <ConfirmClear
+                    aberto={confirmarLimpeza}
+                    titulo={`${t('watchLater', 'clearAll')} — ${t('history', 'title')}`}
+                    rotuloConfirmar={t('watchLater', 'clearAll')}
+                    aoConfirmar={handleClearAll}
+                    aoFechar={fecharConfirmacao}
+                />
             </div>
         </>
     );
@@ -514,9 +478,7 @@ const historyStyles = `
 }
 
 .history-clear-all-btn:focus-visible,
-.history-row-remove:focus-visible,
-.history-confirm-cancel:focus-visible,
-.history-confirm-danger:focus-visible {
+.history-row-remove:focus-visible {
     outline: 2px solid var(--ns-accent-light);
     outline-offset: 2px;
 }
@@ -689,84 +651,6 @@ const historyStyles = `
     background: rgba(239, 68, 68, 0.2);
     border-color: rgba(239, 68, 68, 0.5);
     color: #fca5a5;
-}
-
-/* Confirmacao de limpar tudo */
-.history-confirm-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 10001;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.85);
-    backdrop-filter: blur(8px);
-}
-
-.history-confirm {
-    width: 90%;
-    max-width: 440px;
-    padding: 32px;
-    text-align: center;
-    border-radius: 24px;
-    background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
-    border: 1px solid rgba(239, 68, 68, 0.25);
-    box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5);
-}
-
-.history-confirm:focus-visible {
-    outline: none;
-}
-
-.history-confirm-icon {
-    display: block;
-    font-size: 44px;
-    margin-bottom: 12px;
-}
-
-.history-confirm h2 {
-    margin: 0 0 12px 0;
-    font-size: 22px;
-    font-weight: 700;
-    color: white;
-}
-
-.history-confirm p {
-    margin: 0 0 26px 0;
-    color: #9ca3af;
-    line-height: 1.6;
-}
-
-.history-confirm-buttons {
-    display: flex;
-    gap: 12px;
-}
-
-.history-confirm-cancel,
-.history-confirm-danger {
-    flex: 1;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 8px;
-    padding: 14px 20px;
-    border-radius: 12px;
-    font-size: 15px;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.history-confirm-cancel {
-    border: 2px solid rgba(255, 255, 255, 0.2);
-    background: rgba(255, 255, 255, 0.1);
-    color: rgba(255, 255, 255, 0.8);
-}
-
-.history-confirm-danger {
-    border: none;
-    background: linear-gradient(135deg, #ef4444, #dc2626);
-    color: white;
-    box-shadow: 0 8px 24px rgba(239, 68, 68, 0.3);
 }
 
 /* Empty State */
