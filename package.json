@@ -67,6 +67,11 @@
     "vite-plugin-electron-renderer": "^1.0.0",
     "vitest": "^5.0.1"
   },
+  "overrides": {
+    "electron-updater": {
+      "semver": "^7.8.6"
+    }
+  },
   "build": {
     "appId": "com.rakjsu.neostream",
     "productName": "NeoStream IPTV",
