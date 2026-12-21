@@ -258,4 +258,49 @@ describe('dvrHandlers — ciclo de vida da gravação', () => {
 
         expect(proc.stdin.writes).toEqual(['q'])
     })
+
+    it('duas gravações do mesmo canal no mesmo minuto usam arquivos diferentes', async () => {
+        const a = await gravar()
+        const b = await gravar()
+        expect(a.success && b.success).toBe(true)
+        expect(b.file).not.toBe(a.file)
+        // Arquivo já pronto no disco (gravação anterior do mesmo minuto) também não é pisado.
+        state.procs[0].exitAndClose(0)
+        state.procs[1].exitAndClose(0)
+        fs.writeFileSync(a.file as string, 'x')
+        fs.writeFileSync(b.file as string, 'x')
+        const c = await gravar()
+        expect(c.file).not.toBe(a.file)
+        expect(c.file).not.toBe(b.file)
+    })
+
+    it('stream parado (relógio não avança por 60 s) para a gravação com erro', async () => {
+        const iniciada = await gravar()
+        const proc = state.procs[0]
+        proc.stderr.emit('data', Buffer.from('frame=1 time=00:00:05.00 bitrate=1k'))
+        await vi.advanceTimersByTimeAsync(30_000)
+        expect(activeRecordingCount()).toBe(1)
+
+        await vi.advanceTimersByTimeAsync(40_000)
+
+        expect(activeRecordingCount()).toBe(0)
+        expect(proc.stdin.writes).toContain('q')
+        const avisos = avisosDeFim()
+        expect(avisos).toHaveLength(1)
+        expect((avisos[0].payload as { id: string; error?: string }).error).toBe('stream parou')
+        expect((avisos[0].payload as { id: string }).id).toBe(iniciada.id)
+        await vi.advanceTimersByTimeAsync(5_000)
+        expect(proc.killed).toBe(true)
+    })
+
+    it('gravação que avança não é derrubada pelo vigia', async () => {
+        await gravar()
+        const proc = state.procs[0]
+        for (let s = 5; s <= 200; s += 5) {
+            proc.stderr.emit('data', Buffer.from(`time=00:${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}.00`))
+            await vi.advanceTimersByTimeAsync(5_000)
+        }
+        expect(activeRecordingCount()).toBe(1)
+        expect(avisosDeFim()).toHaveLength(0)
+    })
 })

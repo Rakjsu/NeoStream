@@ -15,6 +15,35 @@ export function recordingFilename(channelName: string, when: Date): string {
     return `${safe} - ${stamp}.ts`;
 }
 
+/** Timeout de leitura/escrita de rede do ffmpeg (µs). */
+export const RECORDING_RW_TIMEOUT_US = 30_000_000
+/** Sem avanço do relógio da gravação por tanto tempo = stream parado (ms). */
+export const RECORDING_STALL_MS = 60_000
+/** De quanto em quanto tempo o vigia confere o avanço (ms). */
+export const RECORDING_STALL_CHECK_MS = 5_000
+
+/** A gravação está parada? (o relógio dela não avança há `limitMs` ou mais) */
+export function isRecordingStalled(lastAdvanceAt: number, now: number, limitMs: number = RECORDING_STALL_MS): boolean {
+    return now - lastAdvanceAt >= limitMs
+}
+
+/**
+ * Escolhe um arquivo livre: duas gravações do mesmo canal no mesmo minuto dão
+ * o mesmo nome (o stamp só vai até o minuto) e o ffmpeg com `-y` sobrescreveria
+ * a primeira. Acrescenta " (2)", " (3)"... antes da extensão.
+ */
+export function uniqueRecordingFile(file: string, taken: (candidate: string) => boolean): string {
+    if (!taken(file)) return file
+    const dot = file.lastIndexOf('.')
+    const stem = dot > 0 ? file.slice(0, dot) : file
+    const ext = dot > 0 ? file.slice(dot) : ''
+    for (let n = 2; n <= 999; n++) {
+        const candidate = `${stem} (${n})${ext}`
+        if (!taken(candidate)) return candidate
+    }
+    return `${stem} (${Date.now()})${ext}`
+}
+
 /**
  * ffmpeg args for recording a live stream: copy codecs (no transcode, cheap)
  * into an MPEG-TS file — TS is append-only, so a crash mid-recording still
@@ -27,6 +56,9 @@ export function buildRecordingArgs(streamUrl: string, outFile: string): string[]
         '-reconnect', '1',
         '-reconnect_streamed', '1',
         '-reconnect_delay_max', '10',
+        // Conexão que fica aberta mas muda: sem isto o ffmpeg espera pra sempre.
+        // Em microssegundos (30 s). Vale pra http/tcp de entrada.
+        '-rw_timeout', String(RECORDING_RW_TIMEOUT_US),
         '-i', streamUrl,
         '-c', 'copy',
         '-f', 'mpegts',
