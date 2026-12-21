@@ -9,6 +9,16 @@ on:
   schedule:
     - cron: '0 6 * * 1' # Mondays 06:00 UTC
 
+# Run antigo do mesmo PR é cancelado quando chega push novo; na main e no
+# agendamento cada run é independente (não cancela o anterior).
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# Só leitura: nenhum job de CI escreve no repositório.
+permissions:
+  contents: read
+
 jobs:
   # 🐧 Windows E Linux (D146): o app sai para os três sistemas (matriz do
   # release.yml), mas até aqui o PR só era verificado no Windows. No NTFS um
@@ -21,6 +31,7 @@ jobs:
   # electron/ciAntesDoMergeNoLinux.test.ts amarra este contrato.
   check:
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       # Cada sistema dá o seu veredito: com o padrão (fail-fast), o Linux
       # vermelho cancelaria o Windows no meio e o PR ficaria sem saber se o
@@ -71,6 +82,7 @@ jobs:
   # launches the Electron binary from node_modules directly.
   e2e:
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
 
