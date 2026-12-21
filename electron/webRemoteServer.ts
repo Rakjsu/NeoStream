@@ -1302,6 +1302,9 @@ function freeDiskBytes(dir: string): number | null {
     }
 }
 
+/** Silêncio máximo (sem nenhum byte) tolerado num upload de /transfer. */
+const TRANSFER_IDLE_MS = 120_000
+
 function start(): Promise<void> {
     if (server) return Promise.resolve()
     const resolved = resolveSessionPin(getConfig().pin, newPin)
@@ -1356,6 +1359,10 @@ function start(): Promise<void> {
                 if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end(message)
             }
+            // Sem o requestTimeout (zerado em start), um celular que some no meio
+            // do envio deixaria o arquivo e o nome presos para sempre: só a
+            // inatividade do socket encerra o upload (cai no 'error' abaixo).
+            req.setTimeout(TRANSFER_IDLE_MS, () => req.destroy(new Error('upload idle')))
             req.on('error', () => fail(500, 'upload aborted'))
             // Conexão que morre sem 'error' nem 'finish' deixaria o nome
             // travado no Set até o próximo start do servidor.
@@ -1537,6 +1544,13 @@ function start(): Promise<void> {
         } else {
             server = http.createServer(guarded)
         }
+        // 📤 O Node corta qualquer pedido que leve mais de 5 min (requestTimeout
+        // padrão): um filme grande enviado do celular pela LAN em Wi-Fi lento
+        // morria no meio do POST /transfer. 0 = sem teto para o pedido inteiro;
+        // o cabeçalho continua com prazo curto (anti slowloris) e o tamanho do
+        // corpo já é limitado por transferSizeVerdict.
+        server.requestTimeout = 0
+        server.headersTimeout = 60_000
         server.on('upgrade', (req, socket) => {
             // Mesma razão do handleUpgrade: o 403 abaixo é um write em socket
             // cru, e quem foi barrado costuma ser exatamente quem já fechou.
