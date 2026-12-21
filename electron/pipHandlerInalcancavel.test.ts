@@ -50,7 +50,7 @@ vi.mock('electron', () => ({
         getPrimaryDisplay: () => ({ id: 1, label: '', size: { width: 1920, height: 1080 } }),
         getAllDisplays: () => [],
     },
-    globalShortcut: { register: () => true },
+    globalShortcut: { register: () => true, unregister: () => undefined },
 }))
 vi.mock('electron-store', () => ({
     default: class {
