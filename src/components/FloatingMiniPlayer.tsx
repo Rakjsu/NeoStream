@@ -186,8 +186,8 @@ export function FloatingMiniPlayer({ content, onZap, onClose, onExpand, onTime }
                 <button onClick={toggleAudioMenu} style={headerButtonStyle} title="🎵">🎵</button>
                 {content.contentType === 'live' && (content.channelList?.length ?? 0) > 1 && (
                     <>
-                        <button onClick={() => void zap(-1)} style={headerButtonStyle} title="Canal anterior">⏮</button>
-                        <button onClick={() => void zap(1)} style={headerButtonStyle} title="Próximo canal">⏭</button>
+                        <button onClick={() => void zap(-1)} style={headerButtonStyle} title={t('player', 'previousChannel')}>⏮</button>
+                        <button onClick={() => void zap(1)} style={headerButtonStyle} title={t('player', 'nextChannel')}>⏭</button>
                     </>
                 )}
                 <button onClick={togglePlay} style={headerButtonStyle} title={paused ? '▶' : '⏸'}>

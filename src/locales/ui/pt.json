@@ -362,6 +362,7 @@
     "downloading": "Baixando atualização...",
     "downloadingShort": "Baixando...",
     "downloadedRestart": "Download concluído! Reinicie para instalar.",
+    "installDeferred": "Download concluído! Para não interromper o que você está usando, a atualização será instalada quando você fechar o app.",
     "downloadNow": "Baixar Agora",
     "restartAndInstall": "Reiniciar e Instalar",
     "later": "Mais Tarde",
@@ -827,7 +828,8 @@
     "preparingVideo": "Preparando seu vídeo...",
     "streamInvalidUrl": "Não foi possível carregar o vídeo. URL inválida.",
     "streamLoadFailed": "Erro ao carregar o vídeo. Tente novamente.",
-    "forcedSubtitlesHint": "Placas e diálogos estrangeiros"
+    "forcedSubtitlesHint": "Placas e diálogos estrangeiros",
+    "seekLabel": "Posição da reprodução"
   },
   "notifications": {
     "autoTuneIn": "Trocando pra {channel} em {s}s…",
@@ -839,6 +841,10 @@
     "newPlural": "novas",
     "newSeason": "Nova Temporada",
     "newEpisodes": "Novos Episódios",
+    "newSeasonBodyOne": "{name}: {count} nova temporada!",
+    "newSeasonBodyMany": "{name}: {count} novas temporadas!",
+    "newEpisodesBodyOne": "{name}: {count} novo episódio!",
+    "newEpisodesBodyMany": "{name}: {count} novos episódios!",
     "downloadComplete": "Download Concluído",
     "downloadFailed": "Download Falhou",
     "downloadStarted": "Download Iniciado",
@@ -861,7 +867,8 @@
     "scheduledRecFailedTitle": "⚠️ Falha na gravação agendada",
     "scheduledRecDoneTitle": "⏺ Gravação concluída",
     "wrappedAnnualTitle": "Sua Retrospectiva NeoStream chegou! 🎁",
-    "wrappedAnnualBody": "Você assistiu {horas}h este ano. Veja seu resumo."
+    "wrappedAnnualBody": "Você assistiu {horas}h este ano. Veja seu resumo.",
+    "clickToView": "Clique para ver"
   },
   "changelog": {
     "updateInstalled": "Atualização Instalada!",
@@ -1327,5 +1334,28 @@
     "hint": "Tente novamente. Se persistir, volte ao início — o resto do app continua funcionando.",
     "retry": "Tentar novamente",
     "home": "Voltar ao início"
+  },
+  "multiView": {
+    "title": "Multi-view",
+    "hint": "Clique num quadro para levar o áudio · Esc sai",
+    "layout2x2": "4 canais (2×2)",
+    "layout1p2": "1 grande + 2",
+    "layoutSide": "2 lado a lado",
+    "detachTitle": "Abrir em janela própria",
+    "detachButton": "Janela",
+    "screenTimeUp": "Tempo de tela esgotado",
+    "screenTimeUpHint": "O limite de uso deste perfil foi atingido (tempo ou horário).",
+    "swapChannel": "Trocar canal",
+    "removeChannel": "Remover canal",
+    "addChannel": "Adicionar canal",
+    "searchChannel": "Buscar canal...",
+    "channelUnavailable": "Canal indisponível"
+  },
+  "continueWatchingRow": {
+    "title": "Continue Assistindo",
+    "subtitle": "Retome de onde parou",
+    "watched": "assistido",
+    "allSeries": "TODAS AS SÉRIES",
+    "resume": "Continuar Assistindo"
   }
 }

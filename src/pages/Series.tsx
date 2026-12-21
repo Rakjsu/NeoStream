@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { LIMIAR_EPISODIO_VISTO, MINIMO_PARA_RETOMAR } from '../hooks/usePlayFlow';
 import { SortSelect } from '../components/SortSelect';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { fuzzyIncludes, matchesFilters, qualityBadgeOf } from '../utils/catalogFilter';
@@ -21,12 +22,14 @@ import { useWindowedGrid } from '../hooks/useWindowedGrid';
 import { useResetOnFilterChange } from '../hooks/useResetOnFilterChange';
 import { HoverPreviewCard } from '../components/HoverPreviewCard';
 import { closeAllPreviews } from '../components/hoverPreviewActions';
+import { textoDoErroDeLista } from '../services/xtreamLoginError';
 import { useLanguage } from '../services/languageService';
 import { isRecentlyAdded } from '../services/catalogNew';
 import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_OPEN_KEY, GLOBAL_SEARCH_EVENT } from '../components/GlobalSearch';
 import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
+import { fixImageUrl } from '../utils/fixImageUrl';
 interface Series {
     num: number;
     name: string;
@@ -390,8 +393,6 @@ export function Series() {
         });
     }, [series]);
 
-    const fixImageUrl = (url: string): string => url && url.startsWith('http') ? url : `https://${url}`;
-
     // Season/episode entram por parâmetro: quem chama pode ter acabado de fazer
     // setSelectedSeason/Episode no mesmo tick, e o state ainda seria o antigo —
     // o prompt de retomada acabava mostrando o progresso de outro episódio.
@@ -414,7 +415,7 @@ export function Series() {
             episode
         );
         const progressPercent = progress ? Math.round((progress.currentTime / progress.duration) * 100) : 0;
-        if (progress && progress.currentTime > 10 && progressPercent < 95) {
+        if (progress && progress.currentTime > MINIMO_PARA_RETOMAR && progressPercent < LIMIAR_EPISODIO_VISTO) {
             // Has meaningful progress, show resume modal
             setResumeModalData({
                 currentTime: progress.currentTime,
@@ -537,7 +538,7 @@ export function Series() {
                     fontSize: '13px', color: '#f87171', margin: '0 0 32px 0',
                     padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)',
                     borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)'
-                }}>{error === 'Not authenticated' ? t('login', 'notAuthenticated') : error}</p>
+                }}>{textoDoErroDeLista(error, t)}</p>
                 <button onClick={fetchSeries} style={{
                     display: 'inline-flex', alignItems: 'center', gap: '8px',
                     padding: '14px 28px', background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',

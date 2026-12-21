@@ -15,12 +15,14 @@ import path from 'node:path'
 const raiz = path.resolve(__dirname, '..')
 const ler = (rel: string) => fs.readFileSync(path.join(raiz, rel), 'utf-8')
 
-describe('Filmes e Séries: "Mais recentes" ordena pela data de entrada', () => {
-    for (const tela of ['src/pages/VOD.tsx', 'src/pages/Series.tsx']) {
+describe('Filmes, Séries e Ao vivo: "Mais recentes" ordena pela data de entrada', () => {
+    for (const tela of ['src/pages/VOD.tsx', 'src/pages/Series.tsx', 'src/pages/LiveTV.tsx']) {
         it(tela, () => {
             const fonte = ler(tela)
-            expect(fonte).not.toMatch(/sortBy === 'recent' \? base :/)
-            expect(fonte).toMatch(/\[\.\.\.base\]\.sort\(\(a, b\) => compareCatalogItems\(sortBy, a, b\)\)/)
+            expect(fonte).not.toMatch(/sortBy === 'recent' \? (base|streams) :/)
+            // nenhum atalho que devolva a lista crua quando for 'recent'
+            expect(fonte).not.toMatch(/sortBy\s*===\s*'recent'/)
+            expect(fonte).toMatch(/\[\.\.\.(base|streams)\]\.sort\(\(a, b\) => compareCatalogItems\(sortBy, a, b\)\)/)
         })
     }
 })

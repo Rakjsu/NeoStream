@@ -186,8 +186,9 @@ describe('movieProgressService — legacy migration', () => {
 // Espião do Trakt: a guarda de duração tem que impedir o ENVIO, não só a
 // gravação — Infinity >= 85 dispararia o sync de "visto", que não tem desfazer.
 const traktCalls: string[] = [];
+let traktResult = false;
 vi.mock('./traktService', () => ({
-    syncTraktMovieWatched: (title: string) => { traktCalls.push(title); return Promise.resolve(false); }
+    syncTraktMovieWatched: (title: string) => { traktCalls.push(title); return Promise.resolve(traktResult); }
 }));
 
 describe('movieProgressService — amostra sem duração válida', () => {
@@ -220,5 +221,33 @@ describe('movieProgressService — amostra sem duração válida', () => {
         movieProgressService.saveMovieTime('m3', 'Filme 3', 90, 100);
         expect(movieProgressService.getMoviePositionById('m3')?.currentTime).toBe(90);
         expect(traktCalls).toEqual(['Filme 3']);
+    });
+});
+
+describe('movieProgressService — sync do Trakt que falha', () => {
+    beforeEach(() => { localStorage.clear(); activeId = 'p1'; playlistId = 'plA'; traktCalls.length = 0; traktResult = false; });
+
+    it('falha do Trakt NAO marca como sincronizado: a proxima amostra tenta de novo', async () => {
+        movieProgressService.saveMovieTime('t1', 'Filme T', 90, 100);
+        expect(movieProgressService.getMoviePositionById('t1')?.traktSynced).toBeFalsy();
+        await Promise.resolve(); await Promise.resolve();
+        movieProgressService.saveMovieTime('t1', 'Filme T', 91, 100);
+        expect(traktCalls).toEqual(['Filme T', 'Filme T']);
+    });
+
+    it('sucesso grava traktSynced e nao reenvia', async () => {
+        traktResult = true;
+        movieProgressService.saveMovieTime('t2', 'Filme U', 90, 100);
+        await Promise.resolve(); await Promise.resolve();
+        expect(movieProgressService.getMoviePositionById('t2')?.traktSynced).toBe(true);
+        movieProgressService.saveMovieTime('t2', 'Filme U', 92, 100);
+        expect(traktCalls).toEqual(['Filme U']);
+    });
+
+    it('amostras durante o envio em andamento nao disparam duas vezes', () => {
+        traktResult = true;
+        movieProgressService.saveMovieTime('t3', 'Filme V', 90, 100);
+        movieProgressService.saveMovieTime('t3', 'Filme V', 91, 100);
+        expect(traktCalls).toEqual(['Filme V']);
     });
 });

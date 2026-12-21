@@ -47,7 +47,9 @@ export function ProfileSelector({ onProfileSelected }: ProfileSelectorProps) {
 
     useEffect(() => {
         const timeout = setTimeout(() => {
-            setProfiles(profileService.getAllProfiles());
+            // Mesmo filtro do loadProfiles: um convidado que sobrou gravado
+            // (app fechado no meio da sessão) não é cartão de perfil.
+            setProfiles(profileService.getAllProfiles().filter(p => !p.isGuest));
             setIsLoading(false);
         }, 500);
 

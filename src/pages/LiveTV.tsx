@@ -284,7 +284,7 @@ export function LiveTV() {
                 }
                 return [...streams].sort((a, b) => (secondsOf.get(b.name) ?? 0) - (secondsOf.get(a.name) ?? 0));
             }
-            return sortBy === 'recent' ? streams : [...streams].sort((a, b) => compareCatalogItems(sortBy, a, b));
+            return [...streams].sort((a, b) => compareCatalogItems(sortBy, a, b));
         },
         [streams, sortBy]
     );

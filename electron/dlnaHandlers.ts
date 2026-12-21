@@ -376,6 +376,9 @@ function dlnaHeaders(extra: Record<string, string | undefined>): Record<string, 
 async function ensureProxyServer(): Promise<number> {
     if (proxyServer && proxyPort) return proxyPort
 
+    // O handler async tem try/catch em volta de tudo (o catch responde 502): nada
+    // escapa como rejeição. Por isso o aviso de no-misused-promises é dispensado.
+    // eslint-disable-next-line @typescript-eslint/no-misused-promises
     proxyServer = http.createServer(async (request, response) => {
         try {
             // 🛡️ O proxy escuta em 0.0.0.0 e a TV/Chromecast sempre chega por IP
@@ -698,6 +701,30 @@ function releaseDlnaLocalResources(tokenHost: string): void {
     }
     activeTranscodes.clear()
     revokeDeviceTokens(tokenHost)
+}
+
+/**
+ * Fim do app: mata os ffmpeg de remux, revoga TODOS os tokens e fecha o proxy
+ * HTTP (que escuta em 0.0.0.0). Sem isto o main sai deixando ffmpeg orfao
+ * puxando o stream do provedor e a porta aberta ate o SO limpar. Idempotente.
+ */
+export function teardownDlna(): void {
+    castSession = null
+    for (const ffmpeg of activeTranscodes) {
+        try { ffmpeg.kill('SIGKILL') } catch { /* already dead */ }
+    }
+    activeTranscodes.clear()
+    proxyUrls.clear()
+    transcodeUrls.clear()
+    proxySubtitles.clear()
+    castSubtitles.clear()
+    const server = proxyServer
+    proxyServer = null
+    proxyPort = null
+    if (server) {
+        try { server.closeAllConnections?.() } catch { /* ja fechado */ }
+        try { server.close() } catch { /* nunca chegou a escutar */ }
+    }
 }
 
 /**

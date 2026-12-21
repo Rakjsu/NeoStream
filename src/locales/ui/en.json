@@ -339,6 +339,10 @@
     "newPlural": "new",
     "newSeason": "New Season",
     "newEpisodes": "New Episodes",
+    "newSeasonBodyOne": "{name}: {count} new season!",
+    "newSeasonBodyMany": "{name}: {count} new seasons!",
+    "newEpisodesBodyOne": "{name}: {count} new episode!",
+    "newEpisodesBodyMany": "{name}: {count} new episodes!",
     "downloadComplete": "Download Complete",
     "downloadFailed": "Download Failed",
     "downloadStarted": "Download Started",
@@ -361,7 +365,8 @@
     "scheduledRecFailedTitle": "⚠️ Scheduled recording failed",
     "scheduledRecDoneTitle": "⏺ Recording finished",
     "wrappedAnnualTitle": "Your NeoStream Wrapped is here! 🎁",
-    "wrappedAnnualBody": "You watched {horas}h this year. See your recap."
+    "wrappedAnnualBody": "You watched {horas}h this year. See your recap.",
+    "clickToView": "Click to view"
   },
   "changelog": {
     "updateInstalled": "Update Installed!",
@@ -488,6 +493,7 @@
     "downloading": "Downloading update...",
     "downloadingShort": "Downloading...",
     "downloadedRestart": "Download complete! Restart to install.",
+    "installDeferred": "Download complete! To avoid interrupting what you are doing, the update will install when you close the app.",
     "downloadNow": "Download Now",
     "restartAndInstall": "Restart and Install",
     "later": "Later",
@@ -953,7 +959,8 @@
     "preparingVideo": "Getting your video ready...",
     "streamInvalidUrl": "Couldn't load the video. Invalid URL.",
     "streamLoadFailed": "Error loading the video. Please try again.",
-    "forcedSubtitlesHint": "Signs and foreign dialogue"
+    "forcedSubtitlesHint": "Signs and foreign dialogue",
+    "seekLabel": "Playback position"
   },
   "home": {
     "dontRecommend": "Don't recommend this",
@@ -1327,5 +1334,28 @@
     "hint": "Try again. If it keeps happening, go back home — the rest of the app still works.",
     "retry": "Try again",
     "home": "Back to home"
+  },
+  "multiView": {
+    "title": "Multi-view",
+    "hint": "Click a tile to move the audio there · Esc to exit",
+    "layout2x2": "4 channels (2×2)",
+    "layout1p2": "1 large + 2",
+    "layoutSide": "2 side by side",
+    "detachTitle": "Open in its own window",
+    "detachButton": "Window",
+    "screenTimeUp": "Screen time is up",
+    "screenTimeUpHint": "This profile's usage limit has been reached (time or schedule).",
+    "swapChannel": "Change channel",
+    "removeChannel": "Remove channel",
+    "addChannel": "Add channel",
+    "searchChannel": "Search channel...",
+    "channelUnavailable": "Channel unavailable"
+  },
+  "continueWatchingRow": {
+    "title": "Continue Watching",
+    "subtitle": "Pick up where you left off",
+    "watched": "watched",
+    "allSeries": "ALL SERIES",
+    "resume": "Continue Watching"
   }
 }

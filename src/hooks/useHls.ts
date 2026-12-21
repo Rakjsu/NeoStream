@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import Hls from 'hls.js';
 import { playbackService } from '../services/playbackService';
 import { cargaDeFonteDireta } from './cargaDeFonteDireta';
+import { indicesParaRemover } from './codecPreferido';
 
 interface UseHlsOptions {
     src: string;
@@ -25,7 +26,9 @@ interface UseHlsOptions {
 // miniatura): o que inicializava por último via o lock e era PULADO, ficando
 // sem fonte. Como os efeitos dos filhos rodam antes do pai, o preview vencia
 // e o player principal nunca recebia o stream (o filme "não iniciava").
-const srcInitTimes = new WeakMap<HTMLVideoElement, number>();
+// Guarda também a FONTE: o double-invoke repete a MESMA fonte; uma fonte
+// diferente é troca de verdade e nunca pode ser pulada (N024).
+const srcInitTimes = new WeakMap<HTMLVideoElement, { src: string; t: number }>();
 
 // Track retry attempts per source to trigger fallback after max retries
 const retryAttempts = new Map<string, number>();
@@ -53,15 +56,15 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
 
         // Check if THIS video element was initialized recently (within 500ms
         // = Strict Mode double-invoke on the same element).
-        const lastInitTime = srcInitTimes.get(video) || 0;
-        const timeSinceLastInit = Date.now() - lastInitTime;
+        const ultima = srcInitTimes.get(video);
+        const timeSinceLastInit = Date.now() - (ultima?.t ?? 0);
 
-        if (timeSinceLastInit < 500) {
+        if (ultima && ultima.src === src && timeSinceLastInit < 500) {
             return; // Don't cleanup on skip, just return without doing anything
         }
 
         // Mark this element as being initialized NOW
-        srcInitTimes.set(video, Date.now());
+        srcInitTimes.set(video, { src, t: Date.now() });
         hasStartedPlaying.current = false;
         const tokenMudou = reloadToken !== tokenAplicado.current;
         tokenAplicado.current = reloadToken;
@@ -157,34 +160,11 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
 
             hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
 
-                // Apply video codec preference if set
-                if (config.videoCodec !== 'auto' && data.levels.length > 1) {
-                    const preferredCodec = config.videoCodec;
-
-                    // Map codec setting to actual codec identifiers
-                    const codecMap: { [key: string]: string[] } = {
-                        'h264': ['avc1', 'avc', 'h264'],
-                        'h265': ['hev1', 'hvc1', 'hevc', 'h265'],
-                        'vp9': ['vp09', 'vp9']
-                    };
-
-                    const targetCodecs = codecMap[preferredCodec] || [];
-
-                    // Find levels matching the preferred codec
-                    const matchingLevelIndices: number[] = [];
-                    data.levels.forEach((level, index) => {
-                        const levelCodecs = (level.codecSet || level.videoCodec || '').toLowerCase();
-                        if (targetCodecs.some(c => levelCodecs.includes(c))) {
-                            matchingLevelIndices.push(index);
-                        }
-                    });
-
-                    if (matchingLevelIndices.length > 0) {
-                        // Restrict HLS to only use matching levels
-                        // Start with highest quality matching level
-                        const bestMatch = matchingLevelIndices[matchingLevelIndices.length - 1];
-                        hls.currentLevel = bestMatch;
-                    }
+                // Preferência de codec: tira da lista os níveis dos outros
+                // codecs e deixa o ABR escolher entre os que sobram. Antes era
+                // `hls.currentLevel = ...`, que fixa o nível e desliga o ABR (N040).
+                for (const indice of indicesParaRemover(data.levels, config.videoCodec)) {
+                    hls.removeLevel(indice);
                 }
             });
 
@@ -244,7 +224,8 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
                     timeoutRef.current = null;
                 }
                 // Allow re-initialization after 1 second (for genuine source changes)
-                setTimeout(() => srcInitTimes.delete(video), 1000);
+                const marca = srcInitTimes.get(video);
+                setTimeout(() => { if (srcInitTimes.get(video) === marca) srcInitTimes.delete(video); }, 1000);
                 hls.destroy();
                 hlsRef.current = null;
             };
@@ -298,7 +279,8 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
                 timeoutRef.current = null;
             }
             // Allow re-initialization after 1 second
-            setTimeout(() => srcInitTimes.delete(video), 1000);
+            const marca = srcInitTimes.get(video);
+            setTimeout(() => { if (srcInitTimes.get(video) === marca) srcInitTimes.delete(video); }, 1000);
             // DON'T clear video.src - this causes AbortError
         };
     }, [src, videoRef, reloadToken, reportBandwidth]); // Removed onStreamError - using ref instead

@@ -15,6 +15,8 @@ import {
     type DescritorDeDownload,
 } from './downloadPaths'
 import { getErrorMessage } from './errorMessage';
+import { abrirCapaRemota } from './capaRemota';
+import { COVER_MAX_BYTES } from './httpLimits';
 // Módulo puro do renderer, lido pelos dois lados de propósito: a URL da capa
 // em cache tem de sair na mesma grafia que a página de Downloads monta.
 import { urlDeArquivoLocal } from '../src/utils/urlDeArquivoLocal';
@@ -110,6 +112,31 @@ function getFolderSize(folderPath: string): number {
         // Folder doesn't exist
     }
     return totalSize;
+}
+
+/**
+ * O servidor respondeu 200 a um pedido com Range: mandaria o arquivo INTEIRO a
+ * cada conexão (4x o tráfego, e as partes ficariam do tamanho errado). O
+ * handler troca para a conexão única em vez de seguir.
+ */
+class ServidorIgnoraRangeError extends Error {
+    constructor() {
+        super('servidor ignorou o Range');
+        this.name = 'ServidorIgnoraRangeError';
+    }
+}
+
+/**
+ * Derruba TODAS as conexões do caminho paralelo e espera os `.partN` fecharem.
+ * Quando um pedaço falha o `Promise.all` rejeita na hora, mas os outros três
+ * continuavam baixando (banda e disco gastos à toa) com os arquivos abertos.
+ * As partes ficam no disco: o resume do `downloadChunk` recomeça delas.
+ */
+async function derrubarConexoes(entrada: ActiveDownload): Promise<void> {
+    for (const req of entrada.requests ?? []) {
+        try { req.destroy(); } catch { /* já caiu */ }
+    }
+    await Promise.all((entrada.escritas ?? []).map(fecharEscrita));
 }
 
 /** Destrói o stream e espera o handle do arquivo fechar de verdade. */
@@ -245,10 +272,13 @@ function downloadChunk(
                 reject(new Error(`HTTP Error: ${response.statusCode}`));
                 return;
             }
-            // 200 no meio de um resume = servidor ignorou o Range e mandaria
-            // o arquivo inteiro — append corromperia o chunk.
-            if (response.statusCode === 200 && effectiveStart > start) {
-                reject(new Error('servidor ignorou o Range no resume'));
+            // 200 a um pedido com Range = servidor ignorou o Range e manda o
+            // arquivo inteiro. Cada pedaço é uma fatia (nem o chunk 0 é o
+            // arquivo todo), então 200 nunca serve — e no resume o append
+            // ainda corromperia o chunk.
+            if (response.statusCode === 200) {
+                response.resume();
+                reject(new ServidorIgnoraRangeError());
                 return;
             }
 
@@ -314,7 +344,9 @@ function getFileSize(url: string, register?: (req: http.ClientRequest) => void):
 
             const size = parseInt(response.headers['content-length'] || '0', 10);
             const acceptRanges = response.headers['accept-ranges'];
-            const supportsRange = acceptRanges === 'bytes' || size > 0;
+            // `Accept-Ranges: none` é recusa explícita; sem o cabeçalho, quem
+            // decide é o 206 do primeiro GET (o 200 cai na conexão única).
+            const supportsRange = acceptRanges !== 'none' && (acceptRanges === 'bytes' || size > 0);
             resolve({ size, supportsRange });
         };
 
@@ -389,6 +421,21 @@ function singleDownload(id: string, url: string, filePath: string): Promise<{ su
             entrada.resposta = response;
             entrada.arquivoParcial = true;
 
+            // Corte do provedor / queda do socket depois da resposta: sem isto
+            // o 'finish' nunca vem e a promessa (e a vaga da fila) ficava
+            // pendurada para sempre. Pause e cancel têm caminho próprio (o
+            // 'close' do stream, abaixo) e não passam por aqui.
+            const cortou = (erro: Error) => {
+                if (entrada.paused || entrada.cancelled) return;
+                writeStream.once('close', () => {
+                    try { fs.unlinkSync(filePath); } catch { /* best-effort */ }
+                });
+                writeStream.destroy();
+                falhar(erro);
+            };
+            response.on('aborted', () => cortou(new Error('Conexão interrompida pelo servidor')));
+            response.on('error', cortou);
+
             response.on('data', (chunk) => {
                 downloadedBytes += chunk.length;
                 // If we don't know total size, show bytes downloaded and estimate based on typical file sizes
@@ -442,6 +489,22 @@ function singleDownload(id: string, url: string, filePath: string): Promise<{ su
         const request = protocol.request(options, handleResponse);
         entrada.request = request;
         request.on('error', falhar);
+        // `timeout` nas options só AVISA (socket parado); sem destruir, o
+        // download de conexão única nunca dava timeout. Igual ao downloadChunk.
+        request.on('timeout', () => {
+            if (entrada.paused || entrada.cancelled) return;
+            const parcial = entrada.stream;
+            // Falha PRIMEIRO: o destroy() abaixo pode emitir 'error' na hora e
+            // a mensagem certa tem que ganhar.
+            falhar(new Error('Download timeout'));
+            request.destroy();
+            if (parcial) {
+                parcial.once('close', () => {
+                    try { fs.unlinkSync(filePath); } catch { /* best-effort */ }
+                });
+                parcial.destroy();
+            }
+        });
         request.end();
     });
 }
@@ -542,7 +605,21 @@ export function setupDownloadHandlers() {
                 )
             );
 
-            await Promise.all(downloadPromises);
+            try {
+                await Promise.all(downloadPromises);
+            } catch (erroDoChunk) {
+                // Um pedaço caiu: os outros não têm mais para quê baixar.
+                await derrubarConexoes(parallelEntry);
+                clearInterval(progressInterval);
+                progressInterval = null;
+                parallelEntry.progressInterval = null;
+                const seguirSemRange = erroDoChunk instanceof ServidorIgnoraRangeError
+                    && !parallelEntry.paused && !parallelEntry.cancelled;
+                if (!seguirSemRange) throw erroDoChunk;
+                log.warn('[Download] Servidor ignorou o Range — conexão única');
+                apagarSobras(downloadsPath, filePath, false);
+                return await singleDownload(id, url, filePath);
+            }
             clearInterval(progressInterval);
             progressInterval = null;
             parallelEntry.progressInterval = null;
@@ -731,7 +808,8 @@ export function setupDownloadHandlers() {
     // Open folder
     ipcMain.handle('download:open-folder', async () => {
         try {
-            shell.openPath(getDownloadsPath());
+            const falha = await shell.openPath(getDownloadsPath());
+            if (falha) return { success: false, error: falha };
             return { success: true };
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) };
@@ -801,8 +879,6 @@ export function setupDownloadHandlers() {
 
             // Download the image
             return new Promise((resolve) => {
-                const protocol = url.startsWith('https') ? https : http;
-
                 // O corpo vai para um .tmp e só vira capa no 'finish', com
                 // rename (atômico no mesmo volume). Escrevendo direto no
                 // destino, uma conexão que caía no meio deixava lá um .jpg
@@ -845,6 +921,8 @@ export function setupDownloadHandlers() {
                     // redirect abaixo não tinha nenhum.
                     writeStream.on('error', (err) => { response.destroy(); falhar(err.message); });
                     response.on('error', (err) => falhar(err.message));
+                    // Conexao cortada no meio: sem 'end' o pipe nunca fecha o arquivo.
+                    response.on('close', () => { if (!response.readableEnded) falhar('Conexao interrompida'); });
                     writeStream.on('finish', () => {
                         if (encerrado) return;
                         encerrado = true;
@@ -872,32 +950,19 @@ export function setupDownloadHandlers() {
                     response.pipe(writeStream);
                 };
 
-                const request = protocol.get(url, (response) => {
-                    // Handle redirects
-                    if (response.statusCode === 301 || response.statusCode === 302) {
-                        const redirectUrl = response.headers.location;
-                        if (redirectUrl) {
-                            const redirectProtocol = redirectUrl.startsWith('https') ? https : http;
-                            redirectProtocol.get(redirectUrl, (redirectRes) => gravar(redirectRes))
-                                .on('error', () => falhar('Redirect download failed'));
-                            return;
+                // Redirect (relativo tambem), tipo, status e tamanho declarado
+                // sao validados em abrirCapaRemota; o teto real e contado aqui.
+                abrirCapaRemota(String(url)).then((response) => {
+                    let recebido = 0;
+                    response.on('data', (chunk: Buffer) => {
+                        recebido += chunk.length;
+                        if (recebido > COVER_MAX_BYTES) {
+                            response.destroy();
+                            falhar('Imagem grande demais');
                         }
-                    }
-
-                    if (response.statusCode !== 200) {
-                        falhar(`HTTP ${response.statusCode}`);
-                        return;
-                    }
-
+                    });
                     gravar(response);
-                });
-
-                request.on('error', (err) => falhar(err.message));
-
-                request.setTimeout(30000, () => {
-                    request.destroy();
-                    falhar('Timeout');
-                });
+                }).catch((err: unknown) => falhar(getErrorMessage(err)));
             });
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) };

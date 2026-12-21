@@ -91,7 +91,10 @@ export function EpgGuide() {
     // depois de percorrer uma categoria grande).
     const [scrollRow, setScrollRow] = useState(0);
     const [viewportHeight, setViewportHeight] = useState(0);
-    const [epgByChannel, setEpgByChannel] = useState<Record<string, EPGProgram[] | undefined>>({});
+    // Mapa mutável + contador de versão: copiar um objeto com milhares de canais
+    // a cada leva era O(n) por lote. Quem depende do EPG reage a `epgVersion`.
+    const [epgByChannel] = useState<Map<string, EPGProgram[]>>(() => new Map());
+    const [epgVersion, setEpgVersion] = useState(0);
     const [now, setNow] = useState(() => Date.now());
     const [playingChannel, setPlayingChannel] = useState<LiveStream | null>(null);
     // Catch-up/replay playback (timeshift) of an already-aired program
@@ -123,6 +126,14 @@ export function EpgGuide() {
 
     // Program search over the already-loaded EPG data
     const [searchQuery, setSearchQuery] = useState('');
+    // A busca varre todo o cache: só roda depois de uma pausa na digitação.
+    const [debouncedQuery, setDebouncedQuery] = useState('');
+    useEffect(() => {
+        // Campo vazio zera já (0 ms): senão o próximo termo mostraria o resultado
+        // do anterior por 200 ms.
+        const id = setTimeout(() => setDebouncedQuery(searchQuery), searchQuery === '' ? 0 : 200);
+        return () => clearTimeout(id);
+    }, [searchQuery]);
     const [pendingScrollChannel, setPendingScrollChannel] = useState<string | null>(null);
     const [highlightedChannel, setHighlightedChannel] = useState<string | null>(null);
     // 🔁 Regras de gravação automática (painel + versão pra reaplicar o matching).
@@ -142,12 +153,10 @@ export function EpgGuide() {
     // notifica matches inéditos — debounce de 2s por leva de EPG.
     useEffect(() => {
         const timer = setTimeout(() => {
-            const entries = Object.entries(epgByChannel)
-                .filter((entry): entry is [string, EPGProgram[]] => Array.isArray(entry[1]));
-            scanEpgForKeywords(entries);
+            scanEpgForKeywords([...epgByChannel.entries()]);
         }, 2000);
         return () => clearTimeout(timer);
-    }, [epgByChannel]);
+    }, [epgByChannel, epgVersion]);
 
     // Program reminders: re-render on changes (🔔 indicators + popover label)
     const [reminderVersion, setReminderVersion] = useState(0);
@@ -167,8 +176,8 @@ export function EpgGuide() {
     // é a varredura em segundo plano (services/epgVarreduraRegras).
     useEffect(() => {
         void rulesVersion; // dependência: reaplicar quando a lista de regras muda
-        aplicarRegrasDeGravacao(streams, name => epgByChannel[name]);
-    }, [streams, epgByChannel, rulesVersion]);
+        aplicarRegrasDeGravacao(streams, name => epgByChannel.get(name));
+    }, [streams, epgByChannel, epgVersion, rulesVersion]);
     const scheduleIds = useMemo(() => {
         void scheduleVersion;
         return new Set(scheduledRecordingService.list().map(s => s.id));
@@ -236,7 +245,7 @@ export function EpgGuide() {
         if (next === knownGenres.current) return;
         knownGenres.current = next;
         setAvailableGenres(next);
-    }, [epgByChannel]);
+    }, [epgByChannel, epgVersion]);
 
     const categoryStreams = useMemo(
         () => guideCategoryStreams(streams, selectedCategory, favoriteChannelIds),
@@ -246,14 +255,15 @@ export function EpgGuide() {
     // ele a lista é devolvida com a MESMA identidade, para que um canal que
     // resolve não invalide a grade inteira.
     const filteredStreams = useMemo(() => {
+        void epgVersion; // dependência: o mapa é mutável, a versão avisa da leva
         if (!genreFilter) return categoryStreams;
         return categoryStreams.filter(s => {
             // EPG é lazy: canal ainda sem programas carregados não some.
-            const programs = epgByChannel[s.name];
+            const programs = epgByChannel.get(s.name);
             if (programs === undefined) return true;
             return programs.some(p => p.category === genreFilter);
         });
-    }, [categoryStreams, genreFilter, epgByChannel]);
+    }, [categoryStreams, genreFilter, epgByChannel, epgVersion]);
 
     const rowWindow = useMemo(() => computeGuideRowWindow({
         scrollRow,
@@ -298,9 +308,10 @@ export function EpgGuide() {
             epgFlushTimer.current = null;
             const batch = epgBuffer.current;
             epgBuffer.current = {};
-            setEpgByChannel(prev => ({ ...prev, ...batch }));
+            for (const [name, programs] of Object.entries(batch)) epgByChannel.set(name, programs);
+            setEpgVersion(v => v + 1);
         }, EPG_BATCH_MS);
-    }, []);
+    }, [epgByChannel]);
     useEffect(() => () => {
         if (epgFlushTimer.current !== null) clearTimeout(epgFlushTimer.current);
     }, []);
@@ -309,9 +320,9 @@ export function EpgGuide() {
     useEffect(() => {
         let cancelled = false;
         for (const channel of renderedStreams) {
-            const cached = epgEmCache(channel.name);
+            const cached = epgEmCache(channel);
             if (cached) {
-                if (epgByChannel[channel.name] === undefined) publishEpg(channel.name, cached);
+                if (!epgByChannel.has(channel.name)) publishEpg(channel.name, cached);
                 continue;
             }
             void loadChannelEpg(channel).then(programs => {
@@ -343,13 +354,12 @@ export function EpgGuide() {
 
     // Search over everything already fetched (module cache + this page's state)
     const searchResults = useMemo<ProgramSearchResult[]>(() => {
-        if (!searchQuery.trim()) return [];
+        void epgVersion; // dependência: o mapa é mutável, a versão avisa da leva
+        if (searchQuery === '' || !debouncedQuery.trim()) return [];
         const merged = new Map<string, EPGProgram[]>(snapshotEpgCache());
-        for (const [name, programs] of Object.entries(epgByChannel)) {
-            if (programs) merged.set(name, programs);
-        }
-        return searchPrograms(merged, searchQuery);
-    }, [searchQuery, epgByChannel]);
+        for (const [name, programs] of epgByChannel) merged.set(name, programs);
+        return searchPrograms(merged, debouncedQuery);
+    }, [searchQuery, debouncedQuery, epgByChannel, epgVersion]);
 
     const goToSearchResult = useCallback((result: ProgramSearchResult) => {
         setSearchQuery('');
@@ -816,7 +826,7 @@ export function EpgGuide() {
                                 de linhas montadas. */}
                             {rowWindow.topSpacer > 0 && <div style={{ height: rowWindow.topSpacer }} />}
                             {renderedStreams.map(channel => {
-                                const programs = epgByChannel[channel.name];
+                                const programs = epgByChannel.get(channel.name);
                                 return (
                                     <div
                                         key={channel.stream_id}

@@ -79,7 +79,7 @@ export async function validateTmdbApiKey(key: string): Promise<boolean> {
     const trimmed = key.trim();
     if (!trimmed) return false;
     try {
-        const res = await fetch(`https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(trimmed)}`);
+        const res = await fetch(`https://api.themoviedb.org/3/configuration?api_key=${encodeURIComponent(trimmed)}`, { signal: AbortSignal.timeout(8000) });
         return res.ok;
     } catch {
         return false;

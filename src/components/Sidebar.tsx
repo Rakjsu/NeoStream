@@ -6,6 +6,7 @@ import { limparSessao } from '../services/chavesDeSessao';
 import { useState, useEffect } from 'react';
 import { UpdateNotificationBadge } from './UpdateNotificationBadge';
 import { UpdateModal } from './UpdateModal';
+import { ModalBase } from './ModalBase';
 import { pedirAberturaDeFicha } from '../services/abrirFicha';
 import { ProfileManager } from './ProfileManager';
 import { updateService } from '../services/updateService';
@@ -388,7 +389,7 @@ export function Sidebar() {
 
             {/* PIN Verification Modal */}
             {pendingProfile && (
-                <div className="sidebar-pin-overlay" onClick={() => setPendingProfile(null)}>
+                <ModalBase className="sidebar-pin-overlay" aoFechar={() => setPendingProfile(null)} aoClicarFora={() => setPendingProfile(null)} rotulo={t('nav', 'enterPin')}>
                     <div className="sidebar-pin-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="sidebar-pin-header">
                             <span className="sidebar-pin-icon">🔐</span>
@@ -448,7 +449,7 @@ export function Sidebar() {
                             </button>
                         </div>
                     </div>
-                </div>
+                </ModalBase>
             )}
         </>
     );
