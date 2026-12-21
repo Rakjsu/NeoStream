@@ -31,6 +31,27 @@ describe('tmdb: falha de rede nao vira "sem trailer"', () => {
         expect(await fetchMovieTrailer('Filme Rede Dois')).toBe('https://www.youtube.com/watch?v=xyz');
     });
 
+    it('videos pt-BR com erro nao cai no en-US nem grava o negativo', async () => {
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url.includes('/search/movie')) return json({ results: [{ id: 9 }] });
+            if (url.includes('language=pt-BR')) return json({}, 401);
+            return json({ results: [{ type: 'Trailer', site: 'YouTube', key: 'en1' }] });
+        }));
+        expect(await fetchMovieTrailer('Filme Rede Quatro')).toBeNull();
+    });
+
+    it('videos en-US com erro (pt-BR vazio) nao grava o negativo', async () => {
+        let ligado = false;
+        vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+            if (url.includes('/search/movie')) return json({ results: [{ id: 10 }] });
+            if (url.includes('language=pt-BR')) return json({ results: [] });
+            return ligado ? json({ results: [{ type: 'Trailer', site: 'YouTube', key: 'en2' }] }) : json({}, 401);
+        }));
+        expect(await fetchMovieTrailer('Filme Rede Cinco')).toBeNull();
+        ligado = true;
+        expect(await fetchMovieTrailer('Filme Rede Cinco')).toBe('https://www.youtube.com/watch?v=en2');
+    });
+
     it('200 com results vazio continua gravando "sem trailer" (nao repete a busca)', async () => {
         const f = vi.fn(async () => json({ results: [] }));
         vi.stubGlobal('fetch', f);
@@ -53,7 +74,7 @@ describe('tmdbFetch: timeout, repeticao e pedidos iguais', () => {
     afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
 
     it('manda AbortSignal e a api_key sai de um lugar so', async () => {
-        const f = vi.fn(async (_u: string, _i?: RequestInit) => json({}));
+        const f = vi.fn(async (...args: [string, RequestInit?]) => { void args; return json({}); });
         vi.stubGlobal('fetch', f);
         await tmdbFetch('https://api.themoviedb.org/3/movie/1?language=pt-BR');
         expect(f.mock.calls[0][0]).toBe('https://api.themoviedb.org/3/movie/1?language=pt-BR&api_key=chave-de-teste');
@@ -88,5 +109,26 @@ describe('tmdbFetch: timeout, repeticao e pedidos iguais', () => {
         expect(f).toHaveBeenCalledTimes(1);
         expect(await a.json()).toEqual({ a: 1 });
         expect(await b.json()).toEqual({ a: 1 });
+    });
+
+    it('503 tambem repete uma vez', async () => {
+        const f = vi.fn().mockResolvedValueOnce(json({}, 503)).mockResolvedValueOnce(json({}));
+        vi.stubGlobal('fetch', f);
+        const r = await tmdbFetch('https://api.themoviedb.org/3/movie/5?x=1');
+        expect(f).toHaveBeenCalledTimes(2);
+        expect(r.status).toBe(200);
+    });
+
+    it('Retry-After enorme e limitado a 3 s', async () => {
+        vi.useFakeTimers();
+        try {
+            const f = vi.fn()
+                .mockResolvedValueOnce(new Response('{}', { status: 429, headers: { 'retry-after': '60' } }))
+                .mockResolvedValueOnce(json({}));
+            vi.stubGlobal('fetch', f);
+            const p = tmdbFetch('https://api.themoviedb.org/3/movie/6?x=1');
+            await vi.advanceTimersByTimeAsync(3000);
+            expect((await p).status).toBe(200);
+        } finally { vi.useRealTimers(); }
     });
 });

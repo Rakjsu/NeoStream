@@ -14,4 +14,7 @@ describe('guarda: fetch externo com timeout (N037)', () => {
         expect(le('src/services/subtitleService.ts')).toMatch(/fetch\(url, \{ signal: AbortSignal\.timeout/);
         expect(le('src/services/traktService.ts').match(/AbortSignal\.timeout/g)?.length).toBe(4);
     });
+    it('validateTmdbApiKey tambem tem timeout', () => {
+        expect(le('src/services/tmdbKey.ts')).toMatch(/configuration\?api_key=[^\n]*signal: AbortSignal\.timeout/);
+    });
 });
