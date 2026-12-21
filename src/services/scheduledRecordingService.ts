@@ -423,7 +423,7 @@ class ScheduledRecordingService {
             this.activeRecIds.set(rec.id, started.id);
             appNotificationService.addNotification({
                 type: 'dvr_recording',
-                title: '⏺ Gravação iniciada',
+                title: languageService.t('notifications', 'scheduledRecStartedTitle'),
                 message: `${rec.title} — ${rec.channelName}`
             });
 
@@ -445,7 +445,7 @@ class ScheduledRecordingService {
             this.descartar(rec.id);
             appNotificationService.addNotification({
                 type: 'dvr_recording',
-                title: '⚠️ Falha na gravação agendada',
+                title: languageService.t('notifications', 'scheduledRecFailedTitle'),
                 message: `${rec.title} — ${rec.channelName}`
             });
         }
@@ -495,7 +495,7 @@ class ScheduledRecordingService {
             this.descartar(rec.id);
             appNotificationService.addNotification({
                 type: 'dvr_recording',
-                title: '⏺ Gravação concluída',
+                title: languageService.t('notifications', 'scheduledRecDoneTitle'),
                 message: `${rec.title} — ${rec.channelName}`
             });
         }, stopDelay));

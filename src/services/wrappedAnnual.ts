@@ -4,6 +4,7 @@
 
 import { buildWrapped } from './wrappedHelpers';
 import { usageStatsService } from './usageStatsService';
+import { languageService } from './languageService';
 
 const SEEN_KEY = 'neostream_wrapped_notified_year';
 const WRAPPED_MONTH = 11; // December (0-indexed)
@@ -42,8 +43,8 @@ export const wrappedAnnualService = {
         } catch { /* best-effort */ }
 
         return {
-            title: 'Sua Retrospectiva NeoStream chegou! 🎁',
-            message: `Você assistiu ${wrapped.totalHours}h este ano. Veja seu resumo.`,
+            title: languageService.t('notifications', 'wrappedAnnualTitle'),
+            message: languageService.t('notifications', 'wrappedAnnualBody').replace('{horas}', String(wrapped.totalHours)),
             year: now.getFullYear(),
         };
     },

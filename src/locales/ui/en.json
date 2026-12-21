@@ -356,7 +356,12 @@
     "dvrFinishedTitle": "Recording finished",
     "dvrFinishedBody": "{name} — {duration}",
     "dvrNoSpaceTitle": "💾 Not enough space to record",
-    "dvrNoSpaceBody": "the recording was cancelled; free up disk space"
+    "dvrNoSpaceBody": "the recording was cancelled; free up disk space",
+    "scheduledRecStartedTitle": "⏺ Recording started",
+    "scheduledRecFailedTitle": "⚠️ Scheduled recording failed",
+    "scheduledRecDoneTitle": "⏺ Recording finished",
+    "wrappedAnnualTitle": "Your NeoStream Wrapped is here! 🎁",
+    "wrappedAnnualBody": "You watched {horas}h this year. See your recap."
   },
   "changelog": {
     "updateInstalled": "Update Installed!",
