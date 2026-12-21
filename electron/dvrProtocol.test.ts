@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { recordingFilename, buildRecordingArgs, parseFfmpegTime, formatRecDuration, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, parseFfmpegTime, formatRecDuration, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_MS } from './dvrProtocol'
 
 describe('recordingFilename', () => {
     it('keeps the channel name and stamps date/time', () => {
@@ -107,5 +107,30 @@ describe('renameTargetName + isSameRecordingFile', () => {
         // Comparar sem caixa aqui faria o rename passar POR CIMA do vizinho.
         expect(isSameRecordingFile('/rec/Jogo.ts', '/rec/jogo.ts', 'linux')).toBe(false)
         expect(isSameRecordingFile('/rec/Jogo.ts', '/rec/Jogo.ts', 'linux')).toBe(true)
+    })
+})
+
+describe('rw_timeout e vigia de stream parado', () => {
+    it('os args trazem -rw_timeout antes da entrada', () => {
+        const args = buildRecordingArgs('http://host/1.m3u8', 'out.ts')
+        const i = args.indexOf('-rw_timeout')
+        expect(i).toBeGreaterThan(-1)
+        expect(i).toBeLessThan(args.indexOf('-i'))
+        expect(Number(args[i + 1])).toBeGreaterThan(0)
+    })
+
+    it('isRecordingStalled só dispara no limite', () => {
+        expect(isRecordingStalled(0, RECORDING_STALL_MS - 1)).toBe(false)
+        expect(isRecordingStalled(0, RECORDING_STALL_MS)).toBe(true)
+    })
+})
+
+describe('uniqueRecordingFile', () => {
+    it('devolve o próprio caminho se está livre', () => {
+        expect(uniqueRecordingFile('/r/a.ts', () => false)).toBe('/r/a.ts')
+    })
+    it('acrescenta (2), (3) antes da extensão', () => {
+        const taken = new Set(['/r/a.ts', '/r/a (2).ts'])
+        expect(uniqueRecordingFile('/r/a.ts', c => taken.has(c))).toBe('/r/a (3).ts')
     })
 })
