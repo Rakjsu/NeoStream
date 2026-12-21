@@ -488,6 +488,7 @@
     "downloading": "Downloading update...",
     "downloadingShort": "Downloading...",
     "downloadedRestart": "Download complete! Restart to install.",
+    "installDeferred": "Download complete! To avoid interrupting what you are doing, the update will install when you close the app.",
     "downloadNow": "Download Now",
     "restartAndInstall": "Restart and Install",
     "later": "Later",
