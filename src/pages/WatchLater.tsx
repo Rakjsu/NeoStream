@@ -13,6 +13,7 @@ import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
 import { formatRemaining } from '../utils/formatRemaining';
+import { useFlashMessage } from '../hooks/useFlashMessage';
 
 export function WatchLater() {
     const [items, setItems] = useState<WatchLaterItem[]>(() => watchLaterService.getAll());
@@ -115,10 +116,13 @@ export function WatchLater() {
     // Cast the movie queue to the first Chromecast found (QUEUE_LOAD). Each
     // movie's play URL is resolved via IPC (works for Xtream, M3U, Stalker).
     const [castingQueue, setCastingQueue] = useState(false);
-    const [castMessage, setCastMessage] = useState<string | null>(null);
+    const { message: castMessage, show: avisarCast } = useFlashMessage(6000);
     const castQueue = useCallback(async () => {
         setCastingQueue(true);
-        setCastMessage(t('watchLater', 'castResolving'));
+        const resolvendo = t('watchLater', 'castResolving');
+        // Texto que fica na tela quando o fluxo termina (ou quebra no meio).
+        let aviso = resolvendo;
+        avisarCast(resolvendo, 0);
         try {
             // Best-effort subtitle per movie (few items here) so the cast queue
             // carries legendas, same as the single-item cast. Failures skip.
@@ -138,16 +142,16 @@ export function WatchLater() {
             }
 
             const result = await castResolvedQueue(queue);
-            if (result.status === 'no-device') setCastMessage(t('watchLater', 'castNoDevice'));
-            else if (result.status === 'empty') setCastMessage(t('watchLater', 'castNoUrls'));
-            else if (result.status === 'ok') setCastMessage(
-                t('watchLater', 'castQueued').replace('{n}', String(result.count)).replace('{device}', result.deviceName));
-            else setCastMessage(t('watchLater', 'castError'));
+            if (result.status === 'no-device') aviso = t('watchLater', 'castNoDevice');
+            else if (result.status === 'empty') aviso = t('watchLater', 'castNoUrls');
+            else if (result.status === 'ok') aviso =
+                t('watchLater', 'castQueued').replace('{n}', String(result.count)).replace('{device}', result.deviceName);
+            else aviso = t('watchLater', 'castError');
         } finally {
             setCastingQueue(false);
-            setTimeout(() => setCastMessage(null), 6000);
+            avisarCast(aviso);
         }
-    }, [movies, t]);
+    }, [movies, t, avisarCast]);
 
     const displayItems = activeTab === 'all' ? items :
         activeTab === 'movies' ? movies : series;

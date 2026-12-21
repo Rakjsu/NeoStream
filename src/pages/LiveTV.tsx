@@ -40,6 +40,7 @@ import { usePreviewPlayer } from './liveTv/usePreviewPlayer';
 import { useItemsPerPage } from './liveTv/useItemsPerPage';
 import { buildLiveStreamUrl } from './liveTv/buildLiveStreamUrl';
 import { LIVE_GRID_CSS } from './liveTv/gridStyles';
+import { useFlashMessage } from '../hooks/useFlashMessage';
 
 
 
@@ -131,7 +132,7 @@ export function LiveTV() {
     // Multi-view mosaic (2x2 simultaneous live channels)
     const [showMultiView, setShowMultiView] = useState(false);
     // 📱 Feedback do "enviar pro celular" (app mobile conectado no controle web)
-    const [sendMobileMsg, setSendMobileMsg] = useState('');
+    const { message: sendMobileMsg, show: avisarEnvioAoCelular } = useFlashMessage(4000);
     // Favorite channel ids (⭐): re-read whenever the star toggles.
     // 🧩 Item 33: mosaico de miniaturas dos favoritos (rodizio de capturas).
     const [showFavMosaic, setShowFavMosaic] = useState(false);
@@ -623,7 +624,7 @@ export function LiveTV() {
                         favoriteChannelIds={favoriteChannelIds}
                         setFavoriteChannelIds={setFavoriteChannelIds}
                         sendMobileMsg={sendMobileMsg}
-                        setSendMobileMsg={setSendMobileMsg}
+                        avisarEnvioAoCelular={avisarEnvioAoCelular}
                         setSelectedChannel={setSelectedChannel}
                         setPlayingChannel={setPlayingChannel}
                         setReplayPlayback={setReplayPlayback}

@@ -81,7 +81,7 @@ describe('pedaços da tela de Downloads', () => {
             <RecordingsPanel t={t} recordings={recs} setPlayingRecording={() => undefined} protectedRecs={new Set()}
                 setProtectedRecs={() => undefined} activeRecs={[]} setActiveRecs={() => undefined} recTick={0}
                 renamingPath={null} setRenamingPath={() => undefined} renameValue="" setRenameValue={() => undefined}
-                convertingPath={null} setConvertingPath={() => undefined} dvrMsg="" setDvrMsg={() => undefined}
+                convertingPath={null} setConvertingPath={() => undefined} dvrMsg="" avisarDvr={() => undefined}
                 faxina={null} thumbs={{}} loadRecordings={async () => undefined} confirmRename={async () => undefined} />,
         ));
         const apagar = host.querySelector('button[title="delete"]') as HTMLButtonElement;

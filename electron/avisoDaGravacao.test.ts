@@ -10,7 +10,7 @@ import path from 'node:path'
  * "Gravação em andamento", o erro do `unlinkSync`. Renomear, exportar e apagar
  * jogavam esse `error` fora: a linha sumia e voltava igual, ou a lista
  * recarregava com a gravação ainda lá. Só o conversor, vinte linhas acima na
- * mesma tela, já mostrava o motivo — o canal de aviso (`setDvrMsg`) existe e
+ * mesma tela, já mostrava o motivo — o canal de aviso (`avisarDvr`) existe e
  * está desenhado.
  *
  * O guarda é estrutural porque isto é fiação de `onClick` num arquivo de 900
@@ -69,7 +69,7 @@ describe('a tela de gravações conta quando dá errado', () => {
         expect(usos.length).toBeGreaterThan(0)
         for (const trecho of usos) {
             expect(/\bres(ult)?\?\.error\b/.test(trecho)).toBe(true)
-            expect(trecho.includes('setDvrMsg(') || trecho.includes('setFaxina(')).toBe(true)
+            expect(trecho.includes('avisarDvr(') || trecho.includes('setFaxina(')).toBe(true)
         }
     })
 

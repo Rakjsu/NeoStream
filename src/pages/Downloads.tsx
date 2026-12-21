@@ -15,6 +15,7 @@ import { SeriesDetailModal } from './downloads/SeriesDetailModal';
 import type { SeriesModalState } from './downloads/SeriesDetailModal';
 import { MovieDetailModal } from './downloads/MovieDetailModal';
 import type { MovieModalState } from './downloads/MovieDetailModal';
+import { useFlashMessage } from '../hooks/useFlashMessage';
 
 // DVR auto-sweep runs at most once per app session — e só com o painel de
 // Gravações ABERTO (D182): é lá que mora o botão que liga e explica a regra,
@@ -71,7 +72,7 @@ export function Downloads() {
     const [renameValue, setRenameValue] = useState('');
     // 🎞️/📤 conversão e exportação + 🖼️ thumbnails cacheadas por path.
     const [convertingPath, setConvertingPath] = useState<string | null>(null);
-    const [dvrMsg, setDvrMsg] = useState('');
+    const { message: dvrMsg, show: avisarDvr } = useFlashMessage(6000);
     // 🧹 D182: a faxina apagava arquivos do disco sem dizer uma palavra — nem
     // quantos saíram, nem quais falharam. Fica na tela até sair da página:
     // roda uma vez por sessão, então é o único registro de que aconteceu.
@@ -189,8 +190,7 @@ export function Downloads() {
         // O main sabe o porquê ("já existe uma gravação com esse nome",
         // "arquivo fora da pasta") e esse texto morria aqui: a linha sumia da
         // tela e voltava com o nome velho, sem uma palavra.
-        setDvrMsg(result?.error || t('downloads', 'renameFail'));
-        setTimeout(() => setDvrMsg(''), 6000);
+        avisarDvr(result?.error || t('downloads', 'renameFail'));
     };
 
     // As listas saem da memória do serviço: de graça, pode correr a cada
@@ -492,7 +492,7 @@ export function Downloads() {
 
                 {/* Recordings (live TV DVR files) */}
                 {showRecordings && (
-                    <RecordingsPanel t={t} recordings={recordings} setPlayingRecording={setPlayingRecording} protectedRecs={protectedRecs} setProtectedRecs={setProtectedRecs} activeRecs={activeRecs} setActiveRecs={setActiveRecs} recTick={recTick} renamingPath={renamingPath} setRenamingPath={setRenamingPath} renameValue={renameValue} setRenameValue={setRenameValue} convertingPath={convertingPath} setConvertingPath={setConvertingPath} dvrMsg={dvrMsg} setDvrMsg={setDvrMsg} faxina={faxina} thumbs={thumbs} loadRecordings={loadRecordings} confirmRename={confirmRename} />
+                    <RecordingsPanel t={t} recordings={recordings} setPlayingRecording={setPlayingRecording} protectedRecs={protectedRecs} setProtectedRecs={setProtectedRecs} activeRecs={activeRecs} setActiveRecs={setActiveRecs} recTick={recTick} renamingPath={renamingPath} setRenamingPath={setRenamingPath} renameValue={renameValue} setRenameValue={setRenameValue} convertingPath={convertingPath} setConvertingPath={setConvertingPath} dvrMsg={dvrMsg} avisarDvr={avisarDvr} faxina={faxina} thumbs={thumbs} loadRecordings={loadRecordings} confirmRename={confirmRename} />
                 )}
 
                 {/* ⚙️ Fila de downloads: limite simultâneo + modo madrugada */}
