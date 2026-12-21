@@ -156,6 +156,13 @@ describe('webRemoteServer em porta real', () => {
         expect(comToken.status).toBe(403)
     })
 
+    it('/setup com PIN certo mas exportacao nao liberada no desktop e recusado e nao entrega contas', async () => {
+        const r = await pedir(`/setup?pin=${pin}`)
+        expect(r.status).toBe(403)
+        expect(r.body).toContain('Levar pro celular')
+        expect(r.body).not.toContain('neostream://')
+    })
+
     it('/recording com PIN errado responde 404 igual a arquivo inexistente', async () => {
         const errado = await pedir('/recording?name=x.ts&pin=abcd')
         const certo = await pedir(`/recording?name=nao-existe-${Date.now()}.ts&pin=${pin}`)
