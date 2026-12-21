@@ -102,7 +102,7 @@ describe('filtro infantil: falha fechada e ids como texto', () => {
     });
 
     it('N022: resposta success=false tambem fecha a grade', async () => {
-        invoke.mockResolvedValue({ success: false });
+        invoke.mockResolvedValue({ success: false, data: [] });
         await act(async () => { root.render(<Grade />); });
         expect(vitrine.api!.isItemVisible(FILME)).toBe(false);
     });
