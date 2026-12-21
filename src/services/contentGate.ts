@@ -13,16 +13,17 @@
 export const BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'terror', 'horror', 'erotic', 'erótico'];
 
 /** Pure rule: does this category name match the blocked keyword list? */
-export function isCategoryNameBlocked(categoryName: string): boolean {
-    const lowerName = categoryName.toLowerCase();
+export function isCategoryNameBlocked(categoryName: string | number | null | undefined): boolean {
+    // Provedor que manda número/null como nome de categoria não pode estourar o gate.
+    const lowerName = String(categoryName ?? '').toLowerCase();
     return BLOCKED_CATEGORY_PATTERNS.some(p => lowerName.includes(p));
 }
 
 /** Na TV ao vivo o perfil infantil é WHITELIST: só estas categorias passam. */
 export const KIDS_ALLOWED_CATEGORY_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
 
-export function isCategoryNameKidsAllowed(categoryName: string): boolean {
-    const lowerName = categoryName.toLowerCase();
+export function isCategoryNameKidsAllowed(categoryName: string | number | null | undefined): boolean {
+    const lowerName = String(categoryName ?? '').toLowerCase();
     return KIDS_ALLOWED_CATEGORY_PATTERNS.some(p => lowerName.includes(p));
 }
 

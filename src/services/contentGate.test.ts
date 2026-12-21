@@ -222,3 +222,16 @@ describe('isLiveChannelVisible (o portão de um canal ao vivo)', () => {
         )).toBe(false)
     })
 })
+
+describe('N013 - nome de categoria numérico/null', () => {
+    it('isCategoryNameBlocked não estoura e não bloqueia o que não casa', () => {
+        expect(isCategoryNameBlocked(18)).toBe(false)
+        expect(isCategoryNameBlocked(null)).toBe(false)
+        expect(isCategoryNameBlocked(undefined)).toBe(false)
+    })
+
+    it('isCategoryNameKidsAllowed não estoura e não libera nada', () => {
+        expect(isCategoryNameKidsAllowed(24)).toBe(false)
+        expect(isCategoryNameKidsAllowed(null)).toBe(false)
+    })
+})

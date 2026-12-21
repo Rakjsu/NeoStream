@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { decadeOf, listDecades, listGenres, matchesFilters, yearOf,
+import { decadeOf, fuzzyIncludes, listDecades, listGenres, matchesFilters, normalizeSearchText, yearOf,
     matchesDuration,
 } from './catalogFilter';
 
@@ -82,5 +82,20 @@ describe('campos do provedor fora do tipo (release_date numérico)', () => {
         expect(() => listGenres([item])).not.toThrow();
         expect(listGenres([item])).toEqual(['18']);
         expect(() => matchesFilters(item, 1910, 'Drama')).not.toThrow();
+    });
+});
+
+describe('N013 - nome/busca numéricos', () => {
+    it('normalizeSearchText e fuzzyIncludes aceitam número e null', () => {
+        expect(normalizeSearchText(2019)).toBe('2019');
+        expect(normalizeSearchText(null)).toBe('');
+        expect(fuzzyIncludes(300 as unknown as string, '300')).toBe(true);
+        expect(fuzzyIncludes(null, 'abc')).toBe(false);
+        expect(fuzzyIncludes('Sala 302', 302 as unknown as string)).toBe(true);
+    });
+
+    it('yearOf e listGenres seguem de pé com número/null', () => {
+        expect(yearOf({ name: 'X', release_date: 2019 })).toBe(2019);
+        expect(listGenres([{ name: 'a', genre: 5 }, { name: 'b', genre: null }])).toEqual(['5']);
     });
 });
