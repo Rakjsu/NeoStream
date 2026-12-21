@@ -65,8 +65,8 @@ describe('tmdb.resolveMovieDetails / resolveSeriesDetails', () => {
             urls.push(url);
             const chave = Object.keys(mapa).find(k => url.includes(k));
             const corpo = chave ? mapa[chave] : null;
-            if (!corpo) return { ok: false, status: 404, json: async () => ({}) };
-            return { ok: true, status: 200, json: async () => corpo };
+            if (!corpo) return new Response('{}', { status: 404 });
+            return new Response(JSON.stringify(corpo), { status: 200 });
         }));
     };
 

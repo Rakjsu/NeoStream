@@ -365,7 +365,7 @@ export async function openSubtitleFileFromDisk(
  */
 export async function fetchSubtitleContent(url: string): Promise<string | null> {
     try {
-        const response = await fetch(url);
+        const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
         if (!response.ok) return null;
 
         const content = await response.text();
