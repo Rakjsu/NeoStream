@@ -94,6 +94,8 @@ export interface BackupPayload {
 export interface ApplyReport {
     applied: number;
     skipped: string[];
+    /** Chaves que o navegador recusou gravar (disco cheio): restauracao parcial. */
+    failed: string[];
     /** Playlists accepted for import in the main process. */
     playlistsImported: number;
 }
@@ -375,20 +377,26 @@ export function applyBackup(parsed: unknown): ApplyReport & { playlists: BackupP
 
     let applied = 0;
     const skipped: string[] = [];
+    const failed: string[] = [];
 
     for (const [key, value] of Object.entries(payload.data)) {
         if (typeof value !== 'string' || !isBackupKey(key)) {
             skipped.push(key);
             continue;
         }
-        localStorage.setItem(key, value);
-        applied++;
+        try {
+            localStorage.setItem(key, value);
+            applied++;
+        } catch {
+            // Disco cheio: segue com as outras chaves e relata a falha, em vez de abortar pela metade.
+            failed.push(key);
+        }
     }
 
     const playlists = payload.version >= 2 ? sanitizeBackupPlaylists(payload.playlists) : [];
     const openSubtitles = payload.version >= 3 ? sanitizeBackupOpenSubtitles(payload.openSubtitles) : null;
 
-    return { applied, skipped, playlistsImported: 0, playlists, openSubtitles };
+    return { applied, skipped, failed, playlistsImported: 0, playlists, openSubtitles };
 }
 
 // ----------------- backup com senha (AES-GCM + PBKDF2, Web Crypto) -----------------

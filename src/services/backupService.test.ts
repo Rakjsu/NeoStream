@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
     collectBackup, applyBackup, BACKUP_VERSION, BACKUP_APP,
     encodePlaylistPassword, decodePlaylistPassword, sanitizeBackupPlaylists,
@@ -65,6 +65,27 @@ describe('backupService', () => {
             const backup = collectBackup();
 
             expect(Object.keys(backup.data)).toEqual(['neostream_profiles']);
+        });
+    });
+
+    describe('disco cheio na restauracao', () => {
+        it('uma chave recusada vira falha relatada e as outras seguem gravando', () => {
+            const original = Storage.prototype.setItem;
+            const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+                if (k === 'neostream_profiles') throw new DOMException('cheio', 'QuotaExceededError');
+                return original.call(this, k, v);
+            });
+            try {
+                const report = applyBackup({
+                    app: 'neostream', version: 1,
+                    data: { neostream_profiles: '{}', neostream_language: 'es' },
+                });
+                expect(report.failed).toEqual(['neostream_profiles']);
+                expect(report.applied).toBe(1);
+                expect(localStorage.getItem('neostream_language')).toBe('es');
+            } finally {
+                spy.mockRestore();
+            }
         });
     });
 

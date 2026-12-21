@@ -637,6 +637,7 @@
     "confirmImportConfirm": "Restore",
     "confirmImportCancel": "Cancel",
     "importSuccess": "Backup restored successfully! Restart the app to apply all changes.",
+    "importPartial": "Partial restore: the disk ran out of space and some data was not saved. Free up space and restore again.",
     "credentialsNote": "The backup includes your playlists (provider passwords encoded). Keep the file somewhere safe."
   },
   "diagnostics": {

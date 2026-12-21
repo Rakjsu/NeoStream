@@ -406,6 +406,7 @@
     "confirmImportConfirm": "Restaurar",
     "confirmImportCancel": "Cancelar",
     "importSuccess": "Backup restaurado com sucesso! Reinicie o aplicativo para aplicar todas as alterações.",
+    "importPartial": "Restauração parcial: o disco ficou sem espaço e alguns dados não foram gravados. Libere espaço e restaure de novo.",
     "credentialsNote": "O backup inclui suas playlists (com as senhas dos provedores codificadas). Guarde o arquivo em local seguro."
   },
   "diagnostics": {

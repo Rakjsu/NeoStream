@@ -194,7 +194,8 @@ export function BackupSection() {
                     .catch((error: unknown) => console.error('[Backup] OpenSubtitles restore failed:', error));
             }
 
-            setSuccessMessage(t('backup', 'importSuccess'));
+            if (report.failed.length > 0) setErrorMessage(t('backup', 'importPartial'));
+            else setSuccessMessage(t('backup', 'importSuccess'));
         } catch (error) {
             console.error('[Backup] Apply failed:', error);
             setErrorMessage(t('backup', 'invalidFile'));
