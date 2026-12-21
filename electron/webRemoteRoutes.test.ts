@@ -20,6 +20,13 @@ const SERVIDOR = path.join(__dirname, 'webRemoteServer.ts');
 // Windows e devolvia o arquivo inteiro, passando o teste por acidente.
 const fonte = fs.readFileSync(SERVIDOR, 'utf8').split(String.fromCharCode(13)).join('');
 
+// As rotas públicas moraram aqui e agora vivem em webRemotePublicRoutes.ts:
+// o arquivo é lido à parte, e o teste abaixo trava que ele só tenha rotas
+// da lista pública.
+const PUBLICAS_FONTE = fs
+    .readFileSync(path.join(__dirname, 'webRemotePublicRoutes.ts'), 'utf8')
+    .split(String.fromCharCode(13)).join('');
+
 /** Rotas que EXIGEM PIN. */
 const ROTAS_COM_PIN = ['/transfer?', '/recording?', '/setup'];
 
@@ -98,5 +105,21 @@ describe('gate de PIN: nenhuma rota autenticada escapa', () => {
         // 403 pra PIN e 404 pra arquivo era o oráculo binário da força bruta.
         expect(trecho, '/recording deve pedir 404 no PIN errado').toContain('404)');
         expect(trecho).not.toContain("res.end('PIN')");
+    });
+});
+
+describe('rotas públicas extraídas', () => {
+    it('webRemotePublicRoutes.ts só reconhece rotas da lista pública e nunca toca no PIN', () => {
+        const achadas = new Set<string>();
+        for (const m of PUBLICAS_FONTE.matchAll(/req\.url\s*===\s*'([^']+)'/g)) achadas.add(m[1]);
+        expect([...achadas].sort()).toEqual([...ROTAS_PUBLICAS].sort());
+        expect(PUBLICAS_FONTE).not.toMatch(/sessionPin|respondPin|checkPin/);
+    });
+
+    it('o servidor delega as rotas públicas e não as reimplementa', () => {
+        expect(fonte).toContain('handlePublicRoute(');
+        for (const rota of ROTAS_PUBLICAS) {
+            expect(fonte, `${rota} voltou para o webRemoteServer.ts`).not.toContain(`req.url === '${rota}'`);
+        }
     });
 });

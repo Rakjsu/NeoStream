@@ -66,7 +66,7 @@ import {
     sanitizarStatusDeGravacao,
     sanitizarArquivoDeGravacao,
 } from './webRemoteProtocol'
-import { renderRemotePage, type RemoteAccent } from './webRemotePage'
+import type { RemoteAccent } from './webRemotePage'
 import {
     buildSetupDeepLink,
     ehChaveTmdbPlausivel,
@@ -79,7 +79,7 @@ import { parseTransferQuery, transferEntryId, transferSizeVerdict, uniqueTransfe
 import { recordReceivedTransfer, transfersDir } from './transferHandlers'
 import { resolveSessionPin } from './webRemotePin'
 import { exportPlaylistsForSetup, getActivePlaylistIdPublic } from './playlistManager'
-import { REMOTE_ICON_SVG, buildManifest, solidPng } from './webRemoteAssets'
+import { handlePublicRoute } from './webRemotePublicRoutes'
 import { isCastSessionActive, castRemoteControl, getCastStatus } from './castHandlers'
 import { dlnaRemoteControl, isDlnaSessionActive, getDlnaStatusSnapshot } from './dlnaHandlers'
 import { dlnaStateFields } from './dlnaRemoteRouting'
@@ -1430,41 +1430,7 @@ function start(): Promise<void> {
             })
             return
         }
-        if (req.url === '/health') {
-            // 🩺 Rota pública de propósito: é assim que o app do celular acha o
-            // desktop varrendo a /24 (ele confere só `ok` + `app`).
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-            // Versão, features e uptime SAÍRAM daqui: sem PIN nenhum, eles
-            // diziam a um scanner qual build cada PC roda (logo, quais furos
-            // ele tem) e há quanto tempo o dono está longe. Quem precisa da
-            // versão é o app, e ele já a recebe no hello do WS — autenticado.
-            res.end(JSON.stringify({ ok: true, app: 'neostream-remote' }))
-            return
-        }
-        if (req.url === '/' || req.url === '/index.html') {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-            // PIN is NOT injected — the phone must enter the code shown on
-            // the desktop settings screen (the page prompts + stores it).
-            res.end(renderRemotePage(remoteLang, remoteAccent ?? undefined))
-            return
-        }
-        // PWA assets: "Add to home screen" installs the remote as a real app.
-        if (req.url === '/manifest.webmanifest') {
-            res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'max-age=3600' })
-            res.end(buildManifest(remoteLang))
-            return
-        }
-        if (req.url === '/icon.svg') {
-            res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'max-age=86400' })
-            res.end(REMOTE_ICON_SVG)
-            return
-        }
-        if (req.url === '/icon.png') {
-            // iOS apple-touch-icon (can't take the SVG) — solid indigo square.
-            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' })
-            res.end(solidPng(180, 0x4f, 0x46, 0xe5))
-            return
-        }
+        if (handlePublicRoute(req, res, { lang: remoteLang, accent: remoteAccent })) return
         // 🔗 Hand-off: page that bounces into the neostream://setup deep link
         // so the phone imports the desktop accounts by scanning the QR.
         if (req.url && req.url.startsWith('/setup')) {
