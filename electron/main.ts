@@ -33,6 +33,7 @@ import { setupOutgoingHeaderRewrites } from './outgoingHeaderRewrites'
 import Store from 'electron-store'
 import { gpuSwitchesFor, normalizeHwAccelMode, type HwAccelMode } from './gpuPolicy'
 import { prepararJanelaPrincipal } from './boundsDaJanela'
+import { recuperarJanela, registrarFilhosCaidos } from './recuperaJanela'
 
 // ES module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url)
@@ -171,6 +172,9 @@ function createWindow() {
     // mas aí o body também não está sujo.
     win.on('show', () => { win?.webContents.send('window:shown') })
 
+    // Renderer caiu ou travou: loga o motivo e recarrega (com limite por minuto).
+    recuperarJanela(win.webContents, { log, saindo: () => appSaindo })
+
     // Test active push message to Renderer-process.
     win.webContents.on('did-finish-load', () => {
         win?.webContents.send('main-process-message', (new Date).toLocaleString())
@@ -182,6 +186,11 @@ function createWindow() {
         win.loadFile(path.join(process.env.DIST || '', 'index.html'))
     }
 }
+
+registrarFilhosCaidos(app, log)
+// Durante o quit o Electron mata os renderers: não recarregar a janela nesse período.
+let appSaindo = false
+app.on('before-quit', () => { appSaindo = true })
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
