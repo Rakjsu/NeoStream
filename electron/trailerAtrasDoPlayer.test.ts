@@ -52,7 +52,15 @@ function corpoDaProp(bloco: string, nome: string): string {
     return bloco.slice(inicio)
 }
 
-const fonteDaFicha = () => fs.readFileSync(path.join(SRC, 'components', 'ContentDetailModal.tsx'), 'utf-8')
+/**
+ * A ficha foi dividida em `ContentDetailModal.tsx` + `components/ficha/*`; o
+ * guarda lê o conjunto (o trailer mora em `ficha/TrailerDaFicha.tsx`).
+ */
+const DIR_FICHA = path.join(SRC, 'components', 'ficha')
+const fonteDaFicha = (): string =>
+    [path.join(SRC, 'components', 'ContentDetailModal.tsx'), ...fs.readdirSync(DIR_FICHA).sort().map((n: string) => path.join(DIR_FICHA, n))]
+        .map((f: string) => fs.readFileSync(f, 'utf-8'))
+        .join('\n')
 
 describe('ficha atrás do player: o trailer não pode continuar tocando', () => {
     it.each(PAGINAS)('%s fecha a ficha no Play ou marca a ficha como suspensa', (arquivo) => {

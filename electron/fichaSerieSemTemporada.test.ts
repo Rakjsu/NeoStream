@@ -23,7 +23,18 @@ import path from 'node:path'
  */
 const MODAL = path.join(__dirname, '..', 'src', 'components', 'ContentDetailModal.tsx')
 
-const fonte = fs.readFileSync(MODAL, 'utf-8').split('\r\n').join('\n')
+
+/**
+ * A ficha foi dividida em `ContentDetailModal.tsx` + `components/ficha/*`
+ * (subcomponentes e hooks). O guarda continua valendo para o conjunto: lê tudo.
+ */
+const DIR_FICHA = path.join(__dirname, '..', 'src', 'components', 'ficha')
+const fonteDaFichaInteira = (): string =>
+    [MODAL, ...fs.readdirSync(DIR_FICHA).sort().map((n: string) => path.join(DIR_FICHA, n))]
+        .map((f: string) => fs.readFileSync(f, 'utf-8'))
+        .join('\n')
+
+const fonte = fonteDaFichaInteira().split('\r\n').join('\n')
 const efeito = fonte.slice(
     fonte.indexOf("invoke('series:get-info'"),
     fonte.indexOf('}, [isOpen, contentId, contentType, retryNonce])'),

@@ -33,7 +33,8 @@ const blocoContentData = (fonte: string): string => {
 
 describe('ficha: o tmdb_id do provedor chega ao modal', () => {
     it('o modal não resolve a ficha por nome quando existe id', () => {
-        const fonte = ler('components', 'ContentDetailModal.tsx')
+        // A ficha foi dividida: a carga do TMDB mora em components/ficha/. Lê o conjunto.
+        const fonte = [ler('components', 'ContentDetailModal.tsx'), ...fs.readdirSync(path.join(SRC, 'components', 'ficha')).sort().map((n: string) => ler('components', 'ficha', n))].join('\n')
         expect(fonte).not.toContain('searchMovieByName(')
         expect(fonte).not.toContain('searchSeriesByName(')
         expect(fonte).toContain('resolveMovieDetails(contentData.tmdb_id')
