@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import Hls from 'hls.js';
 import { playbackService } from '../services/playbackService';
 import { cargaDeFonteDireta } from './cargaDeFonteDireta';
+import { indicesParaRemover } from './codecPreferido';
 
 interface UseHlsOptions {
     src: string;
@@ -159,34 +160,11 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
 
             hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
 
-                // Apply video codec preference if set
-                if (config.videoCodec !== 'auto' && data.levels.length > 1) {
-                    const preferredCodec = config.videoCodec;
-
-                    // Map codec setting to actual codec identifiers
-                    const codecMap: { [key: string]: string[] } = {
-                        'h264': ['avc1', 'avc', 'h264'],
-                        'h265': ['hev1', 'hvc1', 'hevc', 'h265'],
-                        'vp9': ['vp09', 'vp9']
-                    };
-
-                    const targetCodecs = codecMap[preferredCodec] || [];
-
-                    // Find levels matching the preferred codec
-                    const matchingLevelIndices: number[] = [];
-                    data.levels.forEach((level, index) => {
-                        const levelCodecs = (level.codecSet || level.videoCodec || '').toLowerCase();
-                        if (targetCodecs.some(c => levelCodecs.includes(c))) {
-                            matchingLevelIndices.push(index);
-                        }
-                    });
-
-                    if (matchingLevelIndices.length > 0) {
-                        // Restrict HLS to only use matching levels
-                        // Start with highest quality matching level
-                        const bestMatch = matchingLevelIndices[matchingLevelIndices.length - 1];
-                        hls.currentLevel = bestMatch;
-                    }
+                // Preferência de codec: tira da lista os níveis dos outros
+                // codecs e deixa o ABR escolher entre os que sobram. Antes era
+                // `hls.currentLevel = ...`, que fixa o nível e desliga o ABR (N040).
+                for (const indice of indicesParaRemover(data.levels, config.videoCodec)) {
+                    hls.removeLevel(indice);
                 }
             });
 
