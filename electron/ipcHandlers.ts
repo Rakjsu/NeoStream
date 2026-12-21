@@ -36,6 +36,7 @@ import { cachedCatalogFetch, invalidatePlaylistCache, type CatalogKind } from '.
 import { contagensDoCatalogo } from './catalogCounts'
 import { parseM3u, looksLikeM3u, m3uToLiveStreams, m3uToVodStreams, m3uCategories, m3uToSeries, m3uSeriesInfo, findM3uEpisodeUrl, pareceListaM3uNoDisco, EXTENSOES_DE_LISTA_M3U } from './m3uProtocol'
 import { lerCanaisM3uDoDisco } from './m3uDiskSource'
+import { abrirLinkExterno } from './openExternalSeguro'
 import { decifrarBackupDoCelular } from './mobileBackupCrypto'
 import { cachedM3uDocument, resetM3uDocumentCache } from './m3uCache'
 import { normalizeMac, stalkerChannelsToLiveStreams, stalkerGenresToCategories, stalkerVodToStreams, stalkerVodCategories, stalkerSeriesToList, stalkerSeriesCategories, stalkerSeriesInfo, parseStalkerEpisodeId, STALKER_SENTINEL } from './stalkerProtocol'
@@ -522,12 +523,8 @@ async function getGroupIndex(
 function registrarJanelaHandlers() {
     // Open a URL in the OS browser (never inside the app). Restricted to
     // https so renderer bugs can't shell out to arbitrary protocols.
-    ipcMain.handle('shell:open-external', (_e, { url }: { url?: string }) => {
-        const target = String(url ?? '')
-        if (!/^https:\/\//.test(target)) return { success: false, error: 'URL inválida' }
-        void shell.openExternal(target)
-        return { success: true }
-    })
+    ipcMain.handle('shell:open-external', (_e, payload?: { url?: string }) =>
+        abrirLinkExterno(payload?.url, (alvo) => shell.openExternal(alvo)))
 
     // Renderer errors land in main.log so packaged-app bug reports include
     // the UI side, not just the main process.
