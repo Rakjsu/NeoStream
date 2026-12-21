@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import {
+    criarFiltroDeItens,
     isCategoryNameBlocked,
     isCategoryNameKidsAllowed,
     isContentGateOff,
@@ -222,3 +223,43 @@ describe('isLiveChannelVisible (o portão de um canal ao vivo)', () => {
         )).toBe(false)
     })
 })
+
+describe('criarFiltroDeItens (filtro da grade, N027)', () => {
+    const base = {
+        blockedCategoryIds: new Set(['7']),
+        hiddenNames: new Set(['filme oculto']),
+        cachedRatings: new Map<string, string | null>([['filme adulto', '18']]),
+        isRatingBlocked: (r: string) => r === '18',
+    };
+    const estados = [
+        { isKidsProfile: false, parentalEnabled: false, blockAdultCategories: false, sessionUnlocked: false },
+        { isKidsProfile: true, parentalEnabled: false, blockAdultCategories: false, sessionUnlocked: false },
+        { isKidsProfile: false, parentalEnabled: true, blockAdultCategories: true, sessionUnlocked: false },
+        { isKidsProfile: false, parentalEnabled: true, blockAdultCategories: true, sessionUnlocked: true },
+    ];
+    const casos: Array<[string, string[]]> = [
+        ['Filme Adulto', ['1']], ['Filme Oculto!', ['1']], ['Qualquer', ['7']], ['Qualquer', ['1']],
+    ];
+
+    it('decide igual a isItemVisibleUnderGate em todos os estados', () => {
+        for (const state of estados) {
+            const filtro = criarFiltroDeItens({ ...base, state });
+            for (const [name, categoryIds] of casos) {
+                expect(filtro(name, categoryIds))
+                    .toBe(isItemVisibleUnderGate({ ...base, state, name, categoryIds }));
+            }
+        }
+    });
+
+    it('lê o estado parental uma vez, na criação, e não por item', () => {
+        let leituras = 0;
+        const state = {
+            isKidsProfile: false, blockAdultCategories: false, sessionUnlocked: false,
+            get parentalEnabled() { leituras++; return true; },
+        };
+        const filtro = criarFiltroDeItens({ ...base, state });
+        const antes = leituras;
+        for (let i = 0; i < 100; i++) filtro('Filme Adulto', ['1']);
+        expect(leituras).toBe(antes);
+    });
+});

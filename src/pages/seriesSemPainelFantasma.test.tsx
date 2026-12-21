@@ -58,6 +58,10 @@ vi.mock('../hooks/useContentFiltering', () => ({
         checkingItem: null,
         blockMessage: null,
         isItemVisible: () => true,
+        criarFiltroDeVisibilidade: () => () => true,
+        hiddenItems: new Set<string>(),
+        blockedCategoryIds: new Set<string>(),
+        cachedRatings: new Map<string, string | null>(),
         handleItemClick: () => { },
     }),
 }));
