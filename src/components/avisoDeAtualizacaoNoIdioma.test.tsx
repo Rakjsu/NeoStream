@@ -211,6 +211,7 @@ beforeEach(() => {
         ouvintes.downloaded.push(cb);
         return () => { ouvintes.downloaded = ouvintes.downloaded.filter(x => x !== cb); };
     });
+    vi.spyOn(updateService, 'onInstallDeferred').mockImplementation(() => () => {});
     vi.spyOn(updateService, 'onUpdateError').mockImplementation(cb => {
         ouvintes.error.push(cb);
         return () => { ouvintes.error = ouvintes.error.filter(x => x !== cb); };

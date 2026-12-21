@@ -66,7 +66,7 @@ import {
     sanitizarStatusDeGravacao,
     sanitizarArquivoDeGravacao,
 } from './webRemoteProtocol'
-import { renderRemotePage, type RemoteAccent } from './webRemotePage'
+import type { RemoteAccent } from './webRemotePage'
 import {
     buildSetupDeepLink,
     ehChaveTmdbPlausivel,
@@ -79,13 +79,14 @@ import { parseTransferQuery, transferEntryId, transferSizeVerdict, uniqueTransfe
 import { recordReceivedTransfer, transfersDir } from './transferHandlers'
 import { resolveSessionPin } from './webRemotePin'
 import { exportPlaylistsForSetup, getActivePlaylistIdPublic } from './playlistManager'
-import { REMOTE_ICON_SVG, buildManifest, solidPng } from './webRemoteAssets'
+import { handlePublicRoute } from './webRemotePublicRoutes'
 import { isCastSessionActive, castRemoteControl, getCastStatus } from './castHandlers'
 import { dlnaRemoteControl, isDlnaSessionActive, getDlnaStatusSnapshot } from './dlnaHandlers'
 import { dlnaStateFields } from './dlnaRemoteRouting'
 import { airplayRemoteControl, isAirplaySessionActive, getAirplayStatusSnapshot } from './airplayHandlers'
 import { airplayStateFields } from './airplayRemoteRouting'
 import { localRequestVerdict } from './localServerGuard'
+import { enviarArquivo } from './enviarArquivo'
 
 interface WebRemoteConfig {
     enabled: boolean
@@ -1301,6 +1302,9 @@ function freeDiskBytes(dir: string): number | null {
     }
 }
 
+/** Silêncio máximo (sem nenhum byte) tolerado num upload de /transfer. */
+const TRANSFER_IDLE_MS = 120_000
+
 function start(): Promise<void> {
     if (server) return Promise.resolve()
     const resolved = resolveSessionPin(getConfig().pin, newPin)
@@ -1355,6 +1359,10 @@ function start(): Promise<void> {
                 if (!res.headersSent) res.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end(message)
             }
+            // Sem o requestTimeout (zerado em start), um celular que some no meio
+            // do envio deixaria o arquivo e o nome presos para sempre: só a
+            // inatividade do socket encerra o upload (cai no 'error' abaixo).
+            req.setTimeout(TRANSFER_IDLE_MS, () => req.destroy(new Error('upload idle')))
             req.on('error', () => fail(500, 'upload aborted'))
             // Conexão que morre sem 'error' nem 'finish' deixaria o nome
             // travado no Set até o próximo start do servidor.
@@ -1407,55 +1415,22 @@ function start(): Promise<void> {
             // 403/404 era o oráculo que tornava a força bruta observável.
             if (!respondPin(req, res, query.get('pin') ?? '', 404)) return
             const file = path.join(recordingsDir(), name)
-            if (!name || !fs.existsSync(file)) {
+            let tamanho = -1
+            try { tamanho = name ? fs.statSync(file).size : -1 } catch { /* sumiu: 404 abaixo */ }
+            if (tamanho < 0) {
                 res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end('not found')
                 return
             }
-            res.writeHead(200, {
+            enviarArquivo(file, res, {
                 'Content-Type': 'application/octet-stream',
-                'Content-Length': fs.statSync(file).size,
+                'Content-Length': tamanho,
                 'Content-Disposition': `attachment; filename="${encodeURIComponent(name)}"`,
                 'Cache-Control': 'no-store',
             })
-            fs.createReadStream(file).pipe(res)
             return
         }
-        if (req.url === '/health') {
-            // 🩺 Rota pública de propósito: é assim que o app do celular acha o
-            // desktop varrendo a /24 (ele confere só `ok` + `app`).
-            res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' })
-            // Versão, features e uptime SAÍRAM daqui: sem PIN nenhum, eles
-            // diziam a um scanner qual build cada PC roda (logo, quais furos
-            // ele tem) e há quanto tempo o dono está longe. Quem precisa da
-            // versão é o app, e ele já a recebe no hello do WS — autenticado.
-            res.end(JSON.stringify({ ok: true, app: 'neostream-remote' }))
-            return
-        }
-        if (req.url === '/' || req.url === '/index.html') {
-            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-            // PIN is NOT injected — the phone must enter the code shown on
-            // the desktop settings screen (the page prompts + stores it).
-            res.end(renderRemotePage(remoteLang, remoteAccent ?? undefined))
-            return
-        }
-        // PWA assets: "Add to home screen" installs the remote as a real app.
-        if (req.url === '/manifest.webmanifest') {
-            res.writeHead(200, { 'Content-Type': 'application/manifest+json; charset=utf-8', 'Cache-Control': 'max-age=3600' })
-            res.end(buildManifest(remoteLang))
-            return
-        }
-        if (req.url === '/icon.svg') {
-            res.writeHead(200, { 'Content-Type': 'image/svg+xml; charset=utf-8', 'Cache-Control': 'max-age=86400' })
-            res.end(REMOTE_ICON_SVG)
-            return
-        }
-        if (req.url === '/icon.png') {
-            // iOS apple-touch-icon (can't take the SVG) — solid indigo square.
-            res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'max-age=86400' })
-            res.end(solidPng(180, 0x4f, 0x46, 0xe5))
-            return
-        }
+        if (handlePublicRoute(req, res, { lang: remoteLang, accent: remoteAccent })) return
         // 🔗 Hand-off: page that bounces into the neostream://setup deep link
         // so the phone imports the desktop accounts by scanning the QR.
         if (req.url && req.url.startsWith('/setup')) {
@@ -1535,6 +1510,13 @@ function start(): Promise<void> {
         } else {
             server = http.createServer(guarded)
         }
+        // 📤 O Node corta qualquer pedido que leve mais de 5 min (requestTimeout
+        // padrão): um filme grande enviado do celular pela LAN em Wi-Fi lento
+        // morria no meio do POST /transfer. 0 = sem teto para o pedido inteiro;
+        // o cabeçalho continua com prazo curto (anti slowloris) e o tamanho do
+        // corpo já é limitado por transferSizeVerdict.
+        server.requestTimeout = 0
+        server.headersTimeout = 60_000
         server.on('upgrade', (req, socket) => {
             // Mesma razão do handleUpgrade: o 403 abaixo é um write em socket
             // cru, e quem foi barrado costuma ser exatamente quem já fechou.

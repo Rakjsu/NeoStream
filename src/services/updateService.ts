@@ -154,6 +154,17 @@ export const updateService = {
     },
 
     /**
+     * A instalação automática foi adiada (vídeo, gravação ou cast em andamento):
+     * a atualização entra no próximo fechamento do app.
+     */
+    onInstallDeferred: (callback: () => void): (() => void) => {
+        const handler = () => callback();
+        window.ipcRenderer.on('update:install-deferred', handler);
+
+        return () => window.ipcRenderer.off('update:install-deferred', handler);
+    },
+
+    /**
      * Register callback for update errors
      */
     onUpdateError: (callback: (error: Error) => void): (() => void) => {

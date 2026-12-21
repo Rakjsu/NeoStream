@@ -47,7 +47,7 @@ export interface CanalAoVivo extends GuiaEpgCanal {
 
 export interface CategoriaAoVivo {
     category_id: string;
-    category_name: string;
+    category_name: string | number;
 }
 
 /**
@@ -61,7 +61,7 @@ export function filtrarCanaisPermitidos<S extends { category_id: string }, C ext
     opts: { bloquearAdulto: boolean; perfilInfantil: boolean }
 ): { categorias: C[]; streams: S[] } {
     const permitidas = categorias.filter(cat => {
-        const nome = cat.category_name.toLowerCase();
+        const nome = String(cat.category_name ?? '').toLowerCase();
         if (opts.bloquearAdulto && BLOCKED_CATEGORY_PATTERNS.some(p => nome.includes(p))) return false;
         if (opts.perfilInfantil && !KIDS_ALLOWED_PATTERNS.some(p => nome.includes(p))) return false;
         return true;
@@ -127,7 +127,7 @@ export function escolherCanaisParaVarredura<S extends GuiaEpgCanal>(
         .filter((c): c is string => !!c);
     const precisaDeTodos = keywords.length > 0 || regras.some(r => !r.channelName?.trim());
     const nomeado = (s: S) => {
-        const nome = s.name.toLowerCase();
+        const nome = String(s.name ?? '').toLowerCase();
         return restricoes.some(r => nome.includes(r));
     };
     const faixa = (s: S): number => {

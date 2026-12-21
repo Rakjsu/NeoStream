@@ -23,12 +23,14 @@ import { useWindowedGrid } from '../hooks/useWindowedGrid';
 import { useResetOnFilterChange } from '../hooks/useResetOnFilterChange';
 import { HoverPreviewCard } from '../components/HoverPreviewCard';
 import { closeAllPreviews } from '../components/hoverPreviewActions';
+import { textoDoErroDeLista } from '../services/xtreamLoginError';
 import { useLanguage } from '../services/languageService';
 import { isRecentlyAdded } from '../services/catalogNew';
 import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_OPEN_KEY, GLOBAL_SEARCH_EVENT } from '../components/GlobalSearch';
 import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
+import { fixImageUrl } from '../utils/fixImageUrl';
 interface VODStream {
     num: number;
     name: string;
@@ -97,6 +99,7 @@ export function VOD() {
         criarFiltroDeVisibilidade,
         hiddenItems,
         blockedCategoryIds,
+        categoriesFailed,
         cachedRatings,
         handleItemClick: handleMovieClick
     } = useContentFiltering<VODStream>({
@@ -359,7 +362,7 @@ export function VOD() {
     // depois da lista: entram nas deps pra grade refiltrar quando chegam. Trocar de
     // perfil/parental remonta a página, então o resto do gate não precisa de dep.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sortedStreams, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles, hiddenItems, blockedCategoryIds, cachedRatings, isKidsProfile]);
+    }, [sortedStreams, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
 
     // Windowed rendering: only ~3 screens of cards stay mounted while the
     // scrollbar reflects the full list (spacer rows keep the geometry).
@@ -425,8 +428,6 @@ export function VOD() {
         };
         fetchTmdb();
     }, [selectedMovie]);
-
-    const fixImageUrl = (url: string): string => url?.replace(/\/\/+/g, '/').replace(':/', '://') || '';
 
     const buildStreamUrl = async (movie: VODStream): Promise<string> => {
         // Check for offline URL first
@@ -543,7 +544,7 @@ export function VOD() {
                     fontSize: '13px', color: '#f87171', margin: '0 0 32px 0',
                     padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)',
                     borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)'
-                }}>{error === 'Not authenticated' ? t('login', 'notAuthenticated') : error}</p>
+                }}>{textoDoErroDeLista(error, t)}</p>
                 <button onClick={fetchStreams} style={{
                     display: 'inline-flex', alignItems: 'center', gap: '8px',
                     padding: '14px 28px', background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',

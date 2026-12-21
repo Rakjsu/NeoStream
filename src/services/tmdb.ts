@@ -6,6 +6,35 @@ import { getTmdbApiKey } from './tmdbKey';
 const TMDB_BASE_URL = 'https://api.themoviedb.org/3';
 const TMDB_IMAGE_BASE_URL = 'https://image.tmdb.org/t/p';
 
+
+// ==================== HTTP (timeout, retry, dedupe) ====================
+export const TMDB_TIMEOUT_MS = 8000;
+export const TMDB_RETRY_DELAY_MS = 600;
+const inFlight = new Map<string, Promise<Response>>();
+
+async function tmdbRequest(url: string): Promise<Response> {
+    // A chave entra aqui e so aqui.
+    const full = `${url}${url.includes('?') ? '&' : '?'}api_key=${getTmdbApiKey()}`;
+    let response = await fetch(full, { signal: AbortSignal.timeout(TMDB_TIMEOUT_MS) });
+    if (response.status === 429 || response.status >= 500) {
+        const retryAfter = Number(response.headers?.get?.('retry-after'));
+        const wait = retryAfter > 0 ? Math.min(retryAfter * 1000, 3000) : TMDB_RETRY_DELAY_MS;
+        await new Promise((r) => setTimeout(r, wait));
+        response = await fetch(full, { signal: AbortSignal.timeout(TMDB_TIMEOUT_MS) });
+    }
+    return response;
+}
+
+/** GET no TMDB: timeout de 8 s, 1 repeticao em 429/5xx e pedidos iguais em voo viram um so. */
+export async function tmdbFetch(url: string): Promise<Response> {
+    let pending = inFlight.get(url);
+    if (!pending) {
+        pending = tmdbRequest(url).finally(() => { inFlight.delete(url); });
+        inFlight.set(url, pending);
+    }
+    return (await pending).clone();
+}
+
 // ==================== CACHING SYSTEM ====================
 const CACHE_EXPIRY_HOURS = 24; // Cache expires after 24 hours
 const CACHE_KEYS = {
@@ -223,8 +252,8 @@ export async function fetchMovieDetails(tmdbId: string): Promise<TMDBMovieDetail
 
     try {
         // Fetch movie details with release dates for certification and external_ids for IMDB
-        const response = await fetch(
-            `${TMDB_BASE_URL}/movie/${tmdbId}?api_key=${getTmdbApiKey()}&language=pt-BR&append_to_response=release_dates,external_ids`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/movie/${tmdbId}?language=pt-BR&append_to_response=release_dates,external_ids`
         );
         if (!response.ok) return null;
         const data = await response.json() as TMDBMovieDetailsResponse;
@@ -263,8 +292,8 @@ export async function fetchSeriesDetails(tmdbId: string): Promise<TMDBSeriesDeta
 
     try {
         // Fetch series details with content ratings and external_ids for IMDB
-        const response = await fetch(
-            `${TMDB_BASE_URL}/tv/${tmdbId}?api_key=${getTmdbApiKey()}&language=pt-BR&append_to_response=content_ratings,external_ids`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/tv/${tmdbId}?language=pt-BR&append_to_response=content_ratings,external_ids`
         );
         if (!response.ok) return null;
         const data = await response.json() as TMDBSeriesDetailsResponse;
@@ -310,10 +339,10 @@ export async function searchMovieByName(movieName: string, year?: string): Promi
         cleanName = cleanName.replace(/\s+/g, ' ').trim();
 
         const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/movie?api_key=${getTmdbApiKey()}&language=pt-BR&query=${encodeURIComponent(cleanName)}&year=${year}`
-            : `${TMDB_BASE_URL}/search/movie?api_key=${getTmdbApiKey()}&language=pt-BR&query=${encodeURIComponent(cleanName)}`;
+            ? `${TMDB_BASE_URL}/search/movie?language=pt-BR&query=${encodeURIComponent(cleanName)}&year=${year}`
+            : `${TMDB_BASE_URL}/search/movie?language=pt-BR&query=${encodeURIComponent(cleanName)}`;
 
-        const response = await fetch(searchUrl);
+        const response = await tmdbFetch(searchUrl);
         if (!response.ok) return null;
 
         const data = await response.json() as TMDBSearchResponse;
@@ -350,10 +379,10 @@ export async function searchSeriesByName(seriesName: string, year?: string): Pro
         cleanName = cleanName.replace(/\s+/g, ' ').trim();
 
         const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/tv?api_key=${getTmdbApiKey()}&language=pt-BR&query=${encodeURIComponent(cleanName)}&first_air_date_year=${year}`
-            : `${TMDB_BASE_URL}/search/tv?api_key=${getTmdbApiKey()}&language=pt-BR&query=${encodeURIComponent(cleanName)}`;
+            ? `${TMDB_BASE_URL}/search/tv?language=pt-BR&query=${encodeURIComponent(cleanName)}&first_air_date_year=${year}`
+            : `${TMDB_BASE_URL}/search/tv?language=pt-BR&query=${encodeURIComponent(cleanName)}`;
 
-        const response = await fetch(searchUrl);
+        const response = await tmdbFetch(searchUrl);
         if (!response.ok) return null;
 
         const data = await response.json() as TMDBSearchResponse;
@@ -422,14 +451,12 @@ export async function fetchMovieTrailer(movieName: string, year?: string): Promi
 
         // First, search for the movie
         const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/movie?api_key=${getTmdbApiKey()}&query=${encodeURIComponent(cleanName)}&year=${year}`
-            : `${TMDB_BASE_URL}/search/movie?api_key=${getTmdbApiKey()}&query=${encodeURIComponent(cleanName)}`;
+            ? `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}&year=${year}`
+            : `${TMDB_BASE_URL}/search/movie?query=${encodeURIComponent(cleanName)}`;
 
-        const searchResponse = await fetch(searchUrl);
-        if (!searchResponse.ok) {
-            setCache(memoryCache.movieTrailers, cacheKey, '', CACHE_KEYS.MOVIE_TRAILERS);
-            return null;
-        }
+        const searchResponse = await tmdbFetch(searchUrl);
+        // Falha de rede/chave/limite NAO e "sem trailer": nao grava o negativo.
+        if (!searchResponse.ok) return null;
 
         const searchData = await searchResponse.json() as TMDBSearchResponse;
         if (!searchData.results || searchData.results.length === 0) {
@@ -440,17 +467,19 @@ export async function fetchMovieTrailer(movieName: string, year?: string): Promi
         const movieId = searchData.results[0].id;
 
         // Fetch videos for the movie
-        const videosResponse = await fetch(
-            `${TMDB_BASE_URL}/movie/${movieId}/videos?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const videosResponse = await tmdbFetch(
+            `${TMDB_BASE_URL}/movie/${movieId}/videos?language=pt-BR`
         );
 
+        if (!videosResponse.ok) return null;
         let videosData = await videosResponse.json() as TMDBVideosResponse;
 
         // If no videos in Portuguese, try English
         if (!videosData.results || videosData.results.length === 0) {
-            const videosResponseEn = await fetch(
-                `${TMDB_BASE_URL}/movie/${movieId}/videos?api_key=${getTmdbApiKey()}&language=en-US`
+            const videosResponseEn = await tmdbFetch(
+                `${TMDB_BASE_URL}/movie/${movieId}/videos?language=en-US`
             );
+            if (!videosResponseEn.ok) return null;
             videosData = await videosResponseEn.json() as TMDBVideosResponse;
         }
 
@@ -502,14 +531,12 @@ export async function fetchSeriesTrailer(seriesName: string, year?: string): Pro
 
         // First, search for the series
         const searchUrl = year
-            ? `${TMDB_BASE_URL}/search/tv?api_key=${getTmdbApiKey()}&query=${encodeURIComponent(cleanName)}&first_air_date_year=${year}`
-            : `${TMDB_BASE_URL}/search/tv?api_key=${getTmdbApiKey()}&query=${encodeURIComponent(cleanName)}`;
+            ? `${TMDB_BASE_URL}/search/tv?query=${encodeURIComponent(cleanName)}&first_air_date_year=${year}`
+            : `${TMDB_BASE_URL}/search/tv?query=${encodeURIComponent(cleanName)}`;
 
-        const searchResponse = await fetch(searchUrl);
-        if (!searchResponse.ok) {
-            setCache(memoryCache.seriesTrailers, cacheKey, '', CACHE_KEYS.SERIES_TRAILERS);
-            return null;
-        }
+        const searchResponse = await tmdbFetch(searchUrl);
+        // Falha de rede/chave/limite NAO e "sem trailer": nao grava o negativo.
+        if (!searchResponse.ok) return null;
 
         const searchData = await searchResponse.json() as TMDBSearchResponse;
         if (!searchData.results || searchData.results.length === 0) {
@@ -520,17 +547,19 @@ export async function fetchSeriesTrailer(seriesName: string, year?: string): Pro
         const seriesId = searchData.results[0].id;
 
         // Fetch videos for the series
-        const videosResponse = await fetch(
-            `${TMDB_BASE_URL}/tv/${seriesId}/videos?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const videosResponse = await tmdbFetch(
+            `${TMDB_BASE_URL}/tv/${seriesId}/videos?language=pt-BR`
         );
 
+        if (!videosResponse.ok) return null;
         let videosData = await videosResponse.json() as TMDBVideosResponse;
 
         // If no videos in Portuguese, try English
         if (!videosData.results || videosData.results.length === 0) {
-            const videosResponseEn = await fetch(
-                `${TMDB_BASE_URL}/tv/${seriesId}/videos?api_key=${getTmdbApiKey()}&language=en-US`
+            const videosResponseEn = await tmdbFetch(
+                `${TMDB_BASE_URL}/tv/${seriesId}/videos?language=en-US`
             );
+            if (!videosResponseEn.ok) return null;
             videosData = await videosResponseEn.json() as TMDBVideosResponse;
         }
 
@@ -583,8 +612,8 @@ export async function fetchEpisodeDetails(
     }
 
     try {
-        const response = await fetch(
-            `${TMDB_BASE_URL}/tv/${tmdbSeriesId}/season/${seasonNumber}/episode/${episodeNumber}?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/tv/${tmdbSeriesId}/season/${seasonNumber}/episode/${episodeNumber}?language=pt-BR`
         );
         if (!response.ok) return null;
         const data = await response.json() as TMDBEpisodeDetails;
@@ -653,11 +682,12 @@ export async function fetchCollection(collectionId: string): Promise<TMDBCollect
     if (!getTmdbApiKey() || !collectionId) return null;
     if (collectionCache.has(collectionId)) return collectionCache.get(collectionId) ?? null;
     try {
-        const response = await fetch(
-            `${TMDB_BASE_URL}/collection/${collectionId}?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/collection/${collectionId}?language=pt-BR`
         );
         if (!response.ok) {
-            collectionCache.set(collectionId, null);
+            // So 404 e "nao existe"; rede/chave/limite tentam de novo depois.
+            if (response.status === 404) collectionCache.set(collectionId, null);
             return null;
         }
         const data = await response.json() as { id: number; name: string; parts?: TMDBCollectionPart[] };
@@ -693,8 +723,8 @@ export async function fetchSimilarByTmdbId(tmdbId: string, type: 'movie' | 'seri
     if (cached) return cached;
     try {
         const path = type === 'series' ? 'tv' : 'movie';
-        const response = await fetch(
-            `${TMDB_BASE_URL}/${path}/${tmdbId}/similar?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/${path}/${tmdbId}/similar?language=pt-BR`
         );
         if (!response.ok) return [];
         const data = await response.json() as {
@@ -734,8 +764,8 @@ export async function fetchCastByTmdbId(tmdbId: string, type: 'movie' | 'series'
     if (cached) return cached;
     try {
         const path = type === 'series' ? 'tv' : 'movie';
-        const response = await fetch(
-            `${TMDB_BASE_URL}/${path}/${tmdbId}/credits?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/${path}/${tmdbId}/credits?language=pt-BR`
         );
         if (!response.ok) return [];
         const data = await response.json() as { cast?: TMDBCastMember[] };
@@ -755,8 +785,8 @@ export async function fetchPersonFilmography(personId: number): Promise<TMDBSimi
     const cached = personCache.get(personId);
     if (cached) return cached;
     try {
-        const response = await fetch(
-            `${TMDB_BASE_URL}/person/${personId}/movie_credits?api_key=${getTmdbApiKey()}&language=pt-BR`
+        const response = await tmdbFetch(
+            `${TMDB_BASE_URL}/person/${personId}/movie_credits?language=pt-BR`
         );
         if (!response.ok) return [];
         const data = await response.json() as {
@@ -785,12 +815,12 @@ export async function searchPersonCredits(query: string): Promise<PersonCreditsR
     const apiKey = getTmdbApiKey();
     if (!apiKey || query.trim().length < 3) return null;
     try {
-        const searchRes = await fetch(`${TMDB_BASE_URL}/search/person?api_key=${apiKey}&language=pt-BR&query=${encodeURIComponent(query.trim())}`);
+        const searchRes = await tmdbFetch(`${TMDB_BASE_URL}/search/person?language=pt-BR&query=${encodeURIComponent(query.trim())}`);
         if (!searchRes.ok) return null;
         const searchJson = await searchRes.json() as { results?: { id: number; name: string }[] };
         const person = searchJson.results?.[0];
         if (!person) return null;
-        const creditsRes = await fetch(`${TMDB_BASE_URL}/person/${person.id}/combined_credits?api_key=${apiKey}&language=pt-BR`);
+        const creditsRes = await tmdbFetch(`${TMDB_BASE_URL}/person/${person.id}/combined_credits?language=pt-BR`);
         if (!creditsRes.ok) return null;
         type Credit = { title?: string; name?: string; original_title?: string; original_name?: string; job?: string };
         const creditsJson = await creditsRes.json() as { cast?: Credit[]; crew?: Credit[] };

@@ -8,8 +8,8 @@ import log from './logger'
 import { setupIpcHandlers } from './ipcHandlers'
 
 log.info('NeoStream main process starting')
-import { setupDLNAHandlers } from './dlnaHandlers'
-import { setupAirPlayHandlers } from './airplayHandlers'
+import { setupDLNAHandlers, teardownDlna } from './dlnaHandlers'
+import { setupAirPlayHandlers, teardownAirplay } from './airplayHandlers'
 import { setupCastHandlers, teardownCast } from './castHandlers'
 import { setupWebRemote, teardownWebRemote } from './webRemoteServer'
 import { closeCatalogStore } from './catalogCache'
@@ -33,6 +33,7 @@ import { setupOutgoingHeaderRewrites } from './outgoingHeaderRewrites'
 import Store from 'electron-store'
 import { gpuSwitchesFor, normalizeHwAccelMode, type HwAccelMode } from './gpuPolicy'
 import { prepararJanelaPrincipal } from './boundsDaJanela'
+import { recuperarJanela, registrarFilhosCaidos } from './recuperaJanela'
 
 // ES module equivalent of __dirname
 const __filename = fileURLToPath(import.meta.url)
@@ -89,7 +90,7 @@ setupAirPlayHandlers()
 setupCastHandlers()
 setupWebRemote()
 app.on('will-quit', () => { liberarAtalhosDoPip() })
-app.on('before-quit', () => { teardownCast(); teardownWebRemote(); teardownTimeshift(); closeCatalogStore(); })
+app.on('before-quit', () => { teardownCast(); teardownDlna(); teardownAirplay(); teardownWebRemote(); teardownTimeshift(); closeCatalogStore(); })
 setupDownloadHandlers()
 setupTransferHandlers()
 setupCertificateErrorHandler()
@@ -171,17 +172,25 @@ function createWindow() {
     // mas aí o body também não está sujo.
     win.on('show', () => { win?.webContents.send('window:shown') })
 
+    // Renderer caiu ou travou: loga o motivo e recarrega (com limite por minuto).
+    recuperarJanela(win.webContents, { log, saindo: () => appSaindo })
+
     // Test active push message to Renderer-process.
     win.webContents.on('did-finish-load', () => {
         win?.webContents.send('main-process-message', (new Date).toLocaleString())
     })
 
     if (VITE_DEV_SERVER_URL) {
-        win.loadURL(VITE_DEV_SERVER_URL)
+        win.loadURL(VITE_DEV_SERVER_URL).catch((error: unknown) => log.error('[main] loadURL falhou:', error))
     } else {
-        win.loadFile(path.join(process.env.DIST || '', 'index.html'))
+        win.loadFile(path.join(process.env.DIST || '', 'index.html')).catch((error: unknown) => log.error('[main] loadFile falhou:', error))
     }
 }
+
+registrarFilhosCaidos(app, log)
+// Durante o quit o Electron mata os renderers: não recarregar a janela nesse período.
+let appSaindo = false
+app.on('before-quit', () => { appSaindo = true })
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
@@ -221,4 +230,4 @@ app.whenReady().then(() => {
         initializeAutoUpdater(win)
         setupPipHandlers(win)
     }
-})
+}).catch((error: unknown) => log.error('[main] falha ao iniciar o app:', error))

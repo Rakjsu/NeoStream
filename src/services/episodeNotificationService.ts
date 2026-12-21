@@ -336,8 +336,11 @@ class AppNotificationService {
                     if (newSeasons > 0) {
                         const notification = this.addNotification({
                             type: 'new_season',
-                            title: '🎉 Nova Temporada',
-                            message: `${series.name}: ${newSeasons} nova${newSeasons > 1 ? 's' : ''} temporada${newSeasons > 1 ? 's' : ''}!`,
+                            title: `🎉 ${languageService.t('notifications', 'newSeason')}`,
+                            message: languageService
+                                .t('notifications', newSeasons > 1 ? 'newSeasonBodyMany' : 'newSeasonBodyOne')
+                                .replace('{count}', String(newSeasons))
+                                .replace('{name}', () => series.name),
                             poster,
                             contentType: 'series',
                             contentId: series.id,
@@ -352,8 +355,11 @@ class AppNotificationService {
                                             } else if (newEpisodes > 0) {
                         const notification = this.addNotification({
                             type: 'new_episodes',
-                            title: '📺 Novos Episódios',
-                            message: `${series.name}: ${newEpisodes} novo${newEpisodes > 1 ? 's' : ''} episódio${newEpisodes > 1 ? 's' : ''}!`,
+                            title: `📺 ${languageService.t('notifications', 'newEpisodes')}`,
+                            message: languageService
+                                .t('notifications', newEpisodes > 1 ? 'newEpisodesBodyMany' : 'newEpisodesBodyOne')
+                                .replace('{count}', String(newEpisodes))
+                                .replace('{name}', () => series.name),
                             poster,
                             contentType: 'series',
                             contentId: series.id,

@@ -18,6 +18,9 @@ export interface MovieProgress {
 }
 
 class MovieProgressService {
+    /** Filmes com sync do Trakt em andamento (evita disparo duplo entre amostras). */
+    private traktInFlight = new Set<string>();
+
     // Per-profile key, mirroring watchProgressService (series). Previously a
     // single global key `movie_watch_progress` held every profile's data and
     // filtered at query time — that leaked progress across profiles. The
@@ -152,10 +155,16 @@ class MovieProgressService {
         // não 95 porque créditos longos não podem impedir o sync. Quando o Trakt
         // confirma, um evento avisa o player pra mostrar o feedback visível.
         const previousEntry = progress.find(p => p.movieId === movieId && p.profileId === activeProfile.id);
-        const shouldSyncTrakt = progressPercent >= 85 && !previousEntry?.traktSynced;
+        // So grava traktSynced=true DEPOIS que o Trakt confirma: se a chamada
+        // falhar (sem rede/sem login), a proxima amostra >= 85% tenta de novo.
+        const shouldSyncTrakt = progressPercent >= 85 && !previousEntry?.traktSynced
+            && !this.traktInFlight.has(movieId);
         if (shouldSyncTrakt) {
+            this.traktInFlight.add(movieId);
             void syncTraktMovieWatched(movieName).then(synced => {
+                this.traktInFlight.delete(movieId);
                 if (!synced) return;
+                this.markTraktSynced(movieId);
                 try {
                     window.dispatchEvent(new CustomEvent('trakt:synced', { detail: { title: movieName } }));
                 } catch { /* ambiente de teste sem CustomEvent */ }
@@ -173,7 +182,7 @@ class MovieProgressService {
             progress: progressPercent,
             watchedAt,
             completed,
-            traktSynced: previousEntry?.traktSynced || shouldSyncTrakt,
+            traktSynced: previousEntry?.traktSynced,
         };
 
         if (existing >= 0) {

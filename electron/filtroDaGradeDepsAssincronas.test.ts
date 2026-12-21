@@ -22,6 +22,7 @@ describe('filtro de visibilidade das grades', () => {
             expect(deps).toContain('hiddenItems')
             expect(deps).toContain('blockedCategoryIds')
             expect(deps).toContain('cachedRatings')
+            expect(deps).toContain('categoriesFailed')
             expect(deps).toContain('isKidsProfile')
         })
 

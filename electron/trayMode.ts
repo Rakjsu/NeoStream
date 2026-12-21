@@ -52,6 +52,11 @@ let pendingSchedules = 0
 // Last playback state reported by the renderer (drives the tray media items).
 let mediaState = { hasMedia: false, playing: false, title: '' }
 
+/** Há vídeo aberto no player agora? (usado para não reiniciar por atualização) */
+export function hasMediaOpen(): boolean {
+    return mediaState.hasMedia
+}
+
 // 🖥️ Blocker que impede a tela de apagar durante a reprodução.
 let displayBlockerId: number | null = null
 

@@ -7,6 +7,10 @@ import log from './logger';
 import { checkUpdateArtifacts, checkUpdateFeedConfig, type PolicyVerdict } from './updatePolicy';
 import { instalaAtualizacaoSozinho, urlDaRelease } from './macUpdateSupport';
 import { getErrorMessage } from './errorMessage';
+import { updateInstallDecision } from './updateInstallPolicy';
+import { hasMediaOpen } from './trayMode';
+import { activeRecordingCount } from './dvrHandlers';
+import { isCastSessionActive } from './castHandlers';
 
 interface UpdateConfig {
     checkFrequency: 'on-open' | '1-day' | '1-week' | '1-month';
@@ -161,7 +165,9 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
                 return;
             }
             log.info('Auto-downloading update...');
-            autoUpdater.downloadUpdate();
+            autoUpdater.downloadUpdate().catch((error: unknown) => {
+                log.error('[update] auto-download falhou:', error);
+            });
         }
     });
 
@@ -185,6 +191,19 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
         if (config.autoInstall) {
             // Give user 5 seconds before auto-installing
             setTimeout(() => {
+                // Reiniciar corta vídeo, gravação e cast: se algum está em
+                // andamento, a instalação fica para o próximo fechamento
+                // (autoInstallOnAppQuit) e a tela é avisada.
+                const decisao = updateInstallDecision({
+                    hasMedia: hasMediaOpen(),
+                    activeRecordings: activeRecordingCount(),
+                    castActive: isCastSessionActive()
+                });
+                if (decisao === 'defer') {
+                    log.info('[update] instalação automática adiada: reprodução, gravação ou cast em andamento');
+                    mainWindow.webContents.send('update:install-deferred', info);
+                    return;
+                }
                 log.info('Auto-installing update...');
                 // isSilent=true: never show the NSIS wizard — the in-app
                 // update UI is the only thing the user sees.

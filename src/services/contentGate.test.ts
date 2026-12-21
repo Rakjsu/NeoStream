@@ -278,11 +278,33 @@ describe('criarFiltroDeItens (filtro da grade, N027)', () => {
 
     it('normaliza o mesmo nome uma só vez (memória por nome)', () => {
         let chamadas = 0;
-        const nome = Object.assign(new String('Filme Adulto'), {
-            toLowerCase() { chamadas++; return 'filme adulto'; },
-        }) as unknown as string;
+        // normalizeContentName faz String(nome) (N013): conta as conversões do nome.
+        const nome = {
+            toString() { chamadas++; return 'Filme Adulto'; },
+        } as unknown as string;
         const filtro = criarFiltroDeItens({ ...base, state: estados[2] });
         for (let i = 0; i < 50; i++) filtro(nome, ['1']);
         expect(chamadas).toBe(1);
     });
 });
+
+describe('N013 - nome de categoria numérico/null', () => {
+    it('isCategoryNameBlocked não estoura e não bloqueia o que não casa', () => {
+        expect(isCategoryNameBlocked(18)).toBe(false)
+        expect(isCategoryNameBlocked(null)).toBe(false)
+        expect(isCategoryNameBlocked(undefined)).toBe(false)
+    })
+
+    it('isCategoryNameKidsAllowed não estoura e não libera nada', () => {
+        expect(isCategoryNameKidsAllowed(24)).toBe(false)
+        expect(isCategoryNameKidsAllowed(null)).toBe(false)
+    })
+})
+
+describe('N013 - normalizeContentName com nome numérico/null', () => {
+    it('não estoura e vira texto', () => {
+        expect(normalizeContentName(2012)).toBe('2012')
+        expect(normalizeContentName(null)).toBe('')
+        expect(normalizeContentName(undefined)).toBe('')
+    })
+})

@@ -216,11 +216,12 @@ export function setupPipHandlers(mainWin: BrowserWindow) {
         // Load PiP page with content data encoded in URL
         const encodedContent = encodeURIComponent(JSON.stringify(content));
         if (VITE_DEV_SERVER_URL) {
-            janela.loadURL(`${VITE_DEV_SERVER_URL}#/pip?data=${encodedContent}`);
+            janela.loadURL(`${VITE_DEV_SERVER_URL}#/pip?data=${encodedContent}`)
+                .catch((error: unknown) => log.error('[pip] loadURL falhou:', error));
         } else {
             janela.loadFile(path.join(process.env.DIST || '', 'index.html'), {
                 hash: `/pip?data=${encodedContent}`
-            });
+            }).catch((error: unknown) => log.error('[pip] loadFile falhou:', error));
         }
 
         // Forward state updates from PiP to main window
