@@ -106,7 +106,10 @@ describe('N030: revisão adversarial', () => {
         expect(Number(t?.[1])).toBeGreaterThanOrEqual(45)
     })
 
-    it('release.yml mantém contents: write (publicação)', () => {
-        expect(ler('release.yml')).toMatch(/^permissions:\n(?: {2}.+\n)*? {2}contents: write$/m)
+    it('release.yml: leitura no topo, escrita (publicação) só no job release (N121)', () => {
+        const fonte = ler('release.yml')
+        expect(fonte).toMatch(/^permissions:\n {2}contents: read$/m)
+        expect(recortarJob(fonte, 'release')).toMatch(/\n {4}permissions:\n {6}contents: write\n/)
+        expect(recortarJob(fonte, 'verificar')).not.toContain('contents: write')
     })
 })
