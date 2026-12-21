@@ -22,6 +22,14 @@ describe('fluxo de retomada compartilhado (N044)', () => {
         });
     }
 
+    it('Series.tsx usa as constantes da regra, sem numero solto', () => {
+        const src = ler('src/pages/Series.tsx');
+        expect(src).toContain('LIMIAR_EPISODIO_VISTO');
+        expect(src).toContain('MINIMO_PARA_RETOMAR');
+        expect(src).not.toMatch(/currentTime\s*>\s*10\b/);
+        expect(src).not.toMatch(/progressPercent\s*<\s*95\b/);
+    });
+
     it('a regra do limiar existe num lugar so', () => {
         expect(ler('src/hooks/usePlayFlow.ts')).toContain('LIMIAR_EPISODIO_VISTO = 95');
     });
