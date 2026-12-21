@@ -52,6 +52,27 @@ describe('recuperarJanela (N033)', () => {
         expect(wc.reload).not.toHaveBeenCalled()
     })
 
+    it('não recarrega enquanto o app está fechando', () => {
+        const { em, wc, log } = falso()
+        let saindo = false
+        recuperarJanela(wc, { log, saindo: () => saindo })
+        saindo = true
+        em.emit('render-process-gone', {}, { reason: 'killed', exitCode: 1 })
+        expect(wc.reload).not.toHaveBeenCalled()
+    })
+
+    it('crash durante unresponsive recarrega só uma vez', () => {
+        vi.useFakeTimers()
+        try {
+            const { em, wc, log } = falso()
+            recuperarJanela(wc, { log, esperaTravadaMs: 1000 })
+            em.emit('unresponsive')
+            em.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+            vi.advanceTimersByTime(2000)
+            expect(wc.reload).toHaveBeenCalledTimes(1)
+        } finally { vi.useRealTimers() }
+    })
+
     it('unresponsive recarrega só se não voltar a responder', () => {
         vi.useFakeTimers()
         try {
@@ -85,5 +106,7 @@ describe('recuperarJanela (N033)', () => {
         const src = readFileSync(path.join(__dirname, 'main.ts'), 'utf8')
         expect(src).toMatch(/recuperarJanela\(win\.webContents/)
         expect(src).toMatch(/registrarFilhosCaidos\(app/)
+        expect(src).toMatch(/saindo: \(\) => appSaindo/)
+        expect(src).toMatch(/app\.on\('before-quit', \(\) => \{ appSaindo = true/)
     })
 })

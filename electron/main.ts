@@ -173,7 +173,7 @@ function createWindow() {
     win.on('show', () => { win?.webContents.send('window:shown') })
 
     // Renderer caiu ou travou: loga o motivo e recarrega (com limite por minuto).
-    recuperarJanela(win.webContents, { log })
+    recuperarJanela(win.webContents, { log, saindo: () => appSaindo })
 
     // Test active push message to Renderer-process.
     win.webContents.on('did-finish-load', () => {
@@ -188,6 +188,9 @@ function createWindow() {
 }
 
 registrarFilhosCaidos(app, log)
+// Durante o quit o Electron mata os renderers: não recarregar a janela nesse período.
+let appSaindo = false
+app.on('before-quit', () => { appSaindo = true })
 
 app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {

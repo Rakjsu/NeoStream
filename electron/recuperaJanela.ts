@@ -49,6 +49,8 @@ export function criarLimitador(max = MAX_RECARGAS_POR_MINUTO, janelaMs = JANELA_
 export interface OpcoesRecuperacao {
     log: LogLike
     podeRecarregar?: () => boolean
+    /** true enquanto o app está fechando: não recarrega nada nesse período. */
+    saindo?: () => boolean
     esperaTravadaMs?: number
     setTimer?: (fn: () => void, ms: number) => unknown
     clearTimer?: (t: unknown) => void
@@ -64,6 +66,10 @@ export function recuperarJanela(wc: WebContentsLike, opts: OpcoesRecuperacao): v
 
     const recarregar = (motivo: string) => {
         if (wc.isDestroyed()) return
+        if (opts.saindo?.()) {
+            log.info(`Janela: app fechando; sem recarga (${motivo})`)
+            return
+        }
         if (!pode()) {
             log.error(`Janela: limite de recargas atingido (${MAX_RECARGAS_POR_MINUTO}/min); sem nova tentativa (${motivo})`)
             return
@@ -76,6 +82,8 @@ export function recuperarJanela(wc: WebContentsLike, opts: OpcoesRecuperacao): v
         const { reason = 'desconhecido', exitCode } = detalhes
         log.error(`Janela: processo do renderer caiu (reason=${reason}, exitCode=${exitCode})`)
         if (reason === 'clean-exit') return
+        // O crash já vai recarregar: o timer de 'unresponsive' não pode recarregar de novo.
+        if (timerTravada) { clearTimer(timerTravada); timerTravada = null }
         recarregar(`render-process-gone:${reason}`)
     })
 
