@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { LIMIAR_EPISODIO_VISTO, MINIMO_PARA_RETOMAR } from '../hooks/usePlayFlow';
 import { SortSelect } from '../components/SortSelect';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { fuzzyIncludes, matchesFilters, qualityBadgeOf } from '../utils/catalogFilter';
@@ -413,7 +414,7 @@ export function Series() {
             episode
         );
         const progressPercent = progress ? Math.round((progress.currentTime / progress.duration) * 100) : 0;
-        if (progress && progress.currentTime > 10 && progressPercent < 95) {
+        if (progress && progress.currentTime > MINIMO_PARA_RETOMAR && progressPercent < LIMIAR_EPISODIO_VISTO) {
             // Has meaningful progress, show resume modal
             setResumeModalData({
                 currentTime: progress.currentTime,
