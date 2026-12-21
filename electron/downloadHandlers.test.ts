@@ -676,6 +676,14 @@ describe('download:open-file — só abre arquivo da pasta de downloads', () => 
         expect(await abrir(arq)).toEqual({ success: false, error: 'sem programa associado' })
     })
 
+    it('download:open-folder aguarda o SO e devolve o erro em vez de dizer que abriu', async () => {
+        const abrirPasta = () => state.handlers.get('download:open-folder')!({}) as Promise<{ success: boolean; error?: string }>
+        expect((await abrirPasta()).success).toBe(true)
+        expect(state.abertos).toHaveLength(1)
+        state.erroAbrir = 'pasta inexistente'
+        expect(await abrirPasta()).toEqual({ success: false, error: 'pasta inexistente' })
+    })
+
     it('recusa um executável fora da pasta e não chama o SO', async () => {
         const exe = path.join(fora, 'malware.bat')
         fs.writeFileSync(exe, 'x')
