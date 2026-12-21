@@ -25,7 +25,7 @@ export default defineConfig([
   },
   // Globais por ambiente (N120): o renderer (src/) roda no navegador; o resto
   // (main, preload, e2e, configs) roda no Node — o tsconfig.electron.json ja
-  // tira a lib DOM do main, entao `document` ali tem que ser erro, nao passar.
+  // tira a lib DOM do main (e é ele que barra `document` em .ts do main: o no-undef do ESLint fica desligado para TS). Nos .js/.cjs/.mjs o no-undef vale e já barra navegador fora do src/.
   {
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
