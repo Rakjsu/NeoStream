@@ -1,8 +1,9 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pedirAberturaDeFicha } from '../services/abrirFicha';
 import { movieProgressService } from '../services/movieProgressService';
 import { CastDeviceSelector } from './CastDeviceSelector';
+import { ModalBase } from './ModalBase';
 import { useLanguage } from '../services/languageService';
 import type { DadosDoConteudo, TmdbDetails } from './ficha/fichaCompartilhado';
 import { useDadosTmdbDaFicha } from './ficha/useDadosTmdbDaFicha';
@@ -50,7 +51,6 @@ export function ContentDetailModal({
     const [refresh, setRefresh] = useState(0); // Force re-render for button states
     // Narrow window → stack episodes below the trailer instead of beside it.
     const [narrow, setNarrow] = useState<boolean>(() => typeof window !== 'undefined' && window.innerWidth < 900);
-    const modalRef = useRef<HTMLDivElement>(null);
     const { t } = useLanguage();
 
     const {
@@ -80,28 +80,12 @@ export function ContentDetailModal({
         navigate(pedirAberturaDeFicha(kind, catalogId));
     };
 
-    // Close on escape key
-    useEffect(() => {
-        const handleEscape = (e: KeyboardEvent) => {
-            if (e.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', handleEscape);
-        return () => window.removeEventListener('keydown', handleEscape);
-    }, [onClose]);
-
     // Stack episodes below the trailer on narrow windows.
     useEffect(() => {
         const onResize = () => setNarrow(window.innerWidth < 900);
         window.addEventListener('resize', onResize);
         return () => window.removeEventListener('resize', onResize);
     }, []);
-
-    // Close when clicking outside
-    const handleBackdropClick = (e: React.MouseEvent) => {
-        if (e.target === modalRef.current) {
-            onClose();
-        }
-    };
 
     if (!isOpen) return null;
 
@@ -115,10 +99,12 @@ export function ContentDetailModal({
     const hasMovieProgress = movieProgress && movieProgress.progress > 0 && movieProgress.progress < 95;
 
     return (
-        <div
-            ref={modalRef}
-            onClick={handleBackdropClick}
-            data-overlay="modal"
+        <ModalBase
+            // Esc e Tab: so enquanto nao ha player por cima (suspended).
+            aberto={!suspended}
+            aoFechar={onClose}
+            aoClicarFora={onClose}
+            rotulo={contentData.name}
             style={{
                 position: 'fixed',
                 inset: 0,
@@ -353,6 +339,6 @@ export function ContentDetailModal({
                 />
             )}
 
-        </div>
+        </ModalBase>
     );
 }

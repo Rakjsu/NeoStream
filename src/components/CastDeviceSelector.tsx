@@ -5,6 +5,7 @@ import { useAirPlay, type AirPlayDevice } from '../hooks/useAirPlay';
 import { useChromecast, type ChromecastDevice } from '../hooks/useChromecast';
 import { useLanguage } from '../services/languageService';
 import { buildSeasonTailQueue, type CastQueueItem } from '../services/castQueue';
+import { ModalBase } from './ModalBase';
 
 export interface CastDevice {
     id: string;
@@ -262,15 +263,6 @@ export function CastDeviceSelector({
         void discoverDevices().finally(() => { void discoverChromecast(); });
     }, [discoverDevices, discoverAirPlay, discoverChromecast]);
 
-    // Esc closes the picker (keyboard parity with the backdrop click / ✕).
-    useEffect(() => {
-        const onKey = (event: KeyboardEvent) => {
-            if (event.key === 'Escape') onClose();
-        };
-        window.addEventListener('keydown', onKey);
-        return () => window.removeEventListener('keydown', onKey);
-    }, [onClose]);
-
     // Series episode (no explicit queue): resolve the rest of the season.
     useEffect(() => {
         if (isQueue || contentType !== 'series' || !contentId) return;
@@ -372,7 +364,7 @@ export function CastDeviceSelector({
     return (
         <>
             <style>{castStyles}</style>
-            <div className="cast-overlay" onClick={onClose}>
+            <ModalBase className="cast-overlay" aoFechar={onClose} aoClicarFora={onClose} rotulo={t('cast', 'title')}>
                 <div className="cast-modal" onClick={e => e.stopPropagation()}>
                     {/* Animated Background */}
                     <div className="cast-bg">
@@ -563,7 +555,7 @@ export function CastDeviceSelector({
                         </div>
                     )}
                 </div>
-            </div>
+            </ModalBase>
         </>
     );
 }
