@@ -262,4 +262,27 @@ describe('criarFiltroDeItens (filtro da grade, N027)', () => {
         for (let i = 0; i < 100; i++) filtro('Filme Adulto', ['1']);
         expect(leituras).toBe(antes);
     });
+
+    it('decide como o esperado (valores absolutos, sem depender de isItemVisibleUnderGate)', () => {
+        // [estado, nome, categorias, visível]
+        const esperado: Array<[number, string, string[], boolean]> = [
+            [0, 'Filme Adulto', ['1'], true], [0, 'Filme Oculto!', ['1'], true], [0, 'Qualquer', ['7'], false],
+            [1, 'Filme Adulto', ['1'], true], [1, 'Filme Oculto!', ['1'], false], [1, 'Qualquer', ['1'], true],
+            [2, 'Filme Adulto', ['1'], false], [2, 'Filme Oculto!', ['1'], true], [2, 'Qualquer', ['7'], false],
+            [3, 'Filme Adulto', ['1'], true], [3, 'Qualquer', ['1'], true],
+        ];
+        for (const [i, name, categoryIds, visivel] of esperado) {
+            expect(criarFiltroDeItens({ ...base, state: estados[i] })(name, categoryIds)).toBe(visivel);
+        }
+    });
+
+    it('normaliza o mesmo nome uma só vez (memória por nome)', () => {
+        let chamadas = 0;
+        const nome = Object.assign(new String('Filme Adulto'), {
+            toLowerCase() { chamadas++; return 'filme adulto'; },
+        }) as unknown as string;
+        const filtro = criarFiltroDeItens({ ...base, state: estados[2] });
+        for (let i = 0; i < 50; i++) filtro(nome, ['1']);
+        expect(chamadas).toBe(1);
+    });
 });
