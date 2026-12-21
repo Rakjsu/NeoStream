@@ -5,6 +5,7 @@ import { watchProgressService } from '../services/watchProgressService';
 import { LazyImage } from '../components/LazyImage';
 import { useLanguage } from '../services/languageService';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import { pedirAberturaDeFicha } from '../services/abrirFicha';
 
 interface SeriesData {
     series_id: number | string;
@@ -198,7 +199,10 @@ export function History() {
     };
 
     const handleEntryClick = (entry: HistoryEntry) => {
-        navigate(entry.kind === 'movie' ? '/dashboard/vod' : '/dashboard/series');
+        // Grava o pedido de abertura (mesmo canal da busca global): a grade
+        // abre a ficha do titulo, ja passando pelo gate parental/infantil.
+        if (entry.kind === 'movie') navigate(pedirAberturaDeFicha('vod', entry.movieId));
+        else navigate(pedirAberturaDeFicha('series', entry.seriesId));
     };
 
     /** Apaga UMA linha, reusando o `clear*` que cada servico ja expunha. */
