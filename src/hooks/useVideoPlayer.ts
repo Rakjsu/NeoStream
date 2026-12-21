@@ -42,6 +42,22 @@ export function useVideoPlayer() {
         playbackRate: 1
     }));
 
+    // Precisão do relógio (#N041): `timeupdate` dispara ~4x/s e cada setState
+    // re-renderiza o player inteiro. Com a barra escondida e sem laço A-B só
+    // publicamos o tempo quando ele anda 1 s ou mais; com a barra visível (ou
+    // laço A-B ativo) publicamos todos os eventos, como antes.
+    const fineTimeRef = useRef(true);
+    const lastPublishedTimeRef = useRef(0);
+    const setFineTime = useCallback((fine: boolean) => {
+        if (fineTimeRef.current === fine) return;
+        fineTimeRef.current = fine;
+        const video = videoRef.current;
+        if (fine && video) {
+            lastPublishedTimeRef.current = video.currentTime;
+            setState(prev => (prev.currentTime === video.currentTime ? prev : { ...prev, currentTime: video.currentTime }));
+        }
+    }, []);
+
     // Play/Pause
     const togglePlay = useCallback(() => {
         if (!videoRef.current) return;
@@ -112,8 +128,16 @@ export function useVideoPlayer() {
         video.volume = getSavedVolume();
 
         const handlePlay = () => setState(prev => ({ ...prev, playing: true }));
-        const handlePause = () => setState(prev => ({ ...prev, playing: false }));
-        const handleTimeUpdate = () => setState(prev => ({ ...prev, currentTime: video.currentTime }));
+        const handlePause = () => {
+            lastPublishedTimeRef.current = video.currentTime;
+            setState(prev => ({ ...prev, playing: false, currentTime: video.currentTime }));
+        };
+        const handleTimeUpdate = () => {
+            const t = video.currentTime;
+            if (!fineTimeRef.current && Math.abs(t - lastPublishedTimeRef.current) < 1) return;
+            lastPublishedTimeRef.current = t;
+            setState(prev => ({ ...prev, currentTime: t }));
+        };
         const handleDurationChange = () => setState(prev => ({ ...prev, duration: video.duration, loading: false }));
         const handleVolumeChange = () => setState(prev => ({ ...prev, volume: video.volume, muted: video.muted }));
         const handleWaiting = () => setState(prev => ({ ...prev, loading: true }));
@@ -211,7 +235,8 @@ export function useVideoPlayer() {
             setVolume,
             toggleMute,
             toggleFullscreen,
-            setPlaybackRate
+            setPlaybackRate,
+            setFineTime
         }
     };
 }

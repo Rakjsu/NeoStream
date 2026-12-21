@@ -194,7 +194,7 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
             else if (action === 'volumeUp') controls.setVolume(Math.min(1, state.volume + 0.1));
             else if (action === 'volumeDown') controls.setVolume(Math.max(0, state.volume - 0.1));
             else if (action === 'seek' && typeof arg === 'number') {
-                controls.seek(Math.max(0, Math.min(state.duration || 0, state.currentTime + arg)));
+                controls.seek(Math.max(0, Math.min(state.duration || 0, (videoRef.current?.currentTime ?? state.currentTime) + arg)));
             }
             else if (action === 'sleep' && typeof arg === 'number') {
                 // 😴 Sleep remoto (controle web): 0 cancela o timer.
@@ -207,7 +207,7 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
         };
         window.ipcRenderer.on('media:control', handler);
         return () => { window.ipcRenderer?.off('media:control', handler); };
-    }, [controls, onClose, state.volume, state.duration, state.currentTime, sleepTimer]);
+    }, [controls, onClose, videoRef, state.volume, state.duration, state.currentTime, sleepTimer]);
 
     // OS media integration: hardware media keys + Windows media overlay (SMTC)
     useMediaSession({
@@ -386,6 +386,12 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
 
     // 🔁 Repetição A-B (tecla B cicla A → A-B → limpo); volta pro A ao passar do B.
     const [abLoop, setAbLoop] = useState<AbLoopState>({ a: null, b: null });
+    // #N041: barra escondida e sem laço A-B -> o tempo é publicado 1x/s em vez
+    // de 4x/s (cada publicação re-renderiza o player inteiro).
+    const abLoopAtivo = abLoop.a != null || abLoop.b != null;
+    useEffect(() => {
+        controls.setFineTime(showControls || abLoopAtivo);
+    }, [controls, showControls, abLoopAtivo]);
     // 📡 Trakt "assistindo agora": start ao abrir, pause com o progresso ao
     // sair (sem conexão as chamadas são no-op). Episódios usam os números
     // reais das props; o showTitle tira o sufixo SxxEyy do título composto.
