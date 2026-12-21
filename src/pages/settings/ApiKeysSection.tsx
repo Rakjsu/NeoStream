@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLanguage } from '../../services/languageService';
 import { getTmdbApiKey, setTmdbApiKey, validateTmdbApiKey } from '../../services/tmdbKey';
 import { disconnectTrakt, fetchTraktProfile, getTraktCreds, isTraktConnected, pollDeviceToken, setTraktCreds, startDeviceAuth, type TraktCreds } from '../../services/traktService';
@@ -112,17 +112,44 @@ export function ApiKeysSection({ onboarding = false }: { onboarding?: boolean })
         setBackfillMsg(report.complete ? 'done' : 'partial');
     };
 
+    // Pergunta de tempos em tempos se o usuario ja autorizou no site. O timer
+    // fica numa ref para poder ser cancelado ao sair da tela, ao reconectar ou
+    // pelo botao Cancelar; sem isso a consulta seguia viva depois de sair.
+    const traktTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const traktRunRef = useRef(0);
+
+    const stopTraktPolling = () => {
+        traktRunRef.current += 1;
+        if (traktTimerRef.current) { clearTimeout(traktTimerRef.current); traktTimerRef.current = null; }
+    };
+
+    useEffect(() => () => { stopTraktPolling(); }, []);
+
+    const handleTraktCancel = () => {
+        stopTraktPolling();
+        setTraktCode('');
+    };
+
     const handleTraktConnect = async () => {
+        stopTraktPolling();
+        const run = traktRunRef.current;
         setTraktCreds(trakt);
         setTraktMsg('idle');
         const auth = await startDeviceAuth();
+        if (run !== traktRunRef.current) return;
         if (!auth) { setTraktMsg('fail'); return; }
         setTraktCode(auth.userCode);
         void window.ipcRenderer.invoke('shell:open-external', { url: auth.verificationUrl });
         const deadline = Date.now() + auth.expiresIn * 1000;
+        const schedule = () => {
+            traktTimerRef.current = setTimeout(() => { void tick(); }, auth.intervalSec * 1000);
+        };
         const tick = async () => {
+            traktTimerRef.current = null;
+            if (run !== traktRunRef.current) return;
             if (Date.now() > deadline) { setTraktCode(''); return; }
             const result = await pollDeviceToken(auth.deviceCode);
+            if (run !== traktRunRef.current) return;
             if (result === 'ok') {
                 setTraktCode('');
                 setTraktOn(true);
@@ -131,9 +158,9 @@ export function ApiKeysSection({ onboarding = false }: { onboarding?: boolean })
                 return;
             }
             if (result === 'error') { setTraktCode(''); setTraktMsg('fail'); return; }
-            setTimeout(() => { void tick(); }, auth.intervalSec * 1000);
+            schedule();
         };
-        setTimeout(() => { void tick(); }, auth.intervalSec * 1000);
+        schedule();
     };
 
     const osSteps = [1, 2, 3].map(n => t('apiKeys', `osStep${n}`));
@@ -303,6 +330,11 @@ export function ApiKeysSection({ onboarding = false }: { onboarding?: boolean })
                                 disabled={!!traktCode || !trakt.clientId.trim() || !trakt.clientSecret.trim()}
                             >
                                 {traktCode ? `${t('apiKeys', 'traktWaiting')} ${traktCode}` : t('apiKeys', 'traktConnect')}
+                            </button>
+                        )}
+                        {!traktOn && traktCode && (
+                            <button className="apikeys-btn" onClick={handleTraktCancel}>
+                                {t('apiKeys', 'traktCancel')}
                             </button>
                         )}
                         {traktMsg === 'saved' && <span className="apikeys-feedback ok">✓ {t('apiKeys', 'saved')}</span>}

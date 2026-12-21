@@ -1324,6 +1324,7 @@
     "traktDisconnect": "Disconnect",
     "traktConnect": "Connect (code on site)",
     "traktWaiting": "Enter this code on the site:",
+    "traktCancel": "Cancel",
     "traktFail": "Failed — check the Client ID and Secret.",
     "traktHint": "The Connect button opens trakt.tv/activate — enter the code shown here and authorize.",
     "onboardingCta": "Set it up now",
