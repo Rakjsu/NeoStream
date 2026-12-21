@@ -36,6 +36,7 @@ const h = await vi.hoisted(async () => {
         requests: [] as { options: FakeOptions; destroyed: boolean }[],
         handlers: new Map<string, IpcHandler>(),
         sends: [] as { channel: string; payload: unknown }[],
+        abertos: [] as string[],
         taskbar: [] as (number | null)[],
         userData: '',
         /**
@@ -156,7 +157,7 @@ vi.mock('electron', () => ({
             },
         }],
     },
-    shell: { openPath: () => undefined },
+    shell: { openPath: (...a: unknown[]) => { h.state.abertos.push(String(a[0])); return Promise.resolve('') } },
     Notification: Object.assign(function FakeNotification() { /* nunca instanciado */ },
         { isSupported: () => false }),
 }))
@@ -618,5 +619,61 @@ describe('download:cancel — as sobras de um download que não terminou saem do
         await invoke('download:cancel', { id: 'dl-hostil', name: 'Filme', type: '..' })
 
         expect(fs.existsSync(fora)).toBe(true)
+    })
+})
+
+describe('download:open-file — só abre arquivo da pasta de downloads', () => {
+    let fora: string
+
+    beforeEach(() => {
+        state.handlers.clear()
+        state.abertos = []
+        state.userData = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-open-'))
+        fora = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-fora-'))
+        setupDownloadHandlers()
+    })
+
+    afterEach(() => {
+        fs.rmSync(state.userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 })
+        fs.rmSync(fora, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 })
+    })
+
+    const abrir = (p: unknown) => state.handlers.get('download:open-file')!({}, p) as Promise<{ success: boolean }>
+
+    it('abre um filme que está dentro de downloads', async () => {
+        const pasta = path.join(state.userData, 'downloads', 'movies')
+        fs.mkdirSync(pasta, { recursive: true })
+        const arq = path.join(pasta, 'Filme.mp4')
+        fs.writeFileSync(arq, 'x')
+        expect((await abrir(arq)).success).toBe(true)
+        expect(state.abertos.map(a => a.toLowerCase())).toEqual([fs.realpathSync(arq).toLowerCase()])
+    })
+
+    it('recusa um executável fora da pasta e não chama o SO', async () => {
+        const exe = path.join(fora, 'malware.bat')
+        fs.writeFileSync(exe, 'x')
+        expect((await abrir(exe)).success).toBe(false)
+        expect((await abrir(path.join(state.userData, 'downloads', '..', '..', path.basename(fora), 'malware.bat'))).success).toBe(false)
+        expect(state.abertos).toEqual([])
+    })
+
+    it('recusa entrada que não é caminho', async () => {
+        for (const v of [undefined, null, 42, '', '   ']) expect((await abrir(v)).success).toBe(false)
+        expect(state.abertos).toEqual([])
+    })
+
+    it('recusa link dentro de downloads que aponta para fora', async () => {
+        const exe = path.join(fora, 'malware.bat')
+        fs.writeFileSync(exe, 'x')
+        const pasta = path.join(state.userData, 'downloads', 'movies')
+        fs.mkdirSync(pasta, { recursive: true })
+        const link = path.join(pasta, 'Filme.mp4')
+        try {
+            fs.symlinkSync(exe, link, 'file')
+        } catch {
+            return // sem privilégio de symlink nesta máquina
+        }
+        expect((await abrir(link)).success).toBe(false)
+        expect(state.abertos).toEqual([])
     })
 })

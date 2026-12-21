@@ -8,6 +8,7 @@ import { juntarPartes } from './juntarPartes'
 import { setTaskbarProgress } from './winIntegration'
 import {
     caminhoDoDownload,
+    isInside,
     resolveDownloadFile,
     resolveSeriesFolder,
     sanitizeDownloadName,
@@ -135,6 +136,25 @@ function apagarSobras(raiz: string, filePath: string, incluirArquivo: boolean): 
         const dentro = resolveDownloadFile(raiz, alvo);
         if (!dentro) continue;
         try { fs.unlinkSync(dentro); } catch { /* não existia, ou antivírus segurando: best-effort */ }
+    }
+}
+
+/**
+ * Arquivo EXISTENTE dentro da pasta de downloads, já com os links resolvidos.
+ * `resolveDownloadFile` é só léxico (pega `..`, outra pasta, UNC); um
+ * symlink/junction dentro de downloads apontando para fora passaria. Aqui
+ * compara-se o `realpath` do alvo com o `realpath` da raiz. `null` = recusar.
+ */
+function resolverArquivoRealDeDownload(raiz: string, filePath: unknown): string | null {
+    const lexical = resolveDownloadFile(raiz, filePath);
+    if (!lexical) return null;
+    try {
+        const real = fs.realpathSync(lexical);
+        const raizReal = fs.realpathSync(raiz);
+        if (!isInside(path.resolve(raizReal), real)) return null;
+        return fs.statSync(real).isFile() ? real : null;
+    } catch {
+        return null; // não existe
     }
 }
 
@@ -719,12 +739,17 @@ export function setupDownloadHandlers() {
     });
 
     // Open file in default player (VLC, Windows Media Player, etc.)
+    // O caminho vem do renderer: sem confinar, um renderer comprometido
+    // mandaria um .exe/.bat/.lnk qualquer do disco e o SO o executaria.
     ipcMain.handle('download:open-file', async (_, filePath: string) => {
         try {
-            if (!filePath || !fs.existsSync(filePath)) {
+            const alvo = resolverArquivoRealDeDownload(getDownloadsPath(), filePath);
+            if (!alvo) {
+                log.warn('[Download] open-file recusado, fora da pasta de downloads');
                 return { success: false, error: 'File not found' };
             }
-            shell.openPath(filePath);
+            const erro = await shell.openPath(alvo);
+            if (typeof erro === 'string' && erro) return { success: false, error: erro };
             return { success: true };
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) };
