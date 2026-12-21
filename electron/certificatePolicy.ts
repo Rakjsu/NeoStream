@@ -479,5 +479,5 @@ export function setupCertificateErrorHandler() {
                 }
             })
         })
-    })
+    }).catch((error: unknown) => log.error('[cert] falha ao registrar onHeadersReceived:', error))
 }

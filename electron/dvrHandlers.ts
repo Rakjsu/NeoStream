@@ -5,7 +5,7 @@ import type { Readable, Writable } from 'stream'
 import path from 'path'
 import fs from 'fs'
 import log from './logger'
-import { recordingFilename, buildRecordingArgs, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
 import { resolveFfmpegPath } from './ffmpegPath'
 import { getErrorMessage } from './errorMessage'
 import { isInside } from './downloadPaths'
@@ -19,6 +19,10 @@ interface ActiveRecording {
     /** stdin (pra mandar o 'q') e stderr (progresso) em pipe; stdout é 'ignore'. */
     proc: ChildProcessByStdio<Writable, null, Readable>
     graceTimer?: ReturnType<typeof setTimeout>
+    /** Quando o relógio da gravação (seconds) avançou pela última vez. */
+    lastAdvanceAt: number
+    /** Vigia de stream parado (ver dvr:start). */
+    watchdog?: ReturnType<typeof setInterval>
 }
 
 const active = new Map<string, ActiveRecording>()
@@ -63,6 +67,10 @@ function finalizeRecording(rec: ActiveRecording, code: number | null, extra?: { 
     if (rec.graceTimer) {
         clearTimeout(rec.graceTimer)
         rec.graceTimer = undefined
+    }
+    if (rec.watchdog) {
+        clearInterval(rec.watchdog)
+        rec.watchdog = undefined
     }
     if (!active.delete(rec.id)) return
     rememberFinished(rec)
@@ -153,7 +161,13 @@ export function setupDvrHandlers() {
 
             const dir = recordingsDir()
             fs.mkdirSync(dir, { recursive: true })
-            const file = path.join(dir, recordingFilename(data.channelName, new Date()))
+            // Mesmo canal no mesmo minuto = mesmo nome; sem isto o `-y` do ffmpeg
+            // sobrescreve a gravação que já está rodando (ou a já pronta).
+            const file = uniqueRecordingFile(
+                path.join(dir, recordingFilename(data.channelName, new Date())),
+                (candidate) => fs.existsSync(candidate)
+                    || Array.from(active.values()).some(r => isSameRecordingFile(r.file, candidate)),
+            )
 
             const proc = spawn(ffmpeg, buildRecordingArgs(data.url, file), {
                 windowsHide: true,
@@ -161,7 +175,7 @@ export function setupDvrHandlers() {
             })
 
             const id = `rec_${nextId++}`
-            const rec: ActiveRecording = { id, channelName: data.channelName, file, startedAt: Date.now(), seconds: 0, proc }
+            const rec: ActiveRecording = { id, channelName: data.channelName, file, startedAt: Date.now(), seconds: 0, lastAdvanceAt: Date.now(), proc }
             active.set(id, rec)
             log.info(`[DVR] Recording started (${id}): ${data.channelName} -> ${file}`)
 
@@ -182,10 +196,25 @@ export function setupDvrHandlers() {
             proc.stderr.on('data', (chunk: Buffer) => {
                 const secs = parseFfmpegTime(chunk.toString())
                 if (secs !== null && active.has(id)) {
+                    if (secs > rec.seconds) rec.lastAdvanceAt = Date.now()
                     rec.seconds = secs
                     broadcast('dvr:progress', { id, seconds: secs })
                 }
             })
+
+            // Conexão parada (aberta mas sem dados): o ffmpeg não morre sozinho e
+            // a gravação ficaria "gravando" pra sempre. Se o relógio não avança,
+            // pede o 'q', mata se ele não atender e avisa o erro.
+            rec.watchdog = setInterval(() => {
+                if (!active.has(id) || !isRecordingStalled(rec.lastAdvanceAt, Date.now())) return
+                log.warn(`[DVR] Recording ${id} stalled — stopping`)
+                askFfmpegToFinish(rec)
+                setTimeout(() => {
+                    try { rec.proc.kill('SIGKILL') } catch { /* already gone */ }
+                }, 4000)
+                finalizeRecording(rec, null, { error: 'stream parou' })
+            }, RECORDING_STALL_CHECK_MS)
+            rec.watchdog.unref?.()
 
             proc.on('close', (code) => {
                 log.info(`[DVR] Recording ${id} closed (code ${code})`)
@@ -437,6 +466,7 @@ export function setupDvrHandlers() {
         // o segundo before-quit (do app.quit() abaixo) passa direto.
         active.clear()
         for (const rec of pending) {
+            if (rec.watchdog) clearInterval(rec.watchdog)
             askFfmpegToFinish(rec)
         }
         let remaining = pending.length

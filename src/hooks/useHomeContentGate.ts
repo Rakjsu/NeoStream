@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { indexedDBCache } from '../services/indexedDBCache';
 import { parentalService } from '../services/parentalService';
-import { asList } from '../utils/catalogPayload';
+import { categoriasAdultas } from '../services/categoriasAdultas';
 import {
-    isCategoryNameBlocked,
     isContentGateOff,
     isItemVisibleUnderGate,
     shouldBlockAdultCategories,
@@ -64,34 +63,10 @@ export function descreverItemDaHome(item: ItemBrutoDaHome, fileira: FileiraDaHom
     };
 }
 
-const CANAL_DE_CATEGORIAS: Record<TipoDoItem, string> = {
-    movie: 'categories:get-vod',
-    series: 'categories:get-series',
-};
-
 interface PortaoCarregado {
     blocked: Record<TipoDoItem, Set<string>>;
     hidden: Record<TipoDoItem, Set<string>>;
     ratings: Record<TipoDoItem, Map<string, string | null>>;
-}
-
-/**
- * Categorias adultas de um tipo. LANÇA quando o provedor não responde direito:
- * quem chama transforma isso em portão fechado, porque devolver conjunto vazio
- * aqui liberaria a categoria inteira em silêncio — que é exatamente o furo que
- * a TV ao vivo tem hoje.
- */
-async function categoriasBloqueadas(tipo: TipoDoItem): Promise<Set<string>> {
-    const resultado = await window.ipcRenderer.invoke(CANAL_DE_CATEGORIAS[tipo]) as {
-        success?: boolean;
-        data?: unknown;
-    };
-    if (!resultado?.success) throw new Error(`${CANAL_DE_CATEGORIAS[tipo]} falhou`);
-    const bloqueadas = new Set<string>();
-    asList<{ category_id: string; category_name: string }>(resultado.data).forEach(cat => {
-        if (isCategoryNameBlocked(cat.category_name)) bloqueadas.add(String(cat.category_id));
-    });
-    return bloqueadas;
 }
 
 export function useHomeContentGate(isKidsProfile: boolean): (item: ItemDaHome) => boolean {
@@ -120,7 +95,7 @@ export function useHomeContentGate(isKidsProfile: boolean): (item: ItemDaHome) =
                 // Categorias primeiro e SEM rede de segurança: se falharem, o
                 // `catch` lá embaixo deixa `portao` nulo e nada aparece.
                 const [blockedMovie, blockedSeries] = shouldBlockAdultCategories(state)
-                    ? await Promise.all([categoriasBloqueadas('movie'), categoriasBloqueadas('series')])
+                    ? await Promise.all([categoriasAdultas('movie'), categoriasAdultas('series')])
                     : [new Set<string>(), new Set<string>()];
 
                 // Ocultos e notas em cache são refinamentos: a falta deles não

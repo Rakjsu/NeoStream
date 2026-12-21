@@ -154,7 +154,7 @@ async function downloadToFile(
         emit(true)
     } catch (error) {
         file.destroy()
-        try { reader.cancel() } catch { /* stream already done */ }
+        try { reader.cancel().catch(() => { /* stream already done */ }) } catch { /* stream already done */ }
         throwIfAborted(signal)
         if (error instanceof InstallError) throw error
         throw new InstallError('network', `download interrupted: ${getErrorMessage(error)}`)

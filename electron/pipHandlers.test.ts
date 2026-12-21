@@ -58,8 +58,8 @@ const estado = vi.hoisted(() => {
         setBounds() { /* noop */ }
         setAlwaysOnTop() { /* noop */ }
         moveTop() { /* noop */ }
-        loadURL() { /* noop */ }
-        loadFile() { /* noop */ }
+        loadURL() { return Promise.resolve() }
+        loadFile() { return Promise.resolve() }
         show() { /* noop */ }
         focus() { /* noop */ }
         setMenuBarVisibility() { /* noop */ }

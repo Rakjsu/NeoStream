@@ -129,15 +129,23 @@ export function ListaDeEpisodios({
                                 const pct = state?.pct ?? 0;
                                 return (
                                     <div key={ep.id || (epStart + index)} onClick={() => setSelectedEpisode(epNum)}
+                                        data-testid="ficha-episodio"
                                         style={{ position: 'relative', display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, cursor: 'pointer',
                                             background: isSelected ? 'linear-gradient(135deg, rgba(var(--ns-accent-rgb), 0.2), rgba(var(--ns-accent-grad-to-rgb), 0.15))' : 'transparent',
                                             border: isSelected ? '1px solid rgba(var(--ns-accent-rgb), 0.4)' : '1px solid transparent', opacity: isWatched ? 0.6 : 1, transition: 'all 0.2s' }}>
+                                        {/* Botao de verdade: Tab chega, Enter/Espaco selecionam. O clique do mouse na linha inteira continua no div. */}
+                                        <button
+                                            type="button"
+                                            aria-current={isSelected ? 'true' : undefined}
+                                            style={{ display: 'flex', alignItems: 'center', gap: 12, flex: 1, minWidth: 0, padding: 0, margin: 0, border: 'none', background: 'none', font: 'inherit', color: 'inherit', textAlign: 'left', cursor: 'pointer' }}
+                                        >
                                         <span style={{ width: 32, height: 32, borderRadius: 8, flexShrink: 0, background: isWatched ? 'linear-gradient(135deg, #10b981, #059669)' : 'rgba(var(--ns-accent-rgb), 0.3)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: 'white' }}>
                                             {isWatched ? '✓' : epNum}
                                         </span>
                                         <span style={{ fontSize: 13, color: 'white', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                             {getEpisodeTitle(ep)}
                                         </span>
+                                        </button>
                                         <button
                                             onClick={(e) => {
                                                 e.stopPropagation();

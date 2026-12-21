@@ -518,10 +518,8 @@ async function getGroupIndex(
     return build
 }
 
-export function setupIpcHandlers() {
-    // Legacy single `auth` entry → multi-playlist model (one-time, idempotent).
-    migratePlaylistsOnStartup()
-
+/** Janela, link externo e log do renderer. */
+function registrarJanelaHandlers() {
     // Open a URL in the OS browser (never inside the app). Restricted to
     // https so renderer bugs can't shell out to arbitrary protocols.
     ipcMain.handle('shell:open-external', (_e, { url }: { url?: string }) => {
@@ -585,7 +583,10 @@ export function setupIpcHandlers() {
         // Simply check if we have saved bounds (meaning we're in custom maximized state)
         return savedWindowBounds !== null
     })
+}
 
+/** Cadastro de listas (Xtream, M3U, arquivo, Stalker, celular) e login. */
+function registrarPlaylistsCadastroHandlers() {
     ipcMain.handle('auth:login', async (_, { url, username, password, name }) => {
         try {
             const client = new XtreamClient(url, username, password)
@@ -608,19 +609,6 @@ export function setupIpcHandlers() {
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) }
         }
-    })
-
-    // ---- Multi-playlist management -------------------------------------
-
-    ipcMain.handle('playlists:list', () => {
-        return { success: true, playlists: listPublicPlaylists() }
-    })
-
-    // Synchronous-ish read of the active playlist id. The renderer namespaces
-    // per-profile user-state (favorites / watch progress) by it so stream ids
-    // from different providers don't bleed across playlists.
-    ipcMain.handle('playlists:get-active-id', () => {
-        return { id: getActivePlaylistIdPublic() }
     })
 
     // 🔗 Ecosystem: accounts from a NeoStream Mobile backup → saved playlists.
@@ -787,6 +775,22 @@ export function setupIpcHandlers() {
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) }
         }
+    })
+}
+
+/** Listar, trocar, remover, renomear e editar listas. */
+function registrarPlaylistsGestaoHandlers() {
+    // ---- Multi-playlist management -------------------------------------
+
+    ipcMain.handle('playlists:list', () => {
+        return { success: true, playlists: listPublicPlaylists() }
+    })
+
+    // Synchronous-ish read of the active playlist id. The renderer namespaces
+    // per-profile user-state (favorites / watch progress) by it so stream ids
+    // from different providers don't bleed across playlists.
+    ipcMain.handle('playlists:get-active-id', () => {
+        return { id: getActivePlaylistIdPublic() }
     })
 
     ipcMain.handle('playlists:switch', async (_, { id }) => {
@@ -957,7 +961,10 @@ export function setupIpcHandlers() {
             return { success: false, error: getErrorMessage(error) }
         }
     })
+}
 
+/** Sessao, credenciais e certificados. */
+function registrarContaHandlers() {
     ipcMain.handle('auth:check', () => {
         const auth = store.get('auth')
         if (auth.url && auth.username && auth.password) {
@@ -1016,7 +1023,10 @@ export function setupIpcHandlers() {
     ipcMain.handle('security:forget-trusted-certificate-domains', () => {
         return { success: true, settings: forgetTrustedCertificateDomains() }
     })
+}
 
+/** Catalogo (contagens, streams e categorias). */
+function registrarCatalogoHandlers() {
     // Get content counts
     /**
      * Quantos canais/filmes/séries a lista tem (cartões da Home e resumo do
@@ -1092,7 +1102,10 @@ export function setupIpcHandlers() {
             return { success: false, error: getErrorMessage(error) }
         }
     })
+}
 
+/** Guia de programacao (EPG). */
+function registrarEpgHandlers() {
     // Fetch EPG from mi.tv async API (returns pre-rendered content)
     ipcMain.handle('epg:fetch-mitv', async (_, channelSlug: string) => {
         try {
@@ -1198,7 +1211,10 @@ export function setupIpcHandlers() {
             return { success: false, error: getErrorMessage(error) }
         }
     })
+}
 
+/** URLs de reproducao, info de serie e timeshift. */
+function registrarUrlsDeReproducaoHandlers() {
     ipcMain.handle('streams:get-vod-url', async (_, { streamId, container }) => {
         try {
             const auth = store.get('auth')
@@ -1421,7 +1437,10 @@ export function setupIpcHandlers() {
             return { success: false, error: getErrorMessage(error) }
         }
     })
+}
 
+/** OpenSubtitles, legendas em arquivo e captura de quadro. */
+function registrarLegendasHandlers() {
     // The user's OpenSubtitles credentials (Configurações → APIs). Values come
     // back as saved so the form can prefill — this is the user's own machine
     // and their own account.
@@ -1510,31 +1529,6 @@ export function setupIpcHandlers() {
         }
     })
 
-    // Save a user-data backup JSON to a file chosen by the user
-    ipcMain.handle('backup:save-file', async (_, { json }: { json: string }) => {
-        try {
-            const date = new Date().toISOString().slice(0, 10)
-            const result = await dialog.showSaveDialog({
-                title: 'Save backup',
-                defaultPath: `neostream-backup-${date}.json`,
-                filters: [{ name: 'JSON', extensions: ['json'] }]
-            })
-
-            if (result.canceled || !result.filePath) {
-                return { success: false, canceled: true }
-            }
-
-            const fs = await import('fs/promises')
-            await fs.writeFile(result.filePath, json, 'utf-8')
-            log.info('[Backup] Saved to', result.filePath)
-            return { success: true, path: result.filePath }
-        } catch (error: unknown) {
-            log.error('[Backup] Save error:', getErrorMessage(error))
-            return { success: false, error: getErrorMessage(error) }
-        }
-    })
-
-
     // 📸 Player frame capture: the renderer draws the current <video> frame
     // on a canvas; main shows the save dialog and writes the PNG bytes.
     ipcMain.handle('player:save-frame', async (_, { dataUrl, name }: { dataUrl?: string; name?: string }) => {
@@ -1617,6 +1611,33 @@ export function setupIpcHandlers() {
             return { success: false, error: String(error) }
         }
     })
+}
+
+/** Backup e restauracao. */
+function registrarBackupHandlers() {
+    // Save a user-data backup JSON to a file chosen by the user
+    ipcMain.handle('backup:save-file', async (_, { json }: { json: string }) => {
+        try {
+            const date = new Date().toISOString().slice(0, 10)
+            const result = await dialog.showSaveDialog({
+                title: 'Save backup',
+                defaultPath: `neostream-backup-${date}.json`,
+                filters: [{ name: 'JSON', extensions: ['json'] }]
+            })
+
+            if (result.canceled || !result.filePath) {
+                return { success: false, canceled: true }
+            }
+
+            const fs = await import('fs/promises')
+            await fs.writeFile(result.filePath, json, 'utf-8')
+            log.info('[Backup] Saved to', result.filePath)
+            return { success: true, path: result.filePath }
+        } catch (error: unknown) {
+            log.error('[Backup] Save error:', getErrorMessage(error))
+            return { success: false, error: getErrorMessage(error) }
+        }
+    })
 
     // Load a user-data backup JSON from a file chosen by the user
     ipcMain.handle('backup:load-file', async () => {
@@ -1665,6 +1686,35 @@ export function setupIpcHandlers() {
         return json ? { ok: true, json } : { ok: false }
     })
 
+    // Full playlist entries for the backup file (passwords included — the
+    // renderer immediately encodes them into the payload it writes to disk).
+    ipcMain.handle('backup:export-playlists', () => {
+        try {
+            return { success: true, playlists: exportPlaylistsForBackup() }
+        } catch (error: unknown) {
+            return { success: false, error: getErrorMessage(error) }
+        }
+    })
+
+    // Restore playlists from a backup (no provider validation — may be offline).
+    // `activateIfNone` só vem do primeiro acesso (Welcome): sem playlist ativa,
+    // a primeira do arquivo vira a ativa — senão o boot cai no /login (D079).
+    ipcMain.handle('backup:import-playlists', (_, { playlists, activateIfNone }: { playlists: PlaylistBackupEntry[]; activateIfNone?: boolean }) => {
+        try {
+            const { imported, idMap } = importPlaylistsFromBackup(
+                Array.isArray(playlists) ? playlists : [],
+                { activateIfNone: activateIfNone === true }
+            )
+            return { success: true, imported, idMap }
+        } catch (error: unknown) {
+            log.error('[Backup] Playlist import error:', getErrorMessage(error))
+            return { success: false, error: getErrorMessage(error) }
+        }
+    })
+}
+
+/** Diagnostico de URLs e saude do provedor. */
+function registrarDiagnosticoHandlers() {
     // 🩺 Verificador de favoritos: sonda uma lista de URLs de stream (GET com
     // o corpo destruído na hora — o 1º byte basta) e devolve vivo/morto por
     // id. Roda aqui no main pra não esbarrar em CORS no renderer.
@@ -1832,32 +1882,22 @@ export function setupIpcHandlers() {
             : null
         return { success: true, results, speed }
     })
+}
 
-    // Full playlist entries for the backup file (passwords included — the
-    // renderer immediately encodes them into the payload it writes to disk).
-    ipcMain.handle('backup:export-playlists', () => {
-        try {
-            return { success: true, playlists: exportPlaylistsForBackup() }
-        } catch (error: unknown) {
-            return { success: false, error: getErrorMessage(error) }
-        }
-    })
+export function setupIpcHandlers() {
+    // Legacy single `auth` entry → multi-playlist model (one-time, idempotent).
+    migratePlaylistsOnStartup()
 
-    // Restore playlists from a backup (no provider validation — may be offline).
-    // `activateIfNone` só vem do primeiro acesso (Welcome): sem playlist ativa,
-    // a primeira do arquivo vira a ativa — senão o boot cai no /login (D079).
-    ipcMain.handle('backup:import-playlists', (_, { playlists, activateIfNone }: { playlists: PlaylistBackupEntry[]; activateIfNone?: boolean }) => {
-        try {
-            const { imported, idMap } = importPlaylistsFromBackup(
-                Array.isArray(playlists) ? playlists : [],
-                { activateIfNone: activateIfNone === true }
-            )
-            return { success: true, imported, idMap }
-        } catch (error: unknown) {
-            log.error('[Backup] Playlist import error:', getErrorMessage(error))
-            return { success: false, error: getErrorMessage(error) }
-        }
-    })
+    registrarJanelaHandlers()
+    registrarPlaylistsCadastroHandlers()
+    registrarPlaylistsGestaoHandlers()
+    registrarContaHandlers()
+    registrarCatalogoHandlers()
+    registrarEpgHandlers()
+    registrarUrlsDeReproducaoHandlers()
+    registrarLegendasHandlers()
+    registrarBackupHandlers()
+    registrarDiagnosticoHandlers()
 
     // Provider EPG (xmltv.php / get_simple_data_table) handlers
     setupProviderEpgHandlers()

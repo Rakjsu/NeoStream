@@ -222,3 +222,24 @@ describe('isLiveChannelVisible (o portão de um canal ao vivo)', () => {
         )).toBe(false)
     })
 })
+
+describe('N013 - nome de categoria numérico/null', () => {
+    it('isCategoryNameBlocked não estoura e não bloqueia o que não casa', () => {
+        expect(isCategoryNameBlocked(18)).toBe(false)
+        expect(isCategoryNameBlocked(null)).toBe(false)
+        expect(isCategoryNameBlocked(undefined)).toBe(false)
+    })
+
+    it('isCategoryNameKidsAllowed não estoura e não libera nada', () => {
+        expect(isCategoryNameKidsAllowed(24)).toBe(false)
+        expect(isCategoryNameKidsAllowed(null)).toBe(false)
+    })
+})
+
+describe('N013 - normalizeContentName com nome numérico/null', () => {
+    it('não estoura e vira texto', () => {
+        expect(normalizeContentName(2012)).toBe('2012')
+        expect(normalizeContentName(null)).toBe('')
+        expect(normalizeContentName(undefined)).toBe('')
+    })
+})

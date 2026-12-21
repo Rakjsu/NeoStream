@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import { profileService } from '../services/profileService';
 import type { Profile } from '../types/profile';
 import { CreateProfileModal } from './CreateProfileModal';
+import { ModalBase } from './ModalBase';
 import { X, Edit2, Trash2, Plus, Lock, Check } from 'lucide-react';
 import { useLanguage } from '../services/languageService';
 import { bloqueioParaApagar, chaveDoBloqueio, exigePinParaMexer } from '../services/protecaoDePerfil';
@@ -269,7 +270,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
     return (
         <>
             <style>{profileManagerStyles}</style>
-            <div className="profile-manager-overlay">
+            <ModalBase className="profile-manager-overlay" aoFechar={onClose} rotulo={t('profile', 'manageProfiles')}>
                 {/* Animated Background */}
                 <div className="pm-backdrop">
                     <div className="pm-orb pm-orb-1" />
@@ -387,7 +388,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                         </button>
                     )}
                 </div>
-            </div>
+            </ModalBase>
 
             {/* Create Profile Modal */}
             {showCreateModal && (
@@ -399,7 +400,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
 
             {/* Edit Profile Modal */}
             {editingProfile && (
-                <div className="pm-modal-overlay" onClick={() => setEditingProfile(null)}>
+                <ModalBase className="pm-modal-overlay" aoFechar={() => setEditingProfile(null)} aoClicarFora={() => setEditingProfile(null)} rotulo={t('profile', 'editProfile')}>
                     <div className="pm-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="pm-modal-header">
                             <span className="pm-modal-icon">✏️</span>
@@ -482,12 +483,12 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                             </button>
                         </div>
                     </div>
-                </div>
+                </ModalBase>
             )}
 
             {/* Delete Confirmation Modal */}
             {deleteConfirm && (
-                <div className="pm-modal-overlay" onClick={() => setDeleteConfirm(null)}>
+                <ModalBase className="pm-modal-overlay" aoFechar={() => setDeleteConfirm(null)} aoClicarFora={() => setDeleteConfirm(null)} rotulo={t('profile', 'deleteProfile')}>
                     <div className="pm-modal pm-modal-delete" onClick={(e) => e.stopPropagation()}>
                         <div className="pm-modal-header">
                             <span className="pm-modal-icon danger">🗑️</span>
@@ -510,12 +511,12 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                             </button>
                         </div>
                     </div>
-                </div>
+                </ModalBase>
             )}
 
             {/* PIN Verification Modal */}
             {pendingActivation && (
-                <div className="pm-pin-overlay" onClick={() => setPendingActivation(null)}>
+                <ModalBase className="pm-pin-overlay" aoFechar={() => setPendingActivation(null)} aoClicarFora={() => setPendingActivation(null)} rotulo={t('profile', 'enterPin')}>
                     <div className="pm-pin-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="pm-pin-header">
                             <span className="pm-pin-icon">🔐</span>
@@ -575,12 +576,12 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                             </button>
                         </div>
                     </div>
-                </div>
+                </ModalBase>
             )}
 
             {/* Delete PIN Verification Modal */}
             {pendingDelete && (
-                <div className="pm-pin-overlay" onClick={() => setPendingDelete(null)}>
+                <ModalBase className="pm-pin-overlay" aoFechar={() => setPendingDelete(null)} aoClicarFora={() => setPendingDelete(null)} rotulo={t('profile', 'enterPinToDelete')}>
                     <div className="pm-pin-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="pm-pin-header">
                             <span className="pm-pin-icon">🗑️</span>
@@ -641,12 +642,12 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                             </button>
                         </div>
                     </div>
-                </div>
+                </ModalBase>
             )}
 
             {/* Edit PIN Modal */}
             {showEditPin && editingProfile && (
-                <div className="pm-pin-overlay" onClick={() => setShowEditPin(false)}>
+                <ModalBase className="pm-pin-overlay" aoFechar={() => setShowEditPin(false)} aoClicarFora={() => setShowEditPin(false)} rotulo={t('profile', 'enterPin')}>
                     <div className="pm-pin-modal" onClick={(e) => e.stopPropagation()}>
                         <div className="pm-pin-header">
                             <span className="pm-pin-icon">🔑</span>
@@ -733,7 +734,7 @@ export function ProfileManager({ onClose }: ProfileManagerProps) {
                             </button>
                         </div>
                     </div>
-                </div>
+                </ModalBase>
             )}
 
             {/* Fica por ultimo no fragmento e com z-index acima dos modais

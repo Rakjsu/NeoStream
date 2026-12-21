@@ -33,10 +33,22 @@ interface Entrada {
     programs: GuiaEpgProgram[];
     /** Quando a busca resolveu (Date.now()). */
     at: number;
+    /** Nome do canal quando foi buscado (a busca do guia ainda usa o nome). */
+    name: string;
+    /** A busca falhou: `programs` é [] só para o guia não ficar tentando. */
+    falhou: boolean;
 }
 
-const epgCache = new Map<string, Entrada>();
-const epgPending = new Map<string, Promise<GuiaEpgProgram[]>>();
+/** Teto de canais guardados; passou disso sai o menos usado (LRU). */
+export const MAX_EPG_CACHE = 3000;
+/** Idade máxima de um EPG bom quando quem pede não diz `maxAgeMs`. */
+export const EPG_IDADE_PADRAO_MS = 30 * 60 * 1000;
+/** Uma falha só vale "sem programação" por pouco tempo, depois tenta de novo. */
+export const EPG_FALHA_TTL_MS = 5 * 60 * 1000;
+
+// Chave = stream_id: dois canais com o mesmo nome (HD/SD, regiões) não dividem entrada.
+const epgCache = new Map<number, Entrada>();
+const epgPending = new Map<number, Promise<GuiaEpgProgram[]>>();
 let epgInFlight = 0;
 const epgWaiters: Array<() => void> = [];
 
@@ -53,30 +65,51 @@ function releaseEpgSlot(): void {
     if (next) next();
 }
 
+function entradaValida(entrada: Entrada, maxAgeMs?: number): boolean {
+    const idade = Date.now() - entrada.at;
+    if (entrada.falhou) return idade <= EPG_FALHA_TTL_MS;
+    return idade <= (maxAgeMs ?? EPG_IDADE_PADRAO_MS);
+}
+
+function guardar(id: number, entrada: Entrada): void {
+    epgCache.delete(id); // reinsere no fim = mais recente
+    epgCache.set(id, entrada);
+    while (epgCache.size > MAX_EPG_CACHE) {
+        const maisAntigo = epgCache.keys().next().value;
+        if (maisAntigo === undefined) break;
+        epgCache.delete(maisAntigo);
+    }
+}
+
 /** Programas já em cache para o canal (sem buscar nada). */
-export function epgEmCache(channelName: string): GuiaEpgProgram[] | undefined {
-    return epgCache.get(channelName)?.programs;
+export function epgEmCache(channel: Pick<GuiaEpgCanal, 'stream_id'>): GuiaEpgProgram[] | undefined {
+    const entrada = epgCache.get(channel.stream_id);
+    if (!entrada || !entradaValida(entrada)) return undefined;
+    return entrada.programs;
 }
 
 /** Cópia do cache inteiro (nome do canal → programas), para a busca do guia. */
 export function snapshotEpgCache(): Map<string, GuiaEpgProgram[]> {
     const out = new Map<string, GuiaEpgProgram[]>();
-    for (const [name, entrada] of epgCache) out.set(name, entrada.programs);
+    for (const entrada of epgCache.values()) {
+        if (!entrada.falhou) out.set(entrada.name, entrada.programs);
+    }
     return out;
 }
 
 /**
  * EPG de um canal: do cache quando existe (e, com `maxAgeMs`, quando ainda é
- * recente), senão uma busca que passa pelo limitador. Pedidos simultâneos do
+ * recente; falha só vale por alguns minutos), senão uma busca que passa pelo limitador. Pedidos simultâneos do
  * mesmo canal compartilham a mesma promessa.
  */
 export function loadChannelEpg(
     channel: GuiaEpgCanal,
     opts: { maxAgeMs?: number } = {}
 ): Promise<GuiaEpgProgram[]> {
-    const key = channel.name;
+    const key = channel.stream_id;
     const cached = epgCache.get(key);
-    if (cached && (opts.maxAgeMs === undefined || Date.now() - cached.at <= opts.maxAgeMs)) {
+    if (cached && entradaValida(cached, opts.maxAgeMs)) {
+        guardar(key, cached); // uso recente
         return Promise.resolve(cached.programs);
     }
 
@@ -86,10 +119,10 @@ export function loadChannelEpg(
             await acquireEpgSlot();
             try {
                 const programs = await epgService.fetchChannelEPG(channel.epg_channel_id || '', channel.name, channel.stream_id);
-                epgCache.set(key, { programs, at: Date.now() });
+                guardar(key, { programs, at: Date.now(), name: channel.name, falhou: false });
                 return programs;
             } catch {
-                epgCache.set(key, { programs: [], at: Date.now() });
+                guardar(key, { programs: [], at: Date.now(), name: channel.name, falhou: true });
                 return [];
             } finally {
                 releaseEpgSlot();

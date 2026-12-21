@@ -75,19 +75,34 @@ describe('useHls: a trava de inicialização é por ELEMENTO, não por fonte', (
         expect(principal.src).toBe(FONTE);
     });
 
-    it('o MESMO elemento dentro da janela de 500 ms é pulado', () => {
+    it('o MESMO elemento e a MESMA fonte dentro de 500 ms é pulado (Strict Mode)', () => {
         // A razão de a trava existir: o efeito re-roda em rajada (double-invoke)
-        // e a segunda passada não pode desmontar/remontar a fonte por baixo de
-        // quem já está tocando.
+        // com a mesma fonte, e a segunda passada não pode remontar o stream.
         const video = document.createElement('video');
+        const loadSpy = vi.spyOn(video, 'load');
 
         act(() => { root.render(<Player src={FONTE} video={video} />); });
         expect(video.src).toBe(FONTE);
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(100); });
+        const antes = loadSpy.mock.calls.length;
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
 
-        // 200 ms depois o efeito roda de novo (a fonte mudou) — e é ignorado.
-        act(() => { vi.advanceTimersByTime(200); });
+        expect(loadSpy.mock.calls.length).toBe(antes);
+        expect(video.src).toBe(FONTE);
+    });
+
+    it('trocar de fonte no mesmo elemento em menos de 500 ms NÃO é pulado (N024)', () => {
+        const video = document.createElement('video');
+
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+        act(() => { vi.advanceTimersByTime(100); });
         act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
+        expect(video.src).toBe(OUTRA_FONTE);
 
+        act(() => { vi.advanceTimersByTime(100); });
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
         expect(video.src).toBe(FONTE);
     });
 
@@ -101,6 +116,42 @@ describe('useHls: a trava de inicialização é por ELEMENTO, não por fonte', (
         act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
 
         expect(video.src).toBe(OUTRA_FONTE);
+    });
+
+    it('a MESMA fonte depois de 500 ms volta a inicializar (a janela vale)', () => {
+        const video = document.createElement('video');
+        const loadSpy = vi.spyOn(video, 'load');
+
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(600); });
+        const antes = loadSpy.mock.calls.length;
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+
+        expect(loadSpy.mock.calls.length).toBeGreaterThan(antes);
+    });
+
+    it('o timer de limpeza velho não apaga a marca de uma troca mais nova (N024)', () => {
+        const video = document.createElement('video');
+        const loadSpy = vi.spyOn(video, 'load');
+
+        act(() => { root.render(<Player src={FONTE} video={video} />); });
+        act(() => { vi.advanceTimersByTime(900); });
+        act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); }); // timer velho vence em t=1900
+        act(() => { vi.advanceTimersByTime(900); });
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(0); });
+        // marca de OUTRA_FONTE tem 900 ms; reinicializa e fica nova (t=1800)
+        act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
+        act(() => { root.unmount(); });
+        root = createRoot(container);
+        act(() => { vi.advanceTimersByTime(150); }); // t=1950: timer velho (1900) já disparou
+        const antes = loadSpy.mock.calls.length;
+        act(() => { root.render(<Player src={OUTRA_FONTE} video={video} />); });
+
+        expect(loadSpy.mock.calls.length).toBe(antes); // mesma fonte a 150 ms: pulada
     });
 
     it('a marca de um elemento não tranca o outro', () => {

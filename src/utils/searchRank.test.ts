@@ -250,3 +250,18 @@ describe('rankItems: custo de normalização', () => {
         expect(pronto).toEqual(cru)
     })
 });
+
+describe('N013 - provedor que manda número/null no nome', () => {
+    it('normalizeForSearch e scoreMatch não estouram', () => {
+        expect(normalizeForSearch(2019)).toBe('2019')
+        expect(normalizeForSearch(null)).toBe('')
+        expect(normalizeForSearch(undefined)).toBe('')
+        expect(scoreMatch('2019', 2019 as unknown as string)).toBeGreaterThan(0)
+    })
+
+    it('rankItems acha o item de nome numérico e ignora o null', () => {
+        const itens = [{ n: 300 }, { n: null }, { n: 'Outro' }]
+        const r = rankItems(itens, '300', i => i.n as unknown as string, 10)
+        expect(r).toEqual([{ n: 300 }])
+    })
+})

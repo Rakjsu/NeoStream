@@ -5,7 +5,7 @@ import { searchMovieByName, searchSeriesByName, isKidsFriendly } from '../servic
 import { infantilPodeAbrir } from '../services/liberacaoInfantil';
 import { useLanguage } from '../services/languageService';
 
-import { asList } from '../utils/catalogPayload';
+import { categoriasAdultas } from '../services/categoriasAdultas';
 import {
     BLOCKED_CATEGORY_PATTERNS,
     isCategoryNameBlocked,
@@ -51,6 +51,7 @@ export function useContentFiltering<T>({
 }: UseContentFilteringOptions<T>) {
     const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
     const [blockedCategoryIds, setBlockedCategoryIds] = useState<Set<string>>(new Set());
+    const [categoriesFailed, setCategoriesFailed] = useState(false);
     const [checkingItem, setCheckingItem] = useState<string | null>(null);
     const [blockMessage, setBlockMessage] = useState<string | null>(null);
     const [cachedRatings, setCachedRatings] = useState<Map<string, string | null>>(new Map());
@@ -99,32 +100,26 @@ export function useContentFiltering<T>({
     // Fetch blocked category IDs for Kids profile OR Parental Control
     useEffect(() => {
         const fetchBlockedCategories = async () => {
+            const parentalConfig = parentalService.getConfig();
+            const shouldBlockCategories = shouldBlockAdultCategories({
+                isKidsProfile,
+                parentalEnabled: parentalConfig.enabled,
+                blockAdultCategories: parentalConfig.blockAdultCategories,
+                sessionUnlocked: parentalService.isSessionUnlocked(),
+            });
+            if (!shouldBlockCategories) {
+                setBlockedCategoryIds(new Set());
+                setCategoriesFailed(false);
+                return;
+            }
             try {
-                const channel = contentType === 'series' ? 'categories:get-series' : 'categories:get-vod';
-                const result = await window.ipcRenderer.invoke(channel);
-                if (result.success) {
-                    const parentalConfig = parentalService.getConfig();
-                    const shouldBlockCategories = shouldBlockAdultCategories({
-                        isKidsProfile,
-                        parentalEnabled: parentalConfig.enabled,
-                        blockAdultCategories: parentalConfig.blockAdultCategories,
-                        sessionUnlocked: parentalService.isSessionUnlocked(),
-                    });
-
-                    if (shouldBlockCategories) {
-                        const blockedIds = new Set<string>();
-                        asList<{ category_id: string; category_name: string }>(result.data).forEach((cat) => {
-                            if (isCategoryNameBlocked(cat.category_name)) {
-                                blockedIds.add(cat.category_id);
-                            }
-                        });
-                        setBlockedCategoryIds(blockedIds);
-                    } else {
-                        setBlockedCategoryIds(new Set());
-                    }
-                }
+                setBlockedCategoryIds(await categoriasAdultas(contentType));
+                setCategoriesFailed(false);
             } catch (err) {
                 console.error('Failed to fetch categories for filter:', err);
+                // Nao saber quais categorias sao adultas NAO libera a grade:
+                // com filtro valendo, esconde tudo (como a Home ja faz).
+                setCategoriesFailed(true);
             }
         };
         fetchBlockedCategories();
@@ -135,6 +130,7 @@ export function useContentFiltering<T>({
     // a MESMA função antes de mandar catálogo pro celular.
     const isItemVisible = (item: T): boolean => {
         const parentalConfig = parentalService.getConfig();
+        if (categoriesFailed) return false;
         return isItemVisibleUnderGate({
             categoryIds: getItemCategoryIds(item),
             name: getItemName(item),
@@ -256,7 +252,14 @@ export function useContentFiltering<T>({
             onAllowed(item);
         } catch (error) {
             console.error(`Error checking ${contentType} rating:`, error);
-            onAllowed(item);
+            // Falha FECHADA: com filtro valendo, erro na checagem nao abre o
+            // titulo. Sem filtro nenhum, abre como sempre.
+            if (isKidsProfile || isParentalActive) {
+                setBlockMessage(`"${name}" ${t('home', 'notAvailableForProfile')}`);
+                setTimeout(() => setBlockMessage(null), 3000);
+            } else {
+                onAllowed(item);
+            }
         } finally {
             setCheckingItem(null);
         }

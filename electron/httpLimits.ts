@@ -75,3 +75,6 @@ export async function readResponseTextWithLimit(response: ResponseLike, maxBytes
 
     return readTextWithLimit(response.body, maxBytes)
 }
+
+/** Capa de filme/série baixada para o cache local: poster comum tem poucas centenas de KB. */
+export const COVER_MAX_BYTES = 5 * 1024 * 1024

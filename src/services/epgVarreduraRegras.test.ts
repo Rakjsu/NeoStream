@@ -22,6 +22,7 @@ import {
     CICLO_VARREDURA_MS,
     dispararVarreduraEpg,
     escolherCanaisParaVarredura,
+    filtrarCanaisPermitidos,
     iniciarVarreduraEpg,
     pararVarreduraEpg,
     varrerEpgEmSegundoPlano
@@ -388,11 +389,16 @@ describe('fiação da varredura', () => {
 
     it('o Guia aplica as regras pela mesma função e dispara a varredura ao criar regra', () => {
         const guia = semCr(fonteGuia);
-        expect(guia.includes('aplicarRegrasDeGravacao(streams, name => epgByChannel[name])')).toBe(true);
+        expect(guia.includes('aplicarRegrasDeGravacao(streams, name => epgByChannel.get(name))')).toBe(true);
         expect(/if \(recordingRuleService\.add\([^)]*\)\) \{[^}]*void dispararVarreduraEpg\(\);[^}]*\}/.test(guia)).toBe(true);
         // O cache do Guia é o compartilhado, não um mapa próprio da página.
         expect(guia.includes('new Map<string, EPGProgram[]>()')).toBe(false);
         expect(guia.includes("from '../services/guiaEpgCache'")).toBe(true);
+    });
+
+    it('a busca do Guia tem debounce e zera o termo antigo ao limpar o campo', () => {
+        const guia = semCr(fonteGuia);
+        expect(/setTimeout\(\(\) => setDebouncedQuery\(searchQuery\), searchQuery === '' \? 0 : 200\)/.test(guia)).toBe(true);
     });
 });
 
@@ -438,3 +444,23 @@ describe('escolherCanaisParaVarredura', () => {
 // laço (esperarAte / vi.waitFor) — nunca um número fixo de microtasks. O
 // teste não troca o window inteiro, só window.ipcRenderer, restaurado no
 // afterEach.
+
+describe('N013 - provedor que manda número onde esperamos texto', () => {
+    it('filtrarCanaisPermitidos não estoura com category_name numérico/null', () => {
+        const cats = [
+            { category_id: '1', category_name: 123 },
+            { category_id: '2', category_name: null as unknown as string },
+            { category_id: '3', category_name: 'Adulto' }
+        ];
+        const streams = [{ category_id: '1' }, { category_id: '2' }, { category_id: '3' }];
+        const r = filtrarCanaisPermitidos(streams, cats, { bloquearAdulto: true, perfilInfantil: false });
+        expect(r.streams.map(s => s.category_id)).toEqual(['1', '2']);
+    });
+
+    it('escolherCanaisParaVarredura não estoura com name numérico', () => {
+        const regra = { channelName: '300' } as unknown as RecordingRule;
+        const streams = [{ stream_id: 1, name: 300 as unknown as string, epg_channel_id: '' }, { stream_id: 2, name: 'Outro', epg_channel_id: '' }];
+        const r = escolherCanaisParaVarredura(streams, [regra], [], new Set());
+        expect(r.map(s => s.stream_id)).toEqual([1]);
+    });
+});

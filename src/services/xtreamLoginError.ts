@@ -91,3 +91,43 @@ export function classifyXtreamLoginError(message: string): XtreamLoginErrorCode 
 
     return null
 }
+
+type Traduzir = (secao: string, chave: string) => string
+
+/**
+ * Mensagem de erro de login/carga → texto no idioma do app. `reserva` é o que
+ * aparece quando nada casa. O texto de certificado (`tls`) é um guia escrito
+ * pelo certificatePolicy; traduzi-lo por código perderia a instrução, então
+ * ele passa cru.
+ */
+export function textoDoErroDeLogin(mensagem: string, t: Traduzir, reserva: string): string {
+    switch (classifyXtreamLoginError(mensagem)) {
+        case 'url':
+            return t('login', 'invalidUrl')
+        case 'auth':
+            return t('login', 'authError')
+        case 'timeout':
+            return t('login', 'timeoutError')
+        case 'dns':
+        case 'refused':
+        case 'offline':
+            return t('login', 'connectionError')
+        case 'tls':
+            return mensagem
+        default:
+            return reserva
+    }
+}
+
+/**
+ * Erro das telas de Filmes / Séries / Ao vivo → texto traduzido. O texto cru
+ * ('getaddrinfo ENOTFOUND ...') só vai para o log; na tela entra a frase do
+ * idioma, e o genérico quando nada casa.
+ */
+export function textoDoErroDeLista(erro: string, t: Traduzir): string {
+    if (erro === 'Not authenticated') return t('login', 'notAuthenticated')
+    const traduzido = textoDoErroDeLogin(erro, t, '')
+    if (traduzido) return traduzido
+    console.warn('[lista] erro sem tradução:', erro)
+    return t('login', 'connectionError')
+}
