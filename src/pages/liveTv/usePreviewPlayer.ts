@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import Hls from 'hls.js';
+import { HLS_QUADRO_PEQUENO } from '../../utils/hlsQuadroPequeno';
 import type { LiveStream } from './types';
 
 interface PreviewPlayerArgs {
@@ -40,7 +41,7 @@ export function usePreviewPlayer({ selectedChannel, playingChannel, previewVideo
                 const url = await buildLiveStreamUrl(selectedChannel);
                 if (cancelado) return;
                 if (url.includes('.m3u8') && Hls.isSupported()) {
-                    hls = new Hls({ enableWorker: true, lowLatencyMode: false });
+                    hls = new Hls({ ...HLS_QUADRO_PEQUENO });
                     hls.on(Hls.Events.ERROR, (_evt, data) => {
                         // Prévia é enfeite: erro fatal encerra em vez de ficar
                         // reconectando em segundo plano atrás do painel.

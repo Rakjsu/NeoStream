@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
+import { HLS_QUADRO_PEQUENO } from '../utils/hlsQuadroPequeno';
 import { useKidsWatchGate } from '../hooks/useKidsWatchGate';
 
 export interface MultiViewChannel {
@@ -296,10 +297,7 @@ function MultiViewTile({ channel, muted }: { channel: MultiViewChannel; muted: b
             const url: string = result.url;
             if (url.includes('.m3u8') && Hls.isSupported()) {
                 hls = new Hls({
-                    enableWorker: true,
-                    // Mosaic-grade buffers: keep memory/bandwidth per tile low.
-                    maxBufferLength: 10,
-                    backBufferLength: 10,
+                    ...HLS_QUADRO_PEQUENO,
                     fragLoadingMaxRetry: 2,
                 });
                 hls.loadSource(url);
