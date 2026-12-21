@@ -37,6 +37,7 @@ import { contagensDoCatalogo } from './catalogCounts'
 import { parseM3u, looksLikeM3u, m3uToLiveStreams, m3uToVodStreams, m3uCategories, m3uToSeries, m3uSeriesInfo, findM3uEpisodeUrl, pareceListaM3uNoDisco, EXTENSOES_DE_LISTA_M3U } from './m3uProtocol'
 import { lerCanaisM3uDoDisco } from './m3uDiskSource'
 import { abrirLinkExterno } from './openExternalSeguro'
+import { slugDeEpgCodificado } from './epgSlug'
 import { decifrarBackupDoCelular } from './mobileBackupCrypto'
 import { cachedM3uDocument, resetM3uDocumentCache } from './m3uCache'
 import { normalizeMac, stalkerChannelsToLiveStreams, stalkerGenresToCategories, stalkerVodToStreams, stalkerVodCategories, stalkerSeriesToList, stalkerSeriesCategories, stalkerSeriesInfo, parseStalkerEpisodeId, STALKER_SENTINEL } from './stalkerProtocol'
@@ -1073,11 +1074,11 @@ function registrarCatalogoHandlers() {
         catalogListHandler('series-categories', 'getSeriesCategories', payload))
 
     // Fetch EPG from meuguia.tv (bypasses CORS)
-    ipcMain.handle('epg:fetch-meuguia', async (_, channelSlug: string) => {
+    ipcMain.handle('epg:fetch-meuguia', async (_, channelSlug: unknown) => {
         try {
+            const encodedSlug = slugDeEpgCodificado(channelSlug)
+            if (!encodedSlug) return { success: false, error: 'Slug inválido' }
             const fetch = (await import('node-fetch')).default
-            // URL encode the channel slug to handle spaces
-            const encodedSlug = encodeURIComponent(channelSlug)
             const url = `https://meuguia.tv/programacao/canal/${encodedSlug}`
             log.info('[EPG IPC] Fetching:', url)
             // Timeout per try + one retry for transient failures (DNS blip, 502).
@@ -1104,11 +1105,13 @@ function registrarCatalogoHandlers() {
 /** Guia de programacao (EPG). */
 function registrarEpgHandlers() {
     // Fetch EPG from mi.tv async API (returns pre-rendered content)
-    ipcMain.handle('epg:fetch-mitv', async (_, channelSlug: string) => {
+    ipcMain.handle('epg:fetch-mitv', async (_, channelSlug: unknown) => {
         try {
+            const encodedSlug = slugDeEpgCodificado(channelSlug)
+            if (!encodedSlug) return { success: false, error: 'Slug inválido' }
             const fetch = (await import('node-fetch')).default
             // Use the async API endpoint that returns rendered HTML content
-            const url = `https://mi.tv/br/async/channel/${channelSlug}/-300`
+            const url = `https://mi.tv/br/async/channel/${encodedSlug}/-300`
             log.info('[EPG IPC] Fetching mi.tv async API:', url)
             const response = await fetchWithRetry(() => fetch(url, {
                 signal: AbortSignal.timeout(15000),
