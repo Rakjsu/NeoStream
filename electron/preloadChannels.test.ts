@@ -233,3 +233,11 @@ describe('todo handler do main tem porta no preload', () => {
         expect(vencidas).toEqual([])
     })
 })
+
+describe('preload nao entrega o event do IPC ao renderer', () => {
+    it('o listener embrulhado ignora o event real e passa um objeto vazio', () => {
+        const preload = fs.readFileSync(PRELOAD, 'utf-8')
+        expect(preload).toMatch(/\(_event, \.\.\.args\) => listener\(\{\} as IpcRendererEvent, \.\.\.args\)/)
+        expect(preload).not.toMatch(/listener\(event, \.\.\.args\)/)
+    })
+})

@@ -262,7 +262,8 @@ const assertAllowed = (channel: string, allowedChannels: Set<string>, dynamicCha
 contextBridge.exposeInMainWorld('ipcRenderer', {
     on(channel: string, listener: IpcListener) {
         assertAllowed(channel, receiveChannels)
-        const wrappedListener: IpcListener = (event, ...args) => listener(event, ...args)
+        // Nao repassa o 'event' real: event.sender e o ipcRenderer inteiro e furaria a lista de canais.
+        const wrappedListener: IpcListener = (_event, ...args) => listener({} as IpcRendererEvent, ...args)
         listeners.set(listener, wrappedListener)
         ipcRenderer.on(channel, wrappedListener)
     },
