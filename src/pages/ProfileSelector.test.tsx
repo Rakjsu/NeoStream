@@ -25,10 +25,8 @@ async function montar(onProfileSelected: () => void = () => undefined) {
     await act(async () => {
         root!.render(<ProfileSelector onProfileSelected={onProfileSelected} />)
     })
-    // a tela mostra esqueletos por 500 ms antes dos cartões
-    await vi.waitFor(() => {
-        expect(container!.querySelector('.profile-card-skeleton')).toBe(null)
-    }, { timeout: 3000 })
+    // os cartões já estão na tela na primeira pintura (sem espera inventada)
+    expect(container!.querySelector('.profile-card-skeleton')).toBe(null)
 }
 
 function nomesNaTela(): string[] {
