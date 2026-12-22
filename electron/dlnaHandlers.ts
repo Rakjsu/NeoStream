@@ -1,8 +1,9 @@
 // DLNA/UPnP IPC Handlers - Auto Discovery + Manual Entry
 // Enhanced DLNA casting with SSDP discovery
 
-import { ipcMain } from 'electron';
-import { createRequire } from 'module';
+import { app, ipcMain } from 'electron';
+import fs from 'fs';
+import path from 'path';
 import { spawn, type ChildProcess } from 'child_process';
 import dgram from 'dgram';
 import http from 'http';
@@ -56,8 +57,6 @@ import {
 import { getCertificateSettings } from './certificatePolicy';
 import { resolveFfmpegPath } from './ffmpegPath'
 import { PROVIDER_USER_AGENT } from './httpHeaders'
-
-const require = createRequire(import.meta.url);
 
 interface DlnaDevice {
     id: string
@@ -236,7 +235,18 @@ function descartarCorpo(body: NodeJS.ReadableStream | null | undefined): void {
     (body as Readable | null | undefined)?.destroy?.()
 }
 
-async function fetchUpstream(url: string, range?: string) {
+/**
+ * Prazo para o provedor mandar o CABECALHO da resposta. Vale so ate o fetch
+ * resolver: o corpo (filme inteiro num range so) nunca e cortado por ele.
+ */
+const UPSTREAM_HEADERS_TIMEOUT_MS = 15000
+
+/**
+ * `clientSignal` aborta a busca (cabecalho e corpo) quando a TV desiste: sem
+ * isso a conexao com o provedor seguia aberta, e o provedor so deixa poucas
+ * conexoes por conta.
+ */
+async function fetchUpstream(url: string, range?: string, clientSignal?: AbortSignal) {
     const fetch = (await import('node-fetch')).default
     const headers = {
         'User-Agent': PROVIDER_USER_AGENT,
@@ -248,19 +258,35 @@ async function fetchUpstream(url: string, range?: string) {
     // para 127.0.0.1/LAN recriaria a SSRF que o filtro da playlist fecha.
     let currentUrl = url
     for (let hop = 0; hop <= MAX_PROXY_REDIRECTS; hop++) {
-        const response = await fetch(currentUrl, {
-            // Agent do salto atual, com o da URL original como reserva: seguir
-            // redirecionamento não pode ficar MAIS estrito no TLS do que antes.
-            // `resolve` (assíncrono) porque a confiança em certificado inválido
-            // passou a depender de consentimento por domínio.
-            agent: (await resolveProviderHttpsAgent(currentUrl)) || (await resolveProviderHttpsAgent(url)),
-            redirect: 'manual',
-            headers
-        })
+        const controller = new AbortController()
+        const aoDesistir = () => controller.abort()
+        if (clientSignal?.aborted) controller.abort()
+        clientSignal?.addEventListener('abort', aoDesistir, { once: true })
+        const prazo = setTimeout(() => controller.abort(), UPSTREAM_HEADERS_TIMEOUT_MS)
+        let response: Awaited<ReturnType<typeof fetch>>
+        try {
+            response = await fetch(currentUrl, {
+                // Agent do salto atual, com o da URL original como reserva: seguir
+                // redirecionamento não pode ficar MAIS estrito no TLS do que antes.
+                // `resolve` (assíncrono) porque a confiança em certificado inválido
+                // passou a depender de consentimento por domínio.
+                agent: (await resolveProviderHttpsAgent(currentUrl)) || (await resolveProviderHttpsAgent(url)),
+                redirect: 'manual',
+                headers,
+                signal: controller.signal
+            })
+        } catch (error) {
+            clientSignal?.removeEventListener('abort', aoDesistir)
+            throw error
+        } finally {
+            // Cabecalho chegou (ou falhou): o corpo nao tem prazo.
+            clearTimeout(prazo)
+        }
 
         const plan = planUpstreamRedirect(currentUrl, response.status, response.headers.get('location'))
         if (plan.kind === 'stop') return response
 
+        clientSignal?.removeEventListener('abort', aoDesistir)
         descartarCorpo(response.body)
         if (plan.kind === 'block') {
             throw new Error(`Redirecionamento recusado (${plan.reason})`)
@@ -374,8 +400,60 @@ function dlnaHeaders(extra: Record<string, string | undefined>): Record<string, 
     return headers
 }
 
+/**
+ * Tempo ocioso antes de fechar o proxy (que escuta em 0.0.0.0). So conta
+ * quando NAO ha sessao DLNA, remux nem token valido de qualquer protocolo
+ * (DLNA, Chromecast, AirPlay, legenda): o token so some no stop do cast ou
+ * por inatividade, entao cast em pausa mantem o proxy de pe. A porta nova,
+ * se houver, vale so para o proximo cast: a URL de uma sessao viva nunca muda.
+ */
+const PROXY_IDLE_CLOSE_MS = 2 * 60 * 1000
+let proxyIdleTimer: ReturnType<typeof setTimeout> | null = null
+
+function proxyEstaOcioso(): boolean {
+    const now = Date.now()
+    for (const map of [proxyUrls, transcodeUrls, proxySubtitles, castSubtitles] as Map<string, ProxyTokenEntry>[]) {
+        pruneTokenMap(map, now)
+        if (map.size > 0) return false
+    }
+    return activeTranscodes.size === 0 && castSession === null
+}
+
+function fecharProxy(): void {
+    if (proxyIdleTimer) {
+        clearTimeout(proxyIdleTimer)
+        proxyIdleTimer = null
+    }
+    const server = proxyServer
+    proxyServer = null
+    proxyPort = null
+    if (server) {
+        try { server.closeAllConnections?.() } catch { /* ja fechado */ }
+        try { server.close() } catch { /* nunca chegou a escutar */ }
+    }
+}
+
+function agendarFechamentoDoProxyOcioso(): void {
+    if (proxyIdleTimer) clearTimeout(proxyIdleTimer)
+    if (!proxyServer) return
+    proxyIdleTimer = setTimeout(() => {
+        proxyIdleTimer = null
+        if (!proxyServer) return
+        if (proxyEstaOcioso()) {
+            log.info('[DLNA] Proxy de midia fechado por ociosidade')
+            fecharProxy()
+        } else {
+            agendarFechamentoDoProxyOcioso()
+        }
+    }, PROXY_IDLE_CLOSE_MS)
+    proxyIdleTimer.unref?.()
+}
+
 async function ensureProxyServer(): Promise<number> {
-    if (proxyServer && proxyPort) return proxyPort
+    if (proxyServer && proxyPort) {
+        agendarFechamentoDoProxyOcioso()
+        return proxyPort
+    }
 
     // O handler async tem try/catch em volta de tudo (o catch responde 502): nada
     // escapa como rejeição. Por isso o aviso de no-misused-promises é dispensado.
@@ -489,15 +567,24 @@ async function ensureProxyServer(): Promise<number> {
                 ffmpeg.stderr.on('data', (chunk: Buffer) => {
                     log.warn('[DLNA] ffmpeg:', chunk.toString().trim())
                 })
+                // Roda uma vez so: 'close' da resposta, 'error' do spawn e o
+                // 'close' do ffmpeg podem todos disparar para o mesmo remux.
+                let limpo = false
                 const cleanup = () => {
+                    if (limpo) return
+                    limpo = true
                     activeTranscodes.delete(ffmpeg)
                     endStream(entry)
                     try { ffmpeg.kill('SIGKILL') } catch { /* already dead */ }
                 }
                 response.on('close', cleanup)
-                ffmpeg.on('exit', () => {
+                // 'close' (e nao 'exit'): o 'exit' vem antes de o stdout
+                // esvaziar, e fechar a resposta ali cortava o final do filme.
+                // O pipe ja encerra a resposta quando o stdout acaba; isto so
+                // garante o fim se o pipe nao o fez.
+                ffmpeg.on('close', () => {
                     activeTranscodes.delete(ffmpeg)
-                    response.end()
+                    if (!response.writableEnded) response.end()
                 })
                 // 🧯 'error' do ChildProcess é ASSÍNCRONO e não tem nada a ver
                 // com o try/catch daqui: ele avisa que o spawn em si falhou
@@ -528,11 +615,15 @@ async function ensureProxyServer(): Promise<number> {
                 return
             }
 
+            // A TV fechou a conexao: solta a busca ao provedor (cabecalho ou corpo).
+            const tvDesistiu = new AbortController()
+            response.on('close', () => tvDesistiu.abort())
+
             // TVs probe with HEAD (often with getcontentFeatures.dlna.org: 1)
             // before committing to play. Answer headers-only without pulling
             // the whole stream from the provider.
             if (request.method === 'HEAD') {
-                const probe = await fetchUpstream(upstreamUrl, 'bytes=0-0')
+                const probe = await fetchUpstream(upstreamUrl, 'bytes=0-0', tvDesistiu.signal)
                 const totalSize = probe.headers.get('content-range')?.split('/')[1]
                     || probe.headers.get('content-length')
                     || undefined
@@ -546,7 +637,7 @@ async function ensureProxyServer(): Promise<number> {
                 return
             }
 
-            const upstreamResponse = await fetchUpstream(upstreamUrl, request.headers.range)
+            const upstreamResponse = await fetchUpstream(upstreamUrl, request.headers.range, tvDesistiu.signal)
             if (!upstreamResponse.ok && upstreamResponse.status !== 206) {
                 // O corpo de erro do provedor costuma ecoar o caminho da
                 // requisição — que no Xtream é /movie/USUARIO/SENHA/…. O proxy
@@ -618,6 +709,7 @@ async function ensureProxyServer(): Promise<number> {
     if (typeof address === 'object' && address?.port) {
         proxyPort = address.port
         log.info('[DLNA] Local media proxy started on port', proxyPort)
+        agendarFechamentoDoProxyOcioso()
         return proxyPort
     }
 
@@ -627,9 +719,6 @@ async function ensureProxyServer(): Promise<number> {
 // Load saved devices from disk
 function loadSavedDevices(): void {
     try {
-        const fs = require('fs');
-        const path = require('path');
-        const { app } = require('electron');
         const savePath = path.join(app.getPath('userData'), 'dlna-devices.json');
 
         if (fs.existsSync(savePath)) {
@@ -645,12 +734,13 @@ function loadSavedDevices(): void {
 // Save devices to disk
 function saveDevices(): void {
     try {
-        const fs = require('fs');
-        const path = require('path');
-        const { app } = require('electron');
         const savePath = path.join(app.getPath('userData'), 'dlna-devices.json');
 
-        fs.writeFileSync(savePath, JSON.stringify(manualDevices, null, 2));
+        // tmp + rename: queda de energia no meio da escrita nao deixa o
+        // arquivo de aparelhos pela metade (o que o EPG ja faz).
+        const tmpPath = `${savePath}.tmp`;
+        fs.writeFileSync(tmpPath, JSON.stringify(manualDevices, null, 2));
+        fs.renameSync(tmpPath, savePath);
         log.info('[DLNA] Saved', manualDevices.length, 'devices');
     } catch (error) {
         log.error('[DLNA] Error saving devices:', error);
@@ -719,13 +809,7 @@ export function teardownDlna(): void {
     transcodeUrls.clear()
     proxySubtitles.clear()
     castSubtitles.clear()
-    const server = proxyServer
-    proxyServer = null
-    proxyPort = null
-    if (server) {
-        try { server.closeAllConnections?.() } catch { /* ja fechado */ }
-        try { server.close() } catch { /* nunca chegou a escutar */ }
-    }
+    fecharProxy()
 }
 
 /**

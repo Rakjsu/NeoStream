@@ -11,6 +11,17 @@ import type { ServerResponse } from 'node:http'
  * Aqui o cabeçalho só sai depois que o arquivo abriu de verdade; se não abrir,
  * responde 404. Erro no meio da leitura só encerra a conexão.
  */
+/**
+ * Content-Disposition de download. O nome ASCII-seguro vai entre aspas (sem
+ * aspas, barra nem %), e o nome real em UTF-8 segue em filename*: o
+ * encodeURIComponent dentro das aspas fazia o celular salvar "Jogo%20Final.ts".
+ */
+export function contentDispositionAnexo(nome: string): string {
+    const ascii = nome.replace(/[^\x20-\x7e]/g, '_').replace(/["\\%;]/g, '_')
+    const utf8 = encodeURIComponent(nome).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)
+    return `attachment; filename="${ascii}"; filename*=UTF-8''${utf8}`
+}
+
 export function enviarArquivo(
     file: string,
     response: ServerResponse,

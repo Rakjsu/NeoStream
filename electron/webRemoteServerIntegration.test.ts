@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vitest'
 import http from 'node:http'
 import os from 'node:os'
+import fs from 'node:fs'
+import path from 'node:path'
 
 /**
  * Teste de integracao do servidor do controle remoto em porta real.
@@ -29,7 +31,11 @@ vi.mock('electron-store', () => ({
     },
 }))
 vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn(), debug: vi.fn() } }))
-vi.mock('./dvrHandlers', () => ({ recordingsDir: () => os.tmpdir() }))
+const gravando = new Set<string>()
+vi.mock('./dvrHandlers', () => ({
+    recordingsDir: () => os.tmpdir(),
+    isRecordingFileActive: (file: string) => gravando.has(file),
+}))
 vi.mock('./transferHandlers', () => ({ transfersDir: () => os.tmpdir(), recordReceivedTransfer: vi.fn() }))
 vi.mock('./playlistManager', () => ({
     exportPlaylistsForSetup: () => [],
@@ -168,6 +174,35 @@ describe('webRemoteServer em porta real', () => {
         const certo = await pedir(`/recording?name=nao-existe-${Date.now()}.ts&pin=${pin}`)
         expect(errado.status).toBe(404)
         expect(certo.status).toBe(404)
+    })
+
+    it('/recording recusa gravacao em andamento com 409 e serve a pronta com nome correto', async () => {
+        const nome = `grav-${Date.now()}-Jogo Final.ts`
+        const arquivo = path.join(os.tmpdir(), nome)
+        fs.writeFileSync(arquivo, 'conteudo')
+        try {
+            gravando.add(arquivo)
+            const ativa = await pedir(`/recording?name=${encodeURIComponent(nome)}&pin=${pin}`)
+            expect(ativa.status).toBe(409)
+
+            gravando.delete(arquivo)
+            const pronta = await new Promise<{ status: number; disposition: string | undefined; body: string }>((resolve, reject) => {
+                http.get({ host: '127.0.0.1', port, path: `/recording?name=${encodeURIComponent(nome)}&pin=${pin}`, agent: false }, (res) => {
+                    let body = ''
+                    res.setEncoding('utf8')
+                    res.on('data', (c) => { body += c })
+                    res.on('end', () => resolve({ status: res.statusCode ?? 0, disposition: res.headers['content-disposition'], body }))
+                }).on('error', reject)
+            })
+            expect(pronta.status).toBe(200)
+            expect(pronta.body).toBe('conteudo')
+            expect(pronta.disposition).toContain('filename="')
+            expect(pronta.disposition).not.toMatch(/filename="[^"]*%/)
+            expect(pronta.disposition).toContain("filename*=UTF-8''")
+        } finally {
+            gravando.delete(arquivo)
+            fs.rmSync(arquivo, { force: true })
+        }
     })
 
     it('PIN errado repetido tranca o IP com 429, inclusive para o PIN certo', async () => {

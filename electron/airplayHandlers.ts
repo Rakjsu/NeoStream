@@ -28,6 +28,28 @@ interface AirPlayDevice {
 
 const AIRPLAY_DEFAULT_PORT = 7000;
 
+/** Prazo do /stop de cortesia na sessao ANTERIOR: TV velha pode estar desligada. */
+const AIRPLAY_PREVIOUS_STOP_TIMEOUT_MS = 1500;
+
+/**
+ * A URL vai CRUA dentro do corpo `text/parameters` (uma linha por campo): um
+ * CR/LF nela injetaria campos do protocolo. So http/https, sem caracteres de
+ * controle (espaco no caminho segue valido). Confere a string original (new URL() engole quebras).
+ */
+export function isSafeAirplayUrl(url: unknown): url is string {
+    if (typeof url !== 'string' || url.length === 0 || url.length > 4096) return false;
+    for (let i = 0; i < url.length; i++) {
+        const code = url.charCodeAt(i);
+        if (code < 0x20 || code === 0x7f) return false;
+    }
+    try {
+        const parsed = new URL(url);
+        return parsed.protocol === 'http:' || parsed.protocol === 'https:';
+    } catch {
+        return false;
+    }
+}
+
 let bonjour: Bonjour | null = null;
 let airplayBrowser: Browser | null = null;
 const discoveredDevices: Map<string, AirPlayDevice> = new Map();
@@ -54,7 +76,8 @@ function airplayRequest(
     device: AirPlayDevice,
     path: string,
     body?: string,
-    contentType = 'text/parameters'
+    contentType = 'text/parameters',
+    timeoutMs = 10000
 ): Promise<void> {
     return new Promise((resolve, reject) => {
         const request = http.request({
@@ -62,7 +85,7 @@ function airplayRequest(
             port: device.port || AIRPLAY_DEFAULT_PORT,
             method: 'POST',
             path,
-            timeout: 10000,
+            timeout: timeoutMs,
             headers: {
                 'User-Agent': 'MediaControl/1.0',
                 'Content-Type': contentType,
@@ -155,8 +178,30 @@ export function setupAirPlayHandlers() {
                 throw new Error('Device not found');
             }
 
+            // Pedido invalido volta aqui, sem derrubar o que ja estava tocando.
+            if (!isSafeAirplayUrl(url)) {
+                throw new Error('URL inválida');
+            }
+
+            // Cast novo = sessao anterior encerrada ANTES dos tokens do novo
+            // (a revogacao e por host: com a mesma TV, depois apagaria os links
+            // que vem logo abaixo). Stop curto e tolerante; com a MESMA TV o
+            // /play seguinte ja troca o que toca.
+            const anterior = airplaySession;
+            if (anterior) {
+                if (anterior.device.id !== device.id) {
+                    try {
+                        await airplayRequest(anterior.device, '/stop', undefined, undefined, AIRPLAY_PREVIOUS_STOP_TIMEOUT_MS);
+                    } catch (error: unknown) {
+                        log.warn('[AirPlay] Stop da sessão anterior falhou (TV desligada?):', getErrorMessage(error));
+                    }
+                }
+                revokeProxyTokensFor(anterior.device.host);
+                endAirplaySession('substituída por outro cast');
+            }
+
             // Loopback sources (rescue transcode) ride the DLNA LAN proxy.
-            if (typeof url === 'string' && isLoopbackUrl(url)) {
+            if (isLoopbackUrl(url)) {
                 url = await createLanProxyUrlFor(url, device.host);
             }
 
