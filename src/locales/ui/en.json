@@ -330,6 +330,9 @@
     "importMobileWrongPassword": "Wrong password — or the file is damaged"
   },
   "notifications": {
+    "downloadStartedBody": "Downloading \"{name}\"...",
+    "downloadCompleteBody": "\"{name}\" is available offline!",
+    "downloadFailedBody": "Failed to download \"{name}\". Try again.",
     "autoTuneIn": "Switching to {channel} in {s}s…",
     "autoTuneNow": "Watch now",
     "autoTuneCancel": "Cancel",

@@ -835,6 +835,9 @@
     "seekLabel": "Posição da reprodução"
   },
   "notifications": {
+    "downloadStartedBody": "Baixando \"{name}\"...",
+    "downloadCompleteBody": "\"{name}\" está disponível offline!",
+    "downloadFailedBody": "Falha ao baixar \"{name}\". Tente novamente.",
     "autoTuneIn": "Trocando pra {channel} em {s}s…",
     "autoTuneNow": "Assistir agora",
     "autoTuneCancel": "Cancelar",

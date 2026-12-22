@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Bell, X, Check, CheckCheck, Download, Tv, AlertCircle, Sparkles } from 'lucide-react';
-import { appNotificationService, type AppNotification } from '../services/episodeNotificationService';
+import { appNotificationService, textoDaNotificacao, type AppNotification } from '../services/episodeNotificationService';
 import { useLanguage } from '../services/languageService';
 import { urlDeArquivoLocal } from '../utils/urlDeArquivoLocal';
 import { useDialogA11y } from '../hooks/useDialogA11y';
@@ -451,7 +451,7 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
                                                     textOverflow: 'ellipsis',
                                                     whiteSpace: 'nowrap'
                                                 }}>
-                                                    {notification.title}
+                                                    {textoDaNotificacao(notification, t).title}
                                                 </div>
                                                 <div style={{
                                                     color: 'rgba(255,255,255,0.6)',
@@ -460,7 +460,7 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
                                                     textOverflow: 'ellipsis',
                                                     whiteSpace: 'nowrap'
                                                 }}>
-                                                    {notification.message}
+                                                    {textoDaNotificacao(notification, t).message}
                                                 </div>
                                                 <div style={{
                                                     color: 'rgba(255,255,255,0.4)',

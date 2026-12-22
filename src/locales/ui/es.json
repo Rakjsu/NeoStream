@@ -284,6 +284,9 @@
     "episodesLoadError": "⚠️ No se pudieron cargar los episodios."
   },
   "notifications": {
+    "downloadStartedBody": "Descargando \"{name}\"...",
+    "downloadCompleteBody": "\"{name}\" está disponible sin conexión!",
+    "downloadFailedBody": "Error al descargar \"{name}\". Inténtalo de nuevo.",
     "autoTuneIn": "Cambiando a {channel} en {s}s…",
     "autoTuneNow": "Ver ahora",
     "autoTuneCancel": "Cancelar",
