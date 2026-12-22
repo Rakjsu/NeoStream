@@ -32,7 +32,9 @@ export function matchCatalogByTitles<T extends { name: string }>(
             out.push(item);
         } else {
             for (const title of wanted) {
-                if (norm.startsWith(title + ' ')) {
+                // A sobra tem de ser ruído de provedor ("4K", "2002 dublado"): "toy story 2"
+                // não é "Toy Story" — o ator da busca @nome não fez a sequência.
+                if (norm.startsWith(title + ' ') && sobraEhRuidoDoProvedor(norm.slice(title.length + 1))) {
                     out.push(item);
                     break;
                 }

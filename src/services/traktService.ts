@@ -387,8 +387,20 @@ export async function fetchTraktProfile(): Promise<string> {
     }
 }
 
-/** ⭐ Watchlist do Trakt (títulos) — pro cruzamento com o catálogo por nome. */
-export async function fetchTraktWatchlist(): Promise<{ kind: 'movie' | 'series'; title: string }[]> {
+function itemDaWatchlist(kind: 'movie' | 'series', hit: TraktHit): ItemDaWatchlistTrakt {
+    const tmdb = Number(hit.ids?.tmdb);
+    return {
+        kind,
+        title: hit.title ?? '',
+        year: typeof hit.year === 'number' && hit.year > 0 ? hit.year : undefined,
+        tmdb: Number.isInteger(tmdb) && tmdb > 0 ? tmdb : undefined,
+    };
+}
+
+export interface ItemDaWatchlistTrakt { kind: 'movie' | 'series'; title: string; year?: number; tmdb?: number; }
+
+/** ⭐ Watchlist do Trakt (títulos, com ano e id TMDB quando vêm) — pro cruzamento com o catálogo. */
+export async function fetchTraktWatchlist(): Promise<ItemDaWatchlistTrakt[]> {
     const token = getToken();
     const { clientId } = getTraktCreds();
     if (!token || !clientId) return [];
@@ -398,8 +410,8 @@ export async function fetchTraktWatchlist(): Promise<{ kind: 'movie' | 'series';
             traktGet('/sync/watchlist/shows', clientId, token.access) as Promise<{ show?: TraktHit }[]>,
         ]);
         return [
-            ...movies.flatMap(item => (item.movie?.title ? [{ kind: 'movie' as const, title: item.movie.title }] : [])),
-            ...shows.flatMap(item => (item.show?.title ? [{ kind: 'series' as const, title: item.show.title }] : [])),
+            ...movies.flatMap(item => (item.movie?.title ? [itemDaWatchlist('movie', item.movie)] : [])),
+            ...shows.flatMap(item => (item.show?.title ? [itemDaWatchlist('series', item.show)] : [])),
         ];
     } catch {
         return [];

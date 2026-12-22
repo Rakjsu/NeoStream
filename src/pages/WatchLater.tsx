@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { watchLaterService, type WatchLaterItem } from '../services/watchLater';
 import { fetchTraktWatchlist } from '../services/traktService';
-import { matchCatalogByTitles } from '../services/personSearchHelpers';
+import { casarWatchlistComCatalogo } from '../services/casarWatchlistTrakt';
 import { castResolvedQueue, type CastQueueItem } from '../services/castQueue';
 import { ContentDetailModal } from '../components/ContentDetailModal';
 import AsyncVideoPlayer from '../components/AsyncVideoPlayer';
@@ -36,22 +36,22 @@ export function WatchLater() {
                     return;
                 }
                 const [moviesRes, seriesRes] = await Promise.all([
-                    window.ipcRenderer.invoke('streams:get-vod', {}) as Promise<{ success?: boolean; data?: { stream_id: number; name: string; stream_icon?: string }[] }>,
-                    window.ipcRenderer.invoke('streams:get-series', {}) as Promise<{ success?: boolean; data?: { series_id: number; name: string; cover?: string }[] }>,
+                    window.ipcRenderer.invoke('streams:get-vod', {}) as Promise<{ success?: boolean; data?: { stream_id: number; name: string; stream_icon?: string; tmdb_id?: string; release_date?: string }[] }>,
+                    window.ipcRenderer.invoke('streams:get-series', {}) as Promise<{ success?: boolean; data?: { series_id: number; name: string; cover?: string; tmdb_id?: string; release_date?: string }[] }>,
                 ]);
+                // Casador rigoroso (igualdade/ruído de provedor + TMDB + ano): "Toy Story" não vira "Toy Story 2".
+                const filmes = casarWatchlistComCatalogo(
+                    wishlist.filter(wish => wish.kind === 'movie'),
+                    (moviesRes?.data ?? []).map(m => ({ id: String(m.stream_id), name: m.name, cover: m.stream_icon || '', tmdb_id: m.tmdb_id, release_date: m.release_date })));
+                const series = casarWatchlistComCatalogo(
+                    wishlist.filter(wish => wish.kind !== 'movie'),
+                    (seriesRes?.data ?? []).map(sr => ({ id: String(sr.series_id), name: sr.name, cover: sr.cover || '', tmdb_id: sr.tmdb_id, release_date: sr.release_date })));
                 let added = 0;
-                for (const wish of wishlist) {
-                    if (wish.kind === 'movie') {
-                        const match = matchCatalogByTitles(moviesRes?.data ?? [], [wish.title], 1)[0];
-                        if (match && !watchLaterService.has(String(match.stream_id), 'movie')) {
-                            if (watchLaterService.add({ id: String(match.stream_id), type: 'movie', name: match.name, cover: match.stream_icon || '' }, { skipTrakt: true })) added++;
-                        }
-                    } else {
-                        const match = matchCatalogByTitles(seriesRes?.data ?? [], [wish.title], 1)[0];
-                        if (match && !watchLaterService.has(String(match.series_id), 'series')) {
-                            if (watchLaterService.add({ id: String(match.series_id), type: 'series', name: match.name, cover: match.cover || '' }, { skipTrakt: true })) added++;
-                        }
-                    }
+                for (const match of filmes) {
+                    if (!watchLaterService.has(match.id, 'movie') && watchLaterService.add({ id: match.id, type: 'movie', name: match.name, cover: match.cover }, { skipTrakt: true })) added++;
+                }
+                for (const match of series) {
+                    if (!watchLaterService.has(match.id, 'series') && watchLaterService.add({ id: match.id, type: 'series', name: match.name, cover: match.cover }, { skipTrakt: true })) added++;
                 }
                 setItems(watchLaterService.getAll());
                 setTraktMsg(added > 0
