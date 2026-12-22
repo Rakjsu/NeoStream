@@ -21,6 +21,33 @@ export type NotificationType =
     | 'wrapped_annual'
     | 'weekly_summary';
 
+export interface NotificationI18n {
+    titleKey: string;
+    /** Emoji (ou similar) colado antes do titulo traduzido. */
+    titlePrefix?: string;
+    messageKey: string;
+    params?: Record<string, string | number>;
+}
+
+type Traduzir = (section: string, key: string) => string;
+
+/** Titulo e corpo para exibir: por chave quando ha, senao o texto salvo. */
+export function textoDaNotificacao(
+    notification: Pick<AppNotification, 'title' | 'message' | 'i18n'>,
+    t: Traduzir = (section, key) => languageService.t(section, key)
+): { title: string; message: string } {
+    const i = notification.i18n;
+    if (!i) return { title: notification.title, message: notification.message };
+    let message = t('notifications', i.messageKey);
+    for (const [nome, valor] of Object.entries(i.params ?? {})) {
+        message = message.replace(`{${nome}}`, () => String(valor));
+    }
+    return {
+        title: `${i.titlePrefix ? `${i.titlePrefix} ` : ''}${t('notifications', i.titleKey)}`,
+        message,
+    };
+}
+
 export interface AppNotification {
     id: string;
     type: NotificationType;
@@ -31,6 +58,13 @@ export interface AppNotification {
     contentType?: 'movie' | 'series' | 'episode';
     createdAt: string;
     read: boolean;
+    /**
+     * Texto por CHAVE (secao `notifications`): o painel monta titulo e corpo na
+     * hora de exibir, no idioma atual. `title`/`message` guardam o texto ja
+     * pronto (idioma da hora) e valem para notificacoes antigas e para os
+     * avisos que ainda nao usam chave.
+     */
+    i18n?: NotificationI18n;
     // Extra data for specific types
     meta?: {
         seriesId?: string;
@@ -166,16 +200,17 @@ class AppNotificationService {
             failed: `❌ ${t('notifications', 'downloadFailed')}`
         };
 
-        const messageMap = {
-            started: `${t('downloads', 'downloading')?.replace('...', '') || 'Baixando'} "${contentName}"...`,
-            complete: `"${contentName}" ${t('downloads', 'availableOffline') || 'está disponível offline!'}`,
-            failed: `${t('downloads', 'failedTo') || 'Falha ao baixar'} "${contentName}". ${t('profile', 'tryAgain') || 'Tente novamente'}.`
+        const i18nMap: Record<typeof status, NotificationI18n> = {
+            started: { titleKey: 'downloadStarted', titlePrefix: '📥', messageKey: 'downloadStartedBody', params: { name: contentName } },
+            complete: { titleKey: 'downloadComplete', titlePrefix: '✅', messageKey: 'downloadCompleteBody', params: { name: contentName } },
+            failed: { titleKey: 'downloadFailed', titlePrefix: '❌', messageKey: 'downloadFailedBody', params: { name: contentName } },
         };
 
         return this.addNotification({
             type: typeMap[status],
             title: titleMap[status],
-            message: messageMap[status],
+            message: textoDaNotificacao({ title: '', message: '', i18n: i18nMap[status] }, t).message,
+            i18n: i18nMap[status],
             poster,
             contentType,
             meta
@@ -341,6 +376,12 @@ class AppNotificationService {
                                 .t('notifications', newSeasons > 1 ? 'newSeasonBodyMany' : 'newSeasonBodyOne')
                                 .replace('{count}', String(newSeasons))
                                 .replace('{name}', () => series.name),
+                            i18n: {
+                                titleKey: 'newSeason',
+                                titlePrefix: '🎉',
+                                messageKey: newSeasons > 1 ? 'newSeasonBodyMany' : 'newSeasonBodyOne',
+                                params: { count: newSeasons, name: series.name },
+                            },
                             poster,
                             contentType: 'series',
                             contentId: series.id,
@@ -360,6 +401,12 @@ class AppNotificationService {
                                 .t('notifications', newEpisodes > 1 ? 'newEpisodesBodyMany' : 'newEpisodesBodyOne')
                                 .replace('{count}', String(newEpisodes))
                                 .replace('{name}', () => series.name),
+                            i18n: {
+                                titleKey: 'newEpisodes',
+                                titlePrefix: '📺',
+                                messageKey: newEpisodes > 1 ? 'newEpisodesBodyMany' : 'newEpisodesBodyOne',
+                                params: { count: newEpisodes, name: series.name },
+                            },
                             poster,
                             contentType: 'series',
                             contentId: series.id,

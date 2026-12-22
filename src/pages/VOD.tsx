@@ -643,7 +643,7 @@ export function VOD() {
                         ) : (
                             <div ref={gridRef} className="movies-grid" role="list" aria-label={t('nav', 'movies')}>
                                 {gridWindow.topSpacer > 0 && (
-                                    <div data-spacer="true" style={{ gridColumn: '1 / -1', height: gridWindow.topSpacer }} />
+                                    <div data-spacer="true" aria-hidden="true" style={{ gridColumn: '1 / -1', height: gridWindow.topSpacer }} />
                                 )}
                                 {displayStreams.slice(windowStart, windowEnd).map((stream, index) => {
                                     const groupList = versionsByBase?.get(getMovieBaseName(stream.name));
@@ -659,6 +659,7 @@ export function VOD() {
                                     return (
                                         <div
                                             key={stream.stream_id}
+                                            role="listitem"
                                             style={{ animationDelay: gridWindow.ready ? '0s' : `${(index % itemsPerPage) * 0.03}s` }}
                                         >
                                             <HoverPreviewCard
@@ -749,7 +750,7 @@ export function VOD() {
                                     );
                                 })}
                                 {gridWindow.bottomSpacer > 0 && (
-                                    <div data-spacer="true" style={{ gridColumn: '1 / -1', height: gridWindow.bottomSpacer }} />
+                                    <div data-spacer="true" aria-hidden="true" style={{ gridColumn: '1 / -1', height: gridWindow.bottomSpacer }} />
                                 )}
                             </div>
                         )}

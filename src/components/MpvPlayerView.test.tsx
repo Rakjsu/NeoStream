@@ -125,6 +125,15 @@ describe('MpvPlayerView — tempo assistido nas Estatisticas', () => {
         expect(usageStatsService.getStats().totalWatchTimeSeconds).toBe(120);
     });
 
+    it('o genero do conteudo vai para a sessao de Estatisticas', async () => {
+        await montarPlayer({ genre: 'Acao' });
+        await avancar(60_000);
+        await act(async () => { root.render(null); });
+
+        const sessoes = usageStatsService.getStats().sessionsThisMonth;
+        expect(sessoes.find(s => s.contentId === '9001')?.genre).toBe('Acao');
+    });
+
     it('mpv que nem sobe nao conta nada — quem assume e o player interno', async () => {
         mpvPlayResult.success = false;
         mpvPlayResult.reason = 'not-found';

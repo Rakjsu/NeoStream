@@ -330,6 +330,7 @@
     "importMobileWrongPassword": "Senha incorreta — ou o arquivo está danificado"
   },
   "updates": {
+    "availableBadge": "Atualização disponível: v{version}",
     "title": "Atualizações Automáticas",
     "description": "Mantenha seu aplicativo sempre atualizado",
     "checkFrequency": "Verificar atualizações",
@@ -721,6 +722,7 @@
     "cancel": "Cancelar"
   },
   "player": {
+    "episodeWord": "Episódio",
     "qrHandoff": "Continuar no celular",
     "qrHandoffHint": "Mostra um QR pra retomar no celular",
     "qrHandoffClose": "Fechar",
@@ -833,6 +835,9 @@
     "seekLabel": "Posição da reprodução"
   },
   "notifications": {
+    "downloadStartedBody": "Baixando \"{name}\"...",
+    "downloadCompleteBody": "\"{name}\" está disponível offline!",
+    "downloadFailedBody": "Falha ao baixar \"{name}\". Tente novamente.",
     "autoTuneIn": "Trocando pra {channel} em {s}s…",
     "autoTuneNow": "Assistir agora",
     "autoTuneCancel": "Cancelar",
@@ -964,6 +969,7 @@
     "disclaimer": "NeoStream não fornece conteúdo. Use sua própria assinatura IPTV."
   },
   "home": {
+    "blockedByParental": "\"{name}\" está bloqueado pelo controle parental ({rating})",
     "dontRecommend": "Não me recomende isso",
     "resumeOpenTitle": "Continuar de onde parou?",
     "resumeOpenPlay": "Retomar",
@@ -1121,8 +1127,6 @@
     "season": "Temporada",
     "seasons": "Temporadas",
     "offline": "Offline",
-    "availableOffline": "está disponível offline!",
-    "failedTo": "Falha ao baixar",
     "dvrMaxConcurrent": "Gravações simultâneas",
     "dvrStartMargin": "Começar antes (min)",
     "dvrEndPadding": "Continuar depois (min)",
@@ -1192,6 +1196,7 @@
     "note": "Os filtros de perfil infantil e controle parental continuam valendo por cima destas opções."
   },
   "shortcuts": {
+    "space": "Espaço",
     "seekBack": "Voltar 10s",
     "seekForward": "Avançar 10s",
     "customize": "Clique numa tecla destacada e pressione a nova pra personalizar",
