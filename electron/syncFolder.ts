@@ -98,6 +98,9 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
     const startCycle = () => {
         const config = getConfig()
         if (!config.enabled || !config.dirPath) return
+        // O watcher morre no erro (pasta de rede desconectada, OneDrive reiniciou)
+        // e nada o religava: cada ciclo confere e arma de novo se preciso.
+        if (watcher === null) startWatcher()
         const win = getWin()
         if (!win || win.isDestroyed()) return
         void readRemoteFiles(config)
@@ -201,7 +204,7 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
 
     setTimeout(() => {
         startCycle()
-        startWatcher()
+        if (watcher === null) startWatcher()
     }, BOOT_DELAY_MS)
     setInterval(startCycle, CYCLE_EVERY_MS)
 
