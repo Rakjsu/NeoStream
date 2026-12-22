@@ -55,10 +55,19 @@ export interface CategoriaAoVivo {
  * varredura agendaria gravação (e mostraria no sino o título do programa) de
  * canal adulto num perfil infantil.
  */
-export function filtrarCanaisPermitidos<S extends { category_id: string }, C extends CategoriaAoVivo>(
+export function filtrarCanaisPermitidos<S extends { category_id: string; stream_id?: string | number }, C extends CategoriaAoVivo>(
     streams: S[],
     categorias: C[],
-    opts: { bloquearAdulto: boolean; perfilInfantil: boolean }
+    opts: {
+        bloquearAdulto: boolean;
+        perfilInfantil: boolean;
+        /**
+         * Canais marcados 👶 pelo responsável (whitelist por canal). No infantil,
+         * havendo algum marcado, só eles entram: é a mesma regra da grade da TV
+         * ao vivo (`isLiveChannelVisible`). Vazia ou ausente = sem filtro.
+         */
+        canaisMarcados?: ReadonlySet<string>;
+    }
 ): { categorias: C[]; streams: S[] } {
     const permitidas = categorias.filter(cat => {
         const nome = String(cat.category_name ?? '').toLowerCase();
@@ -67,7 +76,11 @@ export function filtrarCanaisPermitidos<S extends { category_id: string }, C ext
         return true;
     });
     const ids = new Set(permitidas.map(c => c.category_id));
-    return { categorias: permitidas, streams: streams.filter(s => ids.has(s.category_id)) };
+    const marcados = opts.perfilInfantil && opts.canaisMarcados && opts.canaisMarcados.size > 0 ? opts.canaisMarcados : null;
+    return {
+        categorias: permitidas,
+        streams: streams.filter(s => ids.has(s.category_id) && (!marcados || marcados.has(String(s.stream_id ?? '')))),
+    };
 }
 
 /**
@@ -207,7 +220,8 @@ export async function varrerEpgEmSegundoPlano(
         categoriasRes?.success && Array.isArray(categoriasRes.data) ? categoriasRes.data : [],
         {
             bloquearAdulto: parental.enabled && parental.blockAdultCategories && !parentalService.isSessionUnlocked(),
-            perfilInfantil: profileService.getActiveProfile()?.isKids === true
+            perfilInfantil: profileService.getActiveProfile()?.isKids === true,
+            canaisMarcados: profileService.getKidsAllowedChannelIds()
         }
     );
     const favoritos = new Set(

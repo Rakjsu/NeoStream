@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { parentalService } from '../services/parentalService';
 import { profileService } from '../services/profileService';
 import { asList } from '../utils/catalogPayload';
 import {
-    isCategoryNameBlocked,
-    isCategoryNameKidsAllowed,
     isLiveChannelVisible,
+    montarPortaoDeCanais,
+    type ContentGateState,
 } from '../services/contentGate';
+import { estadoDoPortao } from '../services/checagemDoClique';
 
 /**
  * 📺 Quantos canais o perfil infantil ENXERGA na TV ao vivo (#D058).
@@ -17,10 +17,10 @@ import {
  * via "12.480 canais" e, ao clicar, encontrava a meia dúzia das categorias
  * infantis.
  *
- * A conta aqui usa o MESMO julgamento da grade da TV ao vivo
- * (`isLiveChannelVisible`): whitelist de categoria infantil (vazia = sem
- * filtro, o mesmo fallback da grade), whitelist por canal (os 👶) e, com o
- * parental valendo, o bloqueio de categoria adulta.
+ * A conta aqui usa o MESMO julgamento da grade da TV ao vivo: o portão vem de
+ * `montarPortaoDeCanais` (a mesma função da grade) e cada canal passa por
+ * `isLiveChannelVisible`. Provedor sem categoria infantil: a whitelist vazia
+ * não filtra, mas as categorias adultas saem, como na grade.
  */
 
 export interface CanalParaContar {
@@ -38,27 +38,15 @@ export interface EntradaDaContagem {
     categorias: CategoriaParaContar[];
     /** Os canais marcados com 👶 (whitelist por canal). Vazia = sem filtro. */
     kidsAllowedChannelIds: ReadonlySet<string>;
-    /** Parental valendo com bloqueio de categoria adulta. */
-    bloquearAdulto: boolean;
+    /** Retrato do portão (perfil infantil + parental), de `estadoDoPortao`. */
+    estado: ContentGateState;
 }
 
 const texto = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
 
 /** Pura: quantos canais passam no portão do perfil infantil. */
 export function contarCanaisDoPerfilInfantil(entrada: EntradaDaContagem): number {
-    const permitidas = new Set<string>();
-    const bloqueadas = new Set<string>();
-    for (const cat of entrada.categorias) {
-        const id = texto(cat.category_id);
-        const nome = texto(cat.category_name);
-        if (isCategoryNameKidsAllowed(nome)) permitidas.add(id);
-        if (entrada.bloquearAdulto && isCategoryNameBlocked(nome)) bloqueadas.add(id);
-    }
-    const gate = {
-        blockedCategoryIds: bloqueadas,
-        allowedCategoryIds: permitidas,
-        kidsAllowedChannelIds: entrada.kidsAllowedChannelIds,
-    };
+    const gate = montarPortaoDeCanais(entrada.categorias, entrada.estado, entrada.kidsAllowedChannelIds);
     let total = 0;
     for (const canal of entrada.canais) {
         if (isLiveChannelVisible({ streamId: texto(canal.stream_id), categoryId: texto(canal.category_id) }, gate)) total++;
@@ -98,12 +86,11 @@ export function useContagemDeCanaisInfantil(isKidsProfile: boolean, recarga = 0)
                     window.ipcRenderer.invoke('categories:get-live'),
                 ]) as [{ success?: boolean; data?: unknown }, { success?: boolean; data?: unknown }];
                 if (canais?.success && categorias?.success) {
-                    const cfg = parentalService.getConfig();
                     contagem = contarCanaisDoPerfilInfantil({
                         canais: asList<CanalParaContar>(canais.data),
                         categorias: asList<CategoriaParaContar>(categorias.data),
                         kidsAllowedChannelIds: profileService.getKidsAllowedChannelIds(),
-                        bloquearAdulto: cfg.enabled && cfg.blockAdultCategories && !parentalService.isSessionUnlocked(),
+                        estado: estadoDoPortao(true),
                     });
                 }
             } catch {

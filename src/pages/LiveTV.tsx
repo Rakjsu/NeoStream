@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { usageStatsService } from '../services/usageStatsService';
-import { isLiveChannelVisible, marcadosComVariantes, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
+import { isLiveChannelVisible, marcadosComVariantes, montarPortaoDeCanais, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
 import { groupChannelVariants } from '../services/channelVariantsService';
 import { fuzzyIncludes } from '../utils/catalogFilter';
 import { compareCatalogItems, type CatalogSort } from '../utils/catalogSort';
@@ -44,10 +44,6 @@ import { useFlashMessage } from '../hooks/useFlashMessage';
 
 
 
-
-
-const KIDS_ALLOWED_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
-const BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'erotic', 'erótico'];
 
 // LiveTV Component - Icons: 6px - Updated 2025-11-26 00:29
 export function LiveTV() {
@@ -228,32 +224,24 @@ export function LiveTV() {
             if (result.success) {
                 setCategories(asList(result.data));
 
-                // For Kids profile: extract allowed category IDs (only infantis)
-                if (isKidsProfile) {
-                    const allowedIds = new Set<string>();
-                    asList<{ category_id: string; category_name: string }>(result.data).forEach((cat) => {
-                        const lowerName = cat.category_name.toLowerCase();
-                        if (KIDS_ALLOWED_PATTERNS.some(p => lowerName.includes(p))) {
-                            allowedIds.add(cat.category_id);
-                        }
-                    });
-                    setAllowedCategoryIds(allowedIds);
-                }
-
-                // For Parental Control: block adult categories
-                const parentalConfig = parentalService.getConfig();
-                if (parentalConfig.enabled && parentalConfig.blockAdultCategories && !parentalService.isSessionUnlocked()) {
-                    const blockedIds = new Set<string>();
-                    asList<{ category_id: string; category_name: string }>(result.data).forEach((cat) => {
-                        const lowerName = cat.category_name.toLowerCase();
-                        if (BLOCKED_CATEGORY_PATTERNS.some(p => lowerName.includes(p))) {
-                            blockedIds.add(cat.category_id);
-                        }
-                    });
-                    setBlockedCategoryIds(blockedIds);
-                } else {
-                    setBlockedCategoryIds(new Set());
-                }
+                // 🔒 Regra única do contentGate (a mesma da janela de múltiplos
+                // canais, da busca e do celular). Montar aqui à mão deixava o
+                // infantil de um provedor SEM categoria infantil com a whitelist
+                // vazia (que não filtra) e os canais adultos na grade: o bloqueio
+                // de adultas só valia com o parental ligado.
+                const cfg = parentalService.getConfig();
+                const portao = montarPortaoDeCanais(
+                    asList<{ category_id?: unknown; category_name?: unknown }>(result.data),
+                    {
+                        isKidsProfile,
+                        parentalEnabled: cfg.enabled,
+                        blockAdultCategories: cfg.blockAdultCategories,
+                        sessionUnlocked: parentalService.isSessionUnlocked(),
+                    },
+                    new Set()
+                );
+                setAllowedCategoryIds(new Set(portao.allowedCategoryIds ?? []));
+                setBlockedCategoryIds(new Set(portao.blockedCategoryIds));
             } else if (gateValendo()) {
                 setError(result.error || 'Failed to load categories');
             }

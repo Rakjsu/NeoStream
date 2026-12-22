@@ -20,7 +20,8 @@ import { createRoot, type Root } from 'react-dom/client';
  *   - desmontar solta o prazo armado (nenhum timer sobra).
  */
 
-vi.mock('../services/tmdbKey', () => ({ espelharChaveTmdbNoMain: vi.fn() }));
+// Sem chave da TMDB: a checagem do clique (castMovie) não acha classificação e deixa passar.
+vi.mock('../services/tmdbKey', () => ({ espelharChaveTmdbNoMain: vi.fn(), getTmdbApiKey: () => '' }));
 
 import { WebRemoteBridge } from './WebRemoteBridge';
 import { parentalService } from '../services/parentalService';

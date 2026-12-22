@@ -33,6 +33,7 @@ import { addKeyword } from './epgKeywordAlertService';
 import { scheduledRecordingService } from './scheduledRecordingService';
 import { appNotificationService } from './episodeNotificationService';
 import { parentalService } from './parentalService';
+import { resetStorageJsonCache } from './storageJsonCache';
 
 interface Canal {
     num: number;
@@ -203,6 +204,25 @@ describe('varredura de EPG em segundo plano (D032)', () => {
 
         expect(fetchChannelEPG.mock.calls.map(c => c[1])).toEqual(['Toon Mirim']);
         expect(scheduledRecordingService.list().map(a => a.title)).toEqual(['Jornal Mirim']);
+    });
+
+    it('perfil infantil com 👶: só o canal marcado é varrido (a marca por canal vale na varredura)', async () => {
+        const canais = [...montarCanais(), { num: 500, name: 'Toon Dois', stream_id: 500, epg_channel_id: 'c500', category_id: '5' }];
+        invoke.mockImplementation(async (canal: string) => {
+            if (canal === 'streams:get-live') return { success: true, data: canais };
+            if (canal === 'categories:get-live') return { success: true, data: CATEGORIAS };
+            return { success: false };
+        });
+        localStorage.setItem('neostream_profiles', JSON.stringify({
+            profiles: [{ id: 'k', name: 'Kid', avatar: 'x', isKids: true, createdAt: 0, allowedChannelIds: ['500'] }],
+            activeProfileId: 'k'
+        }));
+        resetStorageJsonCache();
+        recordingRuleService.add('^Jornal');
+
+        await varrerEpgEmSegundoPlano({ nowMs: AGORA });
+
+        expect(fetchChannelEPG.mock.calls.map(c => c[1])).toEqual(['Toon Dois']);
     });
 
     it('sem regra nem palavra-chave não pede nada a ninguém', async () => {
@@ -455,6 +475,20 @@ describe('N013 - provedor que manda número onde esperamos texto', () => {
         const streams = [{ category_id: '1' }, { category_id: '2' }, { category_id: '3' }];
         const r = filtrarCanaisPermitidos(streams, cats, { bloquearAdulto: true, perfilInfantil: false });
         expect(r.streams.map(s => s.category_id)).toEqual(['1', '2']);
+    });
+
+    it('filtrarCanaisPermitidos: a marca 👶 só vale no infantil e só quando há algum marcado', () => {
+        const cats = [{ category_id: '5', category_name: 'Infantis' }, { category_id: '1', category_name: 'Esportes' }];
+        const streams = [
+            { category_id: '5', stream_id: 1 },
+            { category_id: '5', stream_id: 2 },
+            { category_id: '1', stream_id: 3 },
+        ];
+        const ids = (r: { streams: { stream_id: number }[] }) => r.streams.map(s => s.stream_id);
+        const marcados = new Set(['2']);
+        expect(ids(filtrarCanaisPermitidos(streams, cats, { bloquearAdulto: false, perfilInfantil: true, canaisMarcados: marcados }))).toEqual([2]);
+        expect(ids(filtrarCanaisPermitidos(streams, cats, { bloquearAdulto: false, perfilInfantil: true, canaisMarcados: new Set() }))).toEqual([1, 2]);
+        expect(ids(filtrarCanaisPermitidos(streams, cats, { bloquearAdulto: false, perfilInfantil: false, canaisMarcados: marcados }))).toEqual([1, 2, 3]);
     });
 
     it('escolherCanaisParaVarredura não estoura com name numérico', () => {
