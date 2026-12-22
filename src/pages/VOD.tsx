@@ -32,6 +32,8 @@ import { fichaLiberada } from '../services/abrirFicha';
 import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
 import { formatRemaining } from '../utils/formatRemaining';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
 interface VODStream {
     num: number;
     name: string;
@@ -64,11 +66,9 @@ const CARD_GAP = 24;
 
 export function VOD() {
     const [streams, setStreams] = useState<VODStream[]>([]);
-    const [selectedCategory, setSelectedCategory] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
-    const [sortBy, setSortBy] = useState<CatalogSort>('recent');
     // 🔎 Filtros de década e gênero — aplicados antes da ordenação.
     const [decade, setDecade] = useState<number | null>(null);
     // ⏳ Item 37: filtro por duração (episode_run_time do provedor).
@@ -86,7 +86,12 @@ export function VOD() {
     const [itemsPerPage, setItemsPerPage] = useState(36);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
-    const isKidsProfile = profileService.getActiveProfile()?.isKids || false;
+    const perfilAtivo = profileService.getActiveProfile();
+    const isKidsProfile = perfilAtivo?.isKids || false;
+    // Ordenacao e categoria voltam como a pessoa deixou (por tela e por perfil).
+    const [sortBy, setSortBy] = usePersistedState<CatalogSort>(chaveDaGrade('vod', 'sort', perfilAtivo?.id), 'recent', validarOrdenacao);
+    const [selectedCategory, setSelectedCategory] = usePersistedState<string>(
+        chaveDaGrade('vod', 'category', perfilAtivo?.id), '', v => validarCategoria(v, isKidsProfile));
     const { t } = useLanguage();
     // Congelado por sessão da página (regra de pureza) — base do selo NOVO.
     const [nowMs] = useState(() => Date.now());
@@ -111,6 +116,11 @@ export function VOD() {
         getItemCategoryIds: (movie) => [movie.category_id],
         onAllowed: setSelectedMovie
     });
+
+    // Categoria lembrada que ficou bloqueada (controle dos pais, infantil) nao reabre.
+    useEffect(() => {
+        if (selectedCategory && blockedCategoryIds.has(selectedCategory)) setSelectedCategory('');
+    }, [selectedCategory, blockedCategoryIds, setSelectedCategory]);
 
     // Close any open previews when this page mounts
     useEffect(() => {
