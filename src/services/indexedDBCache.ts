@@ -19,6 +19,8 @@ interface CacheItem {
     certification: string | null;
     genres: string[];
     cachedAt: number;
+    /** Gravado com a chave da N135. Sem a marca, `name` é a chave antiga (sem as letras acentuadas). */
+    chaveNova?: true;
 }
 
 interface HiddenItem {
@@ -129,12 +131,15 @@ async function lerClassificacoesDoBanco(
             const tx = db.transaction(ignorarLiberados ? [storeName, HIDDEN_ITEMS_STORE] : storeName, 'readonly');
             const map = new Map<string, string | null>();
             const liberados = new Set<string>();
+            const liberadosPelaAntiga = new Set<string>();
+            const gravadosComChaveNova = new Set<string>();
 
             const request = tx.objectStore(storeName).getAll();
             request.onsuccess = () => {
                 (request.result as CacheItem[]).forEach(item => {
                     if (isExpired(item.cachedAt, KIDS_FILTER_CACHE_TTL_MS)) return;
                     map.set(item.name, item.certification);
+                    if (item.chaveNova) gravadosComChaveNova.add(item.name);
                 });
             };
             if (ignorarLiberados) {
@@ -143,14 +148,20 @@ async function lerClassificacoesDoBanco(
                     (ocultos.result as HiddenItem[]).forEach(item => {
                         if (item.type !== type || !item.liberadoEm) return;
                         // A liberacao pode estar numa chave e a classificacao na outra
-                        // (liberado antes da N135, reclassificado depois): saem as duas.
-                        liberados.add(item.name);
-                        if (item.titulo) chavesDe(item.titulo).forEach(chave => liberados.add(chave));
+                        // (liberado antes da N135, reclassificado depois).
+                        const [nova, antiga] = item.titulo ? chavesDe(item.titulo) : [item.name];
+                        liberados.add(nova);
+                        if (antiga) liberadosPelaAntiga.add(antiga);
                     });
                 };
             }
             tx.oncomplete = () => {
                 liberados.forEach(nome => map.delete(nome));
+                // A chave antiga de um titulo ("Café" -> "caf") pode ser a nova de
+                // OUTRO ("Caf"): liberar um nao pode abrir o outro para a crianca.
+                liberadosPelaAntiga.forEach(nome => {
+                    if (!gravadosComChaveNova.has(nome)) map.delete(nome);
+                });
                 resolve({ mapa: map, ok: true });
             };
             tx.onerror = () => resolve({ mapa: new Map(), ok: false });
@@ -255,7 +266,8 @@ export const indexedDBCache = {
                 name: key,
                 certification,
                 genres,
-                cachedAt: Date.now()
+                cachedAt: Date.now(),
+                chaveNova: true
             };
 
             return new Promise((resolve) => {
@@ -287,7 +299,8 @@ export const indexedDBCache = {
                 name: key,
                 certification,
                 genres,
-                cachedAt: Date.now()
+                cachedAt: Date.now(),
+                chaveNova: true
             };
 
             return new Promise((resolve) => {

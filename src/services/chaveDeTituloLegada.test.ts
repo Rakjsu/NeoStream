@@ -135,6 +135,19 @@ describe('chave antiga de titulo continua valendo (N135)', () => {
         expect((await indexedDBCache.getAllCachedMovies()).get('caf')).toBe('18');
     });
 
+    it('liberar "Café" nao abre "Caf", outro titulo cuja chave nova e igual a antiga do liberado', async () => {
+        await indexedDBCache.setCacheMovie('Caf', '18', []);
+        await indexedDBCache.setCacheMovie('Café', '18', []);
+        await indexedDBCache.liberarItem('movie', 'Café');
+        expect([...(await indexedDBCache.getAllCachedMovies({ ignorarLiberados: true })).keys()]).toEqual(['caf']);
+
+        // Mesmo caso com a liberacao vinda da v4.52, na chave antiga.
+        await indexedDBCache.unhideItem('movie', 'Café');
+        await gravarAntigo('hidden_items', { id: 'movie_caf', type: 'movie', name: 'caf', titulo: 'Café', hiddenAt: 1, liberadoEm: 5 });
+        await indexedDBCache.setCacheMovie('Café', '18', []);
+        expect([...(await indexedDBCache.getAllCachedMovies({ ignorarLiberados: true })).keys()]).toEqual(['caf']);
+    });
+
     it('hideItem segue escondendo quem ninguem liberou', async () => {
         await indexedDBCache.hideItem('movie', 'Café');
         expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(true);
