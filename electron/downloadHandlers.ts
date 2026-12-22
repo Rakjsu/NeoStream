@@ -20,6 +20,7 @@ import { COVER_MAX_BYTES } from './httpLimits';
 // Módulo puro do renderer, lido pelos dois lados de propósito: a URL da capa
 // em cache tem de sair na mesma grafia que a página de Downloads monta.
 import { urlDeArquivoLocal } from '../src/utils/urlDeArquivoLocal';
+import { PROVIDER_USER_AGENT } from './httpHeaders';
 
 interface ActiveDownload {
     id: string;
@@ -251,7 +252,7 @@ function downloadChunk(
             method: 'GET',
             timeout: 120000,
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'User-Agent': PROVIDER_USER_AGENT,
                 'Accept': '*/*',
                 'Accept-Encoding': 'identity',
                 'Connection': 'keep-alive',
@@ -329,7 +330,7 @@ function getFileSize(url: string, register?: (req: http.ClientRequest) => void):
             method: 'HEAD',
             timeout: 30000,
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+                'User-Agent': PROVIDER_USER_AGENT
             }
         };
 
@@ -374,7 +375,7 @@ function singleDownload(id: string, url: string, filePath: string): Promise<{ su
             method: 'GET',
             timeout: 60000,
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'User-Agent': PROVIDER_USER_AGENT,
                 'Accept': '*/*',
                 'Accept-Encoding': 'identity',
                 'Connection': 'keep-alive'

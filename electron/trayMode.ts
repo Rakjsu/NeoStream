@@ -7,6 +7,7 @@ import { closeAction } from './trayClosePolicy'
 import { DEFAULT_HW_ACCEL, normalizeHwAccelMode, type HwAccelMode } from './gpuPolicy'
 import { getAppLanguage, onAppLanguageChange } from './appLanguage'
 import { shellStrings } from './shellStrings'
+import { filtrarConfigDoSistema } from './configFilters'
 
 /**
  * Tray mode: closing the window hides the app to the system tray instead of
@@ -183,7 +184,7 @@ export function setupTrayMode(getWin: () => BrowserWindow | null) {
 
     ipcMain.handle('system:get-config', () => ({ success: true, config: getConfig() }))
     ipcMain.handle('system:set-config', (_e, partial: Partial<SystemConfig>) => {
-        const next = setConfig(partial ?? {})
+        const next = setConfig(filtrarConfigDoSistema(partial) as Partial<SystemConfig>)
         applyLoginItem(next)
         buildTrayMenu(getWin)
         return { success: true, config: next }

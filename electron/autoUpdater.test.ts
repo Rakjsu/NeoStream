@@ -62,7 +62,7 @@ const YML_OK = 'provider: github\nowner: Rakjsu\nrepo: NeoStream\n'
 const SHA = `${'A'.repeat(86)}==`
 const infoBoa = { version: '4.52.0', files: [{ url: 'NeoStream.exe', sha512: SHA }] }
 
-const janela = { webContents: { send: vi.fn() } }
+const janela = { isDestroyed: () => false, webContents: { send: vi.fn() } }
 const invoca = (canal: string, ...args: unknown[]) => h.handlers.get(canal)!({}, ...args)
 const emite = (evento: string, ...args: unknown[]) => h.listeners.get(evento)!(...args)
 const plataformaOriginal = Object.getOwnPropertyDescriptor(process, 'platform')!
@@ -297,5 +297,36 @@ describe('autoUpdater: check-now e config', () => {
         iniciar()
         await vi.advanceTimersByTimeAsync(5000)
         expect(h.updater.checkForUpdates).not.toHaveBeenCalled()
+    })
+})
+
+describe('autoUpdater: update:set-config so grava o que reconhece', () => {
+    it('ignora chaves estranhas e valores de tipo errado', () => {
+        iniciar()
+        invoca('update:set-config', { checkFrequency: 'toda-hora', autoInstall: 'sim', lastCheck: 5, lixo: 1, skippedVersion: 'x'.repeat(500) })
+        expect(h.store.data.updateConfig).toMatchObject({ checkFrequency: 'on-open', autoInstall: false, lastCheck: 0 })
+        expect(h.store.data.updateConfig).not.toHaveProperty('lixo')
+        invoca('update:set-config', { checkFrequency: '1-week', autoInstall: true, lixo: 1 })
+        expect(h.store.data.updateConfig).toMatchObject({ checkFrequency: '1-week', autoInstall: true })
+        expect(h.store.data.updateConfig).not.toHaveProperty('lixo')
+    })
+})
+
+describe('autoUpdater: janela por getter (macOS sem janela)', () => {
+    it('janela destruida ou ausente nao quebra os avisos', () => {
+        let atual: unknown = { isDestroyed: () => true, webContents: { send: vi.fn() } }
+        initializeAutoUpdater((() => atual) as never)
+        expect(() => emite('checking-for-update')).not.toThrow()
+        expect((atual as { webContents: { send: ReturnType<typeof vi.fn> } }).webContents.send).not.toHaveBeenCalled()
+        atual = null
+        expect(() => emite('update-not-available')).not.toThrow()
+    })
+    it('usa a janela nova depois que a antiga some', () => {
+        const nova = { isDestroyed: () => false, webContents: { send: vi.fn() } }
+        let atual: unknown = null
+        initializeAutoUpdater((() => atual) as never)
+        atual = nova
+        emite('checking-for-update')
+        expect(nova.webContents.send).toHaveBeenCalledWith('update:checking')
     })
 })

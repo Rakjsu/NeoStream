@@ -182,6 +182,19 @@ describe('epg:fetch-meuguia confere o status HTTP (D205)', () => {
         expect(h.fetches).toEqual(['https://meuguia.tv/programacao/canal/sportv%202'])
     })
 
+    it('o mi.tv tambem codifica o slug e recusa slug invalido sem ir a rede', async () => {
+        h.resposta = { status: 200, corpo: '<html></html>' }
+
+        await invocar('epg:fetch-mitv', 'sportv 2')
+        expect(h.fetches).toEqual(['https://mi.tv/br/async/channel/sportv%202/-300'])
+
+        h.fetches = []
+        expect(await invocar('epg:fetch-mitv', '')).toEqual({ success: false, error: 'Slug inválido' })
+        expect(await invocar('epg:fetch-mitv', 42)).toEqual({ success: false, error: 'Slug inválido' })
+        expect(await invocar('epg:fetch-meuguia', undefined)).toEqual({ success: false, error: 'Slug inválido' })
+        expect(h.fetches).toEqual([])
+    })
+
     it('mesmo contrato do gêmeo epg:fetch-mitv para o mesmo 404', async () => {
         h.resposta = { status: 404, corpo: PAGINA_DE_ERRO }
 
