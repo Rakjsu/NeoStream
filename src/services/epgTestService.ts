@@ -84,7 +84,7 @@ class EpgTestService {
                 const parsed = JSON.parse(cached);
                 this._results = parsed;
                 if (parsed.timestamp) {
-                    this._lastTestDate = new Date(parsed.timestamp).toLocaleString('pt-BR');
+                    this._lastTestDate = new Date(parsed.timestamp).toLocaleString(languageService.getLocale());
                 }
             }
         } catch (e) {
@@ -237,7 +237,7 @@ class EpgTestService {
                         lastScannedIndex: mode === 'continue' ? i : allChannels.findIndex(c => c.name === channelsToTest[i].name)
                     };
                     this._results = partialResults;
-                    this._lastTestDate = new Date().toLocaleString('pt-BR');
+                    this._lastTestDate = new Date().toLocaleString(languageService.getLocale());
                     this._status = 'paused';
                     localStorage.setItem('epg_test_results', JSON.stringify(partialResults));
                     this.notifyListeners();
@@ -353,7 +353,7 @@ class EpgTestService {
             };
 
             this._results = finalResults;
-            this._lastTestDate = new Date().toLocaleString('pt-BR');
+            this._lastTestDate = new Date().toLocaleString(languageService.getLocale());
             this._status = 'completed';
             localStorage.setItem('epg_test_results', JSON.stringify(finalResults));
             this.notifyListeners();

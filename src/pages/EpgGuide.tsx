@@ -5,7 +5,7 @@ import { scanEpgForKeywords } from '../services/epgKeywordAlertService';
 import { profileService } from '../services/profileService';
 import { parentalService } from '../services/parentalService';
 import { favoritesService } from '../services/favoritesService';
-import { useLanguage } from '../services/languageService';
+import { useLanguage, languageService } from '../services/languageService';
 import {
     categoryHue,
     FAVORITES_CATEGORY,
@@ -1240,7 +1240,7 @@ function formatGuideDayTime(ms: number): string {
     const date = new Date(ms);
     const today = new Date();
     if (date.toDateString() === today.toDateString()) return time;
-    return `${date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} ${time}`;
+    return `${date.toLocaleDateString(languageService.getLocale(), { day: '2-digit', month: '2-digit' })} ${time}`;
 }
 
 function ChannelLetterFallback({ name }: { name: string }) {
