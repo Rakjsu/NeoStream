@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import type { LiveStream, Category as LiveCategory } from '../types/streams';
 import AsyncVideoPlayer from '../components/AsyncVideoPlayer';
 import { LazyImage } from '../components/LazyImage';
 import { scanEpgForKeywords } from '../services/epgKeywordAlertService';
@@ -37,27 +38,6 @@ import { scheduledRecordingService, scheduleId } from '../services/scheduledReco
 import { recordingRuleService } from '../services/recordingRuleService';
 import { epgEmCache, loadChannelEpg, snapshotEpgCache } from '../services/guiaEpgCache';
 import { aplicarRegrasDeGravacao, dispararVarreduraEpg, filtrarCanaisPermitidos } from '../services/epgVarreduraRegras';
-
-interface LiveStream {
-    num: number;
-    name: string;
-    stream_type: string;
-    stream_id: number;
-    stream_icon: string;
-    epg_channel_id: string;
-    added: string;
-    category_id: string;
-    custom_sid: string;
-    tv_archive: number;
-    direct_source: string;
-    tv_archive_duration: number;
-}
-
-interface LiveCategory {
-    category_id: string;
-    category_name: string;
-    parent_id: number;
-}
 
 interface EPGProgram {
     id: string;

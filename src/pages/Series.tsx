@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import type { Series } from '../types/streams';
 import { TelaDeErroDoCatalogo } from '../components/TelaDeErroDoCatalogo';
 import { KidsBlockToast } from '../components/KidsBlockToast';
 import { LIMIAR_EPISODIO_VISTO, MINIMO_PARA_RETOMAR } from '../hooks/usePlayFlow';
@@ -33,27 +34,6 @@ import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { categoriaLembradaExiste, chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
-interface Series {
-    num: number;
-    name: string;
-    series_id: number;
-    stream_icon: string;
-    cover: string;
-    plot: string;
-    cast: string;
-    director: string;
-    genre: string;
-    release_date: string;
-    last_modified: string;
-    rating: string;
-    rating_5based: number;
-    backdrop_path: string[];
-    youtube_trailer: string;
-    episode_run_time: string;
-    category_id: string | string[];
-    tmdb_id: string;
-}
-
 // Formato do `series:get-info` que a página guarda para o player (URL do
 // episódio, próximo/anterior, título). Morava no antigo `SeriesDetailPanel`,
 // que saiu da tela no #D047; a ficha declara o mesmo formato por conta própria.

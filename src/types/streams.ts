@@ -1,4 +1,4 @@
-﻿export interface LiveStream {
+export interface LiveStream {
   num: number;
   name: string;
   stream_type: string;
@@ -28,6 +28,7 @@ export interface VODStream {
   backdrop_path: string[];
   youtube_trailer: string;
   episode_run_time: string;
+  stream_icon: string;
   cover: string;
   plot: string;
   cast: string;
@@ -35,12 +36,14 @@ export interface VODStream {
   genre: string;
   release_date: string;
   tmdb_id: string;
+  offlineUrl?: string;
 }
 
 export interface Series {
   num: number;
   name: string;
   series_id: number;
+  stream_icon: string;
   cover: string;
   plot: string;
   cast: string;
@@ -53,10 +56,12 @@ export interface Series {
   backdrop_path: string[];
   youtube_trailer: string;
   episode_run_time: string;
-  category_id: string;
+  // O provedor manda um id ou uma lista de ids.
+  category_id: string | string[];
   tmdb_id: string;
 }
 
+/** Categoria de canais, filmes ou series. */
 export interface Category {
   category_id: string;
   category_name: string;
