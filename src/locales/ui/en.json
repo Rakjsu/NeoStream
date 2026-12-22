@@ -1127,8 +1127,6 @@
     "season": "Season",
     "seasons": "Seasons",
     "offline": "Offline",
-    "availableOffline": "is available offline!",
-    "failedTo": "Failed to download",
     "dvrMaxConcurrent": "Simultaneous recordings",
     "dvrStartMargin": "Start earlier (min)",
     "dvrEndPadding": "Keep going after (min)",

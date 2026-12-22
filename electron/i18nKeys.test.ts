@@ -75,7 +75,9 @@ const CHAVES_DINAMICAS: Record<string, RegExp[]> = {
     // — o mapa motivo → chave vive em services/motivoDeLegenda.ts.
     player: [/^subtitle(NoKey|Quota|ProviderDown)$/],
     // DvrNotifyBridge.tsx: wrapper de 1 argumento sobre a seção.
-    notifications: [/^dvrFinished/],
+    // episodeNotificationService.ts: o texto da notificacao e montado na hora de
+    // exibir (textoDaNotificacao) a partir da chave guardada em `i18n`.
+    notifications: [/^dvrFinished/, /^download(Started|Complete|Failed)Body$/],
     // weeklySummary.ts: wrapper de 1 argumento sobre a seção.
     stats: [/^weekly/],
     // ErrorBoundary.tsx: componente de CLASSE, sem hook — wrapper de 1

@@ -1127,8 +1127,6 @@
     "season": "Temporada",
     "seasons": "Temporadas",
     "offline": "Sin conexión",
-    "availableOffline": "¡está disponible sin conexión!",
-    "failedTo": "Error al descargar",
     "dvrMaxConcurrent": "Grabaciones simultáneas",
     "dvrStartMargin": "Empezar antes (min)",
     "dvrEndPadding": "Seguir después (min)",
