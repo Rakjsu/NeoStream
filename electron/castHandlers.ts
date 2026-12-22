@@ -24,6 +24,10 @@ let bonjour: Bonjour | null = null
 let browser: Browser | null = null
 const devices = new Map<string, CastDevice>()
 let activeSession: CastSession | null = null
+// Sessao que ja abriu o socket mas ainda esta no LAUNCH/LOAD (ate ~15 s). Sem
+// guardar, um segundo cast:play nesse intervalo nao achava nada para encerrar e
+// as duas sessoes terminavam de pe, uma orfa tocando na TV (N132).
+let pendingSession: CastSession | null = null
 
 // cast:reconnect roda na montagem do indicador global, muitas vezes ANTES de o
 // mDNS ter ouvido alguém. Mapa vazio: cutuca e espera o primeiro 'up' (teto
@@ -97,11 +101,32 @@ function deviceFromService(service: Service): CastDevice | null {
  * depois apagaria a legenda e o link do proprio cast que esta chegando.
  */
 function stopActiveSession(): void {
+    const pending = pendingSession
+    pendingSession = null
+    if (pending) {
+        pending.close()
+        revokeProxyTokensFor(pending.host)
+    }
     const session = activeSession
     activeSession = null
     if (!session) return
     session.close()
     revokeProxyTokensFor(session.host)
+}
+
+/**
+ * Fim de uma partida: a sessao so vira a ativa se ninguem a substituiu (outro
+ * cast:play ou um stop) enquanto ela esperava a TV. Devolve false quando foi
+ * substituida; ai ela ja foi fechada aqui.
+ */
+function promoteSession(session: CastSession): boolean {
+    if (pendingSession !== session) {
+        session.close()
+        return false
+    }
+    pendingSession = null
+    activeSession = session
+    return true
 }
 
 /** Numera cada cast:play/cast:play-queue que chegou a criar tokens. */
@@ -251,6 +276,7 @@ export function setupCastHandlers(): void {
             }
 
             session = new CastSession(device.host, device.name)
+            pendingSession = session
             const media: CastMediaInput = {
                 url,
                 title: String(payload?.title ?? 'NeoStream'),
@@ -263,9 +289,10 @@ export function setupCastHandlers(): void {
             const startPosition = typeof payload?.startPosition === 'number' && payload.startPosition > 0 ? payload.startPosition : 0
             if (payload?.meta && payload.meta.contentId) session.setMeta(payload.meta)
             await session.start(media, media.live ? 0 : startPosition)
-            activeSession = session
+            if (!promoteSession(session)) return { success: false, error: 'Cast substituído por outro pedido' }
             return { success: true }
         } catch (error) {
+            if (pendingSession === session) pendingSession = null
             session?.close() // idempotente: mata heartbeat + socket da tentativa
             revokeTokensOfFailedCast(tokens)
             log.error('[Cast] play failed:', error)
@@ -315,10 +342,12 @@ export function setupCastHandlers(): void {
                 })
             }
             session = new CastSession(device.host, device.name)
+            pendingSession = session
             await session.startQueue(items)
-            activeSession = session
+            if (!promoteSession(session)) return { success: false, error: 'Cast substituído por outro pedido' }
             return { success: true, count: items.length }
         } catch (error) {
+            if (pendingSession === session) pendingSession = null
             session?.close() // idempotente: mata heartbeat + socket da tentativa
             revokeTokensOfFailedCast(tokens)
             log.error('[Cast] play-queue failed:', error)

@@ -25,7 +25,7 @@ import {
     mergeCertAltNames,
     type StoredSelfSignedCert,
 } from './selfSignedCert'
-import { recordingsDir } from './dvrHandlers'
+import { recordingsDir, isRecordingFileActive } from './dvrHandlers'
 import { sanitizeGuide, buildGuideMessage, type GuideState } from './webRemoteGuide'
 import {
     buildHandshakeResponse,
@@ -86,7 +86,7 @@ import { dlnaStateFields } from './dlnaRemoteRouting'
 import { airplayRemoteControl, isAirplaySessionActive, getAirplayStatusSnapshot } from './airplayHandlers'
 import { airplayStateFields } from './airplayRemoteRouting'
 import { localRequestVerdict } from './localServerGuard'
-import { enviarArquivo } from './enviarArquivo'
+import { enviarArquivo, contentDispositionAnexo } from './enviarArquivo'
 
 interface WebRemoteConfig {
     enabled: boolean
@@ -269,7 +269,7 @@ function armSetupHandoff(): SetupHandoffWindow {
     return setupHandoff
 }
 
-/** Fresh 4-digit pairing PIN (regenerated each time the server starts). */
+/** Novo PIN de 4 digitos. So e sorteado quando nao ha PIN valido salvo (resolveSessionPin); revogar e manual (regen-pin). */
 function newPin(): string {
     // crypto.randomInt keeps it uniform; padded to 4 digits.
     return String(crypto.randomInt(0, 10000)).padStart(4, '0')
@@ -648,7 +648,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     if (!command) return
     // 🖥️ Trazer o app pra frente — não depende do renderer nem do cast.
     if (command.action === 'focusApp') {
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (appWin) {
             if (appWin.isMinimized()) appWin.restore()
             appWin.show()
@@ -659,7 +659,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     if (command.action === 'openMultiview') {
         // 🎛️ Traz o app, navega pra TV ao vivo (canal da bandeja) e pede o
         // multi-view com um pequeno atraso pra página já estar montada.
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (appWin) {
             if (appWin.isMinimized()) appWin.restore()
             appWin.show()
@@ -677,7 +677,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
         // dela). Antes o comando morria aí em silêncio, com o celular
         // afirmando sucesso: agora traz o app, navega e reenvia com atraso —
         // o mesmo caminho que o openMultiview já usava.
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (!appWin) return
         if ((guideState?.channels.length ?? 0) > 0) {
             appWin.webContents.send('media:control', 'playChannel', command.channelId, command.name)
@@ -694,7 +694,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     }
     if (command.action === 'screenshot') {
         // 📷 Captura a janela do app e devolve pra página (reduzida pra LAN).
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (!appWin) {
             broadcast(JSON.stringify({ type: 'screenshot', dataUrl: null }))
             return
@@ -726,7 +726,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     // These two only make sense while a cast session is live; with none active
     // there is nothing for the renderer to do with them.
     if (command.action === 'setVolume' || command.action === 'setAudioTrack') return
-    const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+    const win = getMainWindow()
     if (!win) return
     // The renderer's media:control handler maps these to player actions.
     if (command.action === 'seek') {
@@ -807,7 +807,26 @@ let remoteAccent = (store.get('webRemoteAccent') as RemoteAccent | undefined) ||
 // do renderer. Some quando o app fecha, e o renderer reenvia no próximo boot.
 let tmdbKeyEspelhada: string | null = null
 
-export function setupWebRemote(): void {
+// Ids dos intervalos do setup (limpos no teardown).
+let statusIntervalId: ReturnType<typeof setInterval> | null = null
+let heartbeatIntervalId: ReturnType<typeof setInterval> | null = null
+
+/**
+ * Janela principal registrada pelo main. Antes cada comando do celular pegava
+ * a primeira janela viva, que pode ser o PiP ou outra janela. Sem registro (testes),
+ * cai na primeira janela viva.
+ */
+let getRegisteredWindow: (() => BrowserWindow | null) | null = null
+
+function getMainWindow(): BrowserWindow | undefined {
+    const registered = getRegisteredWindow?.()
+    if (registered && !registered.isDestroyed()) return registered
+    if (getRegisteredWindow) return undefined
+    return BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+}
+
+export function setupWebRemote(getWin?: () => BrowserWindow | null): void {
+    getRegisteredWindow = getWin ?? null
     ipcMain.on('app:language', (_e, raw: unknown) => {
         const code = String(raw ?? '').slice(0, 2)
         if (code === 'pt' || code === 'en' || code === 'es') {
@@ -836,27 +855,33 @@ export function setupWebRemote(): void {
     // Controle tab's progress bar advances (cheap: only when clients + casting).
     // Chromecast state is in-memory; DLNA needs SOAP round-trips, so its
     // snapshot is fetched async and cached for stateMessage.
-    setInterval(() => {
+    // Consulta SOAP ainda em voo: pula o tick em vez de empilhar outra (TV
+    // lenta leva mais de 2 s e as respostas se acumulavam).
+    let statusEmVoo = false
+    statusIntervalId = setInterval(() => {
         if (clients.size === 0) return
+        if (statusEmVoo) return
         if (isCastSessionActive()) {
             dlnaState = null
             broadcastState()
             return
         }
         if (isDlnaSessionActive()) {
+            statusEmVoo = true
             void getDlnaStatusSnapshot().then((status) => {
                 dlnaState = status ? dlnaStateFields(status) : null
                 airplayState = null
                 broadcastState()
-            })
+            }).finally(() => { statusEmVoo = false })
             return
         }
         if (isAirplaySessionActive()) {
+            statusEmVoo = true
             void getAirplayStatusSnapshot().then((status) => {
                 airplayState = status ? airplayStateFields(status) : null
                 dlnaState = null
                 broadcastState()
-            })
+            }).finally(() => { statusEmVoo = false })
             return
         }
         if (dlnaState || airplayState) {
@@ -867,7 +892,7 @@ export function setupWebRemote(): void {
     }, 2000)
 
     // Keepalive do WebSocket (independente do cast): detecta peer meio-morto.
-    setInterval(heartbeatTick, WS_PING_INTERVAL_MS)
+    heartbeatIntervalId = setInterval(heartbeatTick, WS_PING_INTERVAL_MS)
 
     // Mirror the renderer's player state (the tray listens too; multiple
     // listeners are fine) so new WS clients get the latest snapshot.
@@ -1399,7 +1424,7 @@ function start(): Promise<void> {
                 // se o renderer estiver recarregando — o arquivo virava órfão
                 // com o celular reportando sucesso. O bridge reconcilia ao montar.
                 recordReceivedTransfer(entry)
-                const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+                const win = getMainWindow()
                 win?.webContents.send('transfer:received', entry)
                 res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end('ok')
@@ -1422,10 +1447,17 @@ function start(): Promise<void> {
                 res.end('not found')
                 return
             }
+            // Gravacao ainda em andamento: o ffmpeg escreve nela, entao o
+            // arquivo sairia truncado. 409 em vez de entregar um .ts quebrado.
+            if (isRecordingFileActive(file)) {
+                res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' })
+                res.end('recording in progress')
+                return
+            }
             enviarArquivo(file, res, {
                 'Content-Type': 'application/octet-stream',
                 'Content-Length': tamanho,
-                'Content-Disposition': `attachment; filename="${encodeURIComponent(name)}"`,
+                'Content-Disposition': contentDispositionAnexo(name),
                 'Cache-Control': 'no-store',
             })
             return
@@ -1574,5 +1606,10 @@ function stop(): void {
 }
 
 export function teardownWebRemote(): void {
+    // Os intervalos nascem no setup e vivem o app todo: limpa no fim.
+    if (statusIntervalId) clearInterval(statusIntervalId)
+    if (heartbeatIntervalId) clearInterval(heartbeatIntervalId)
+    statusIntervalId = null
+    heartbeatIntervalId = null
     stop()
 }
