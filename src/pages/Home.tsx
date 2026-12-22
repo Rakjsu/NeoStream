@@ -367,7 +367,7 @@ export function Home() {
     // Followed series with new episodes — feeds the "Novos episódios" row.
     const { updatedSeries, updatedSeriesIds } = useNovosEpisodios(allSeries, refreshTrigger, t);
 
-    // Série que abre direto no player (Continuar, Próximos episódios, Retomar ao abrir, mini player)
+    // Série que abre direto no player ("Retomar ao abrir" e o mini player expandido)
     // não passa pela ficha: tocar também consome o selo de episódio novo. O selo da tela
     // se atualiza no refreshTrigger que o fechar do player já dispara.
     const serieTocandoId = playingContent?.type === 'series' ? String(playingContent.id) : null;

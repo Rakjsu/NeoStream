@@ -123,7 +123,9 @@ export function Series() {
         getItemName: (s) => s.name,
         getItemCategoryIds: (s) => Array.isArray(s.category_id) ? s.category_id : [s.category_id],
         onAllowed: (s) => {
-            // O selo no storage é consumido pela ficha (ContentDetailModal); aqui só o estado da tela.
+            // A ficha (ContentDetailModal) também marca, mas só aqui se conhece o
+            // last_modified: com o relógio do provedor adiantado, "agora" não basta.
+            newEpisodesService.markSeen(s.series_id, s.last_modified);
             setUpdatedSeriesIds(prev => {
                 if (!prev.has(String(s.series_id))) return prev;
                 const next = new Set(prev);
