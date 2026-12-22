@@ -10,6 +10,7 @@ import { resolveFfmpegPath } from './ffmpegPath'
 import { runFfmpeg } from './runFfmpeg'
 import { getErrorMessage } from './errorMessage'
 import { isInside } from './downloadPaths'
+import { midiaLocalAceita } from './midiaLocal'
 
 interface ActiveRecording {
     id: string
@@ -158,8 +159,12 @@ export function setupDvrHandlers() {
         try {
             const ffmpeg = resolveFfmpegPath()
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
-            if (!isHttpStreamUrl(data?.url)) return { success: false, error: 'URL inválida (só http/https)' }
-            if (!data?.url || typeof data.start !== 'number' || typeof data.end !== 'number' || data.end <= data.start) {
+            // http(s) segue direto; do disco, só gravação ou download nosso (o player
+            // também corta os dois). O caminho vai puro: no Windows o ffmpeg não abre `file:///C:/…`.
+            const url = typeof data?.url === 'string' ? data.url : ''
+            const local = isHttpStreamUrl(url) ? null : midiaLocalAceita(url, [recordingsDir(), path.join(app.getPath('userData'), 'downloads')])
+            if (!isHttpStreamUrl(url) && !local) return { success: false, error: 'URL inválida (só http/https ou arquivo do app)' }
+            if (typeof data.start !== 'number' || typeof data.end !== 'number' || data.end <= data.start) {
                 return { success: false, error: 'intervalo inválido' }
             }
             const dir = recordingsDir()
@@ -167,7 +172,7 @@ export function setupDvrHandlers() {
             const base = (data.title || 'clipe').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 40) || 'clipe'
             const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)
             const file = path.join(dir, `${base}-clip-${stamp}.mp4`)
-            const args = buildClipArgs(data.url, data.start, data.end, file)
+            const args = buildClipArgs(local ?? url, data.start, data.end, file, local !== null)
             if (outputsEmUso.has(file)) return { success: false, error: 'corte já em andamento' }
             outputsEmUso.add(file)
             try {

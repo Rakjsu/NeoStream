@@ -44,7 +44,7 @@ import { getErrorMessage } from './errorMessage'
 // que o storageManager já repete pra medir o disco — o par de pastas do app
 // num lugar só.
 import { recordingsDir } from './dvrHandlers'
-import { isInside } from './downloadPaths'
+import { midiaLocalAceita } from './midiaLocal'
 import {
     applyIpcMessage,
     buildMpvArgs,
@@ -58,7 +58,6 @@ import {
     parseIpcLine,
     serializeIpcCommand,
     pareceLegendaNoDisco,
-    caminhoDeMidiaNoDisco,
     type MpvStatus,
 } from './mpvProtocol'
 
@@ -508,19 +507,10 @@ function pastasDeMidiaLocal(): string[] {
  * reprodução local caía no player interno e o arquivo nunca tocava — uma
  * capacidade desperdiçada, não uma regressão do MPV.
  *
- * Três camadas, e nenhuma confia no renderer: FORMA (mpvProtocol),
- * CONFINAMENTO nas nossas pastas (`path.resolve` primeiro — é ele que come o
- * `..` de um `<gravacoes>/../../evil.ts` antes da comparação de prefixo) e
- * EXISTÊNCIA no disco. Sem as duas últimas, um `file:///C:/Windows/...` vindo
- * do renderer viraria um processo externo aberto em cima de arquivo alheio.
+ * As checagens (forma, confinamento nas nossas pastas, existência) moram em
+ * `midiaLocal.ts`, que o corte A–B do DVR também usa.
  */
-function midiaLocalAceita(url: string): string | null {
-    const candidato = caminhoDeMidiaNoDisco(url)
-    if (!candidato) return null
-    const alvo = path.resolve(candidato)
-    if (!pastasDeMidiaLocal().some(pasta => isInside(path.resolve(pasta), alvo))) return null
-    return existsSync(alvo) ? alvo : null
-}
+const midiaLocalDoMpv = (url: string): string | null => midiaLocalAceita(url, pastasDeMidiaLocal())
 
 export function setupMpvHandlers() {
     void varrerLegendasDeExecucoesAnteriores()
@@ -536,7 +526,7 @@ export function setupMpvHandlers() {
     ipcMain.handle('mpv:play', async (event, payload: { url?: string; title?: string; start?: number }) => {
         const url = typeof payload?.url === 'string' ? payload.url : ''
         // http(s) segue direto; o resto só passa se for arquivo NOSSO no disco.
-        const alvo = /^https?:\/\//i.test(url) ? url : midiaLocalAceita(url)
+        const alvo = /^https?:\/\//i.test(url) ? url : midiaLocalDoMpv(url)
         if (!alvo) {
             if (url) log.warn('[MPV] mpv:play recusou a fonte (nem http(s) nem arquivo nosso no disco)')
             return { success: false, reason: 'invalid-url' }
