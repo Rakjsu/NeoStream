@@ -215,9 +215,12 @@ class EpgTestService {
             } else if (mode === 'retryFailed') {
                 if (this._results && this._results.notWorking.length > 0) {
                     working = [...this._results.working];
-                    scannedChannels = this._results.scannedChannels || [];
                     const failedChannelNames = new Set(this._results.notWorking.map(c => c.channel.toLowerCase()));
                     channelsToTest = allChannels.filter(c => failedChannelNames.has(c.name.toLowerCase()));
+                    // Os que falharam saem da lista de ja escaneados: senao o laco os pula,
+                    // o notWorking (zerado abaixo) perde todos e a nova tentativa nao testa nada.
+                    const retestar = new Set(channelsToTest.map(c => c.name));
+                    scannedChannels = (this._results.scannedChannels || []).filter(n => !retestar.has(n));
                     notWorking = []; // Clear only if we have channels to test
                 } else {
                     this._status = 'idle';
