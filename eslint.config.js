@@ -30,6 +30,12 @@ export default defineConfig([
     files: ['src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
   },
+  // console.log de depuracao nao vai pra producao (N124): so aviso, e warn/error continuam livres.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/**/*.test.{ts,tsx}'],
+    rules: { 'no-console': ['warn', { allow: ['warn', 'error'] }] },
+  },
   {
     files: ['electron/**/*.ts', 'e2e/**/*.ts', '*.ts'],
     languageOptions: { globals: globals.node },

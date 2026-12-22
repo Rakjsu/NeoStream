@@ -20,7 +20,7 @@
  * uma vez (o limitador compartilhado tem 4 — sobram 2 para a tela do Guia) e
  * reuso do cache compartilhado com o Guia.
  */
-import { recordingRuleService, ruleMatches, type RecordingRule } from './recordingRuleService';
+import { recordingRuleService, ruleMatches, prepararRegras, type RecordingRule } from './recordingRuleService';
 import { listKeywords, scanEpgForKeywords } from './epgKeywordAlertService';
 import { scheduledRecordingService, scheduleId } from './scheduledRecordingService';
 import { parentalService } from './parentalService';
@@ -82,6 +82,7 @@ export function aplicarRegrasDeGravacao(
     regras: RecordingRule[] = recordingRuleService.list()
 ): number {
     if (regras.length === 0) return 0;
+    const prontas = prepararRegras(regras);
     const agendados = new Set(scheduledRecordingService.list().map(s => s.id));
     let novos = 0;
     for (const canal of canais) {
@@ -91,7 +92,7 @@ export function aplicarRegrasDeGravacao(
             if (Date.parse(programa.start) <= nowMs) continue;
             const id = scheduleId(canal.name, programa.start);
             if (agendados.has(id)) continue;
-            if (!ruleMatches(regras, programa.title, canal.name)) continue;
+            if (!ruleMatches(prontas, programa.title, canal.name)) continue;
             scheduledRecordingService.add({
                 channelName: canal.name,
                 streamId: canal.stream_id,
