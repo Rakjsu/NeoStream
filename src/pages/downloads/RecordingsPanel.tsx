@@ -47,6 +47,9 @@ export function RecordingsPanel({
     // Se enquanto o diálogo estava aberto ela foi protegida, voltou a gravar
     // ou sumiu da lista, o diálogo some junto: nada de apagar às cegas.
     const alvoValido = alvo !== undefined && !alvo.recording && !protectedRecs.has(alvo.path);
+    // E esquece a escolha: sem isto ele reabriria sozinho quando a gravação
+    // terminasse ou perdesse a proteção.
+    if (apagandoPath !== null && !alvoValido) setApagandoPath(null);
 
     const apagarAlvo = async () => {
         if (!alvo || !alvoValido || apagandoAgora.current) return;

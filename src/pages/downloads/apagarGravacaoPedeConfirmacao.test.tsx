@@ -101,6 +101,15 @@ describe('lixeira da gravacao', () => {
         expect(apagou()).toHaveLength(0);
     });
 
+    it('fechado por protecao, o dialogo nao reabre sozinho quando a protecao sai', async () => {
+        render();
+        await clicar(lixeira());
+        render({ protegidas: [REC.path] });
+        render();
+        expect(dialogo()).toBeNull();
+        expect(apagou()).toHaveLength(0);
+    });
+
     it('voltou a gravar com o dialogo aberto: nada e apagado', async () => {
         render();
         await clicar(lixeira());
