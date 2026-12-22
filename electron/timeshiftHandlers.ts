@@ -37,6 +37,13 @@ interface TimeshiftSession {
 let session: TimeshiftSession | null = null
 
 /**
+ * Número do start mais recente. stopSession() também sobe: um start que ainda
+ * espera (o servidor subindo, o buffer enchendo) percebe que foi substituído ou
+ * parado e se desfaz sozinho em vez de publicar uma sessão que ninguém pediu.
+ */
+let geracao = 0
+
+/**
  * Pasta do buffer (~30 min de MPEG-TS, facilmente alguns GB).
  *
  * Exportada porque a tela de Armazenamento mede e limpa esta pasta: repetir o
@@ -81,6 +88,7 @@ function apagarBuffer(dir: string): void {
 function stopSession(agora = false): void {
     const current = session
     session = null
+    geracao++
     if (!current) return
     try { current.proc.kill() } catch { /* já morreu */ }
     try { current.server.close() } catch { /* já fechado */ }
@@ -89,18 +97,22 @@ function stopSession(agora = false): void {
         return
     }
     // Limpeza atrasada: o ffmpeg solta os handles dos segmentos ao morrer.
+    // `current.dir` é a subpasta SÓ desta sessão: ligar o ⏪ de novo dentro
+    // desse segundo cria outra subpasta, e este timer não encosta nela.
     setTimeout(() => apagarBuffer(current.dir), 1000)
 }
 
 /** Espera a playlist ganhar >= 2 segmentos (buffer tocável), com teto. */
-async function waitForBuffer(playlistPath: string, timeoutMs: number): Promise<boolean> {
+async function waitForBuffer(playlistPath: string, timeoutMs: number, viva: () => boolean): Promise<boolean> {
     const startedAt = Date.now()
     while (Date.now() - startedAt < timeoutMs) {
         try {
             const text = fs.readFileSync(playlistPath, 'utf-8')
             if ((text.match(/#EXTINF/g) ?? []).length >= 2) return true
         } catch { /* ffmpeg ainda não criou */ }
-        if (!session) return false // stop/erro no meio da espera
+        // stop/erro/novo start no meio da espera. Olhar só `session` não basta:
+        // um start concorrente já publicou a DELE e a espera esta ia até o teto.
+        if (!viva()) return false
         await new Promise(resolve => setTimeout(resolve, 500))
     }
     return false
@@ -116,6 +128,16 @@ export function setupTimeshiftHandlers(): void {
     try { apagarBuffer(timeshiftDir()) } catch { /* sem userData: nada a apagar */ }
 
     ipcMain.handle('timeshift:start', async (_, { url }: { url: string }) => {
+        let dir = ''
+        let publicada = false
+        let procIniciado: ChildProcess | null = null
+        let servidorIniciado: http.Server | null = null
+        /** Desfaz um start que ainda não virou sessão (substituído no meio). */
+        const desfazer = (proc: ChildProcess, server: http.Server, pasta: string) => {
+            try { proc.kill() } catch { /* já morreu */ }
+            try { server.close() } catch { /* já fechado */ }
+            setTimeout(() => apagarBuffer(pasta), 1000)
+        }
         try {
             if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
                 return { success: false, error: 'URL inválida' }
@@ -124,14 +146,19 @@ export function setupTimeshiftHandlers(): void {
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
 
             stopSession()
-            const dir = timeshiftDir()
-            try { fs.rmSync(dir, { recursive: true, force: true }) } catch { /* primeira vez */ }
+            const minha = geracao
+            // Uma subpasta por sessão dentro da raiz (que segue sendo o que o
+            // Armazenamento mede/limpa e o boot varre). A sessão anterior ainda
+            // tem a dela agendada para apagar; esta é nova e ninguém a toca.
+            dir = path.join(timeshiftDir(), `s-${randomUUID()}`)
             fs.mkdirSync(dir, { recursive: true })
+            const pastaDaSessao = dir
 
-            const proc = spawn(ffmpeg, buildTimeshiftArgs(url, dir), {
+            const proc = spawn(ffmpeg, buildTimeshiftArgs(url, pastaDaSessao), {
                 windowsHide: true,
                 stdio: ['ignore', 'ignore', 'pipe'],
             })
+            procIniciado = proc
             let stderrTail = ''
             proc.stderr?.on('data', (chunk: Buffer) => {
                 stderrTail = (stderrTail + chunk.toString()).slice(-500)
@@ -169,7 +196,7 @@ export function setupTimeshiftHandlers(): void {
                     response.end()
                     return
                 }
-                const file = resolveTimeshiftFile(dir, request.url ?? '', token)
+                const file = resolveTimeshiftFile(pastaDaSessao, request.url ?? '', token)
                 if (!file) {
                     response.writeHead(404)
                     response.end()
@@ -186,6 +213,7 @@ export function setupTimeshiftHandlers(): void {
                     'Vary': 'Origin',
                 })
             })
+            servidorIniciado = server
             await new Promise<void>((resolve, reject) => {
                 server.once('error', reject)
                 server.listen(0, '127.0.0.1', () => resolve())
@@ -198,22 +226,45 @@ export function setupTimeshiftHandlers(): void {
                 // com o ffmpeg morto só adiaria o mesmo erro por 15 s, com uma
                 // mensagem pior ("buffer não encheu a tempo").
                 try { server.close() } catch { /* nem chegou a subir */ }
+                apagarBuffer(pastaDaSessao)
                 return { success: false, error: getErrorMessage(falhaDoSpawn.erro) }
             }
 
-            session = { proc, server, dir, port, token }
+            if (minha !== geracao) {
+                // Outro start (ou um stop) passou na frente enquanto o servidor
+                // subia: publicar aqui sobrescreveria a sessão dele e deixaria
+                // este ffmpeg órfão.
+                desfazer(proc, server, pastaDaSessao)
+                return { success: false, error: 'substituído por outro start' }
+            }
+            session = { proc, server, dir: pastaDaSessao, port, token }
+            publicada = true
 
-            const ready = await waitForBuffer(path.join(dir, 'buffer.m3u8'), 15_000)
+            const ready = await waitForBuffer(
+                path.join(pastaDaSessao, 'buffer.m3u8'), 15_000, () => session?.proc === proc,
+            )
             if (!ready || session?.proc !== proc) {
                 log.warn(`[Timeshift] buffer não encheu a tempo: ${stderrTail}`)
-                stopSession()
+                // Só derruba se a sessão ainda é ESTA: se foi substituída, o
+                // stopSession() do outro start já cuida da pasta dela, e
+                // chamar de novo mataria a sessão nova.
+                if (session?.proc === proc) stopSession()
                 return { success: false, error: stderrTail || 'buffer não encheu a tempo' }
             }
 
             log.info(`[Timeshift] ativo na porta ${port} (janela ~30 min)`)
             return { success: true, url: `http://127.0.0.1:${port}/${token}/buffer.m3u8` }
         } catch (error: unknown) {
-            stopSession()
+            // Falha antes de a sessão ser publicada (porta, spawn, mkdir): o
+            // stopSession() não conhece este ffmpeg nem esta subpasta, então
+            // sem isto ela sobrava no disco até o próximo boot.
+            if (!publicada) {
+                try { procIniciado?.kill() } catch { /* já morreu */ }
+                try { servidorIniciado?.close() } catch { /* já fechado */ }
+                if (dir) apagarBuffer(dir)
+            } else if (session?.proc === procIniciado) {
+                stopSession()
+            }
             const message = getErrorMessage(error)
             log.error('[Timeshift] start falhou:', message)
             return { success: false, error: message }
@@ -231,4 +282,7 @@ export function setupTimeshiftHandlers(): void {
 /** Derruba a sessão no quit (ffmpeg não pode sobreviver ao app). */
 export function teardownTimeshift(): void {
     stopSession(true)
+    // Além da pasta da sessão: subpastas de sessões trocadas há menos de 1 s
+    // ainda esperam o timer, que o quit mata junto com o processo.
+    try { apagarBuffer(timeshiftDir()) } catch { /* sem userData: nada a apagar */ }
 }

@@ -135,7 +135,9 @@ describe('o buffer do timeshift na tela de Armazenamento', () => {
         const resultado = await invoke<RespostaSimples>('storage:clear-cache', { area: 'timeshift' })
 
         expect(resultado.success, 'apagou o buffer embaixo do ffmpeg que grava nele').toBe(false)
-        expect(fs.existsSync(path.join(bufferDir(), 'buffer.m3u8')), 'a sessao viva perdeu a playlist').toBe(true)
+        // A playlist vive na subpasta da sessao (uma por sessao).
+        const playlists = fs.readdirSync(bufferDir()).filter(n => fs.existsSync(path.join(bufferDir(), n, 'buffer.m3u8')))
+        expect(playlists, 'a sessao viva perdeu a playlist').toHaveLength(1)
     })
 
     it('a TELA mostra a linha nova e a marca como limpavel', () => {
