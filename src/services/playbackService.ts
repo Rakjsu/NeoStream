@@ -6,6 +6,7 @@
 
 import { profileService } from './profileService';
 import { languageService } from './languageService';
+import { normalizarPreferenciaDeAudio, type PreferenciaDeAudio } from './movieVersionService';
 
 export interface PlaybackConfig {
     bufferSize: 'intelligent' | '5' | '10' | '15' | '30';
@@ -22,6 +23,8 @@ export interface PlaybackConfig {
     forcedSubtitlesEnabled: boolean; // Auto-load forced subtitles (signs/foreign dialogue)
     clickThroughEnabled: boolean; // PiP click-through mode (mouse passes through)
     mpvEnabled: boolean; // play live/movies in the embedded MPV window (stable since v4.8)
+    // Qual versão representa o card de filme com mais de uma versão (dublado/legendado).
+    preferredVersionAudio: PreferenciaDeAudio;
 }
 
 const STORAGE_KEY_PREFIX = 'playbackConfig';
@@ -65,7 +68,8 @@ function getDefaultConfig(): PlaybackConfig {
         subtitleLanguageUserSet: false,
         forcedSubtitlesEnabled: true, // Enabled by default
         clickThroughEnabled: false, // Disabled by default
-        mpvEnabled: false // opt-in: the HTML5 player stays the default
+        mpvEnabled: false, // opt-in: the HTML5 player stays the default
+        preferredVersionAudio: 'none' // sem preferência: o card segue a ordem da grade
     };
 }
 
@@ -107,6 +111,8 @@ class PlaybackService {
                 }
 
                 this.config = { ...defaultConfig, ...apenasCamposConhecidos(parsed, defaultConfig) };
+                // Valor inválido (backup de outra versão, edição à mão) volta ao padrão.
+                this.config.preferredVersionAudio = normalizarPreferenciaDeAudio(this.config.preferredVersionAudio);
             } else {
                 this.config = getDefaultConfig();
             }
@@ -141,6 +147,7 @@ class PlaybackService {
         }
 
         this.config = { ...this.config, ...config };
+        this.config.preferredVersionAudio = normalizarPreferenciaDeAudio(this.config.preferredVersionAudio);
         this.saveConfig();
     }
 
