@@ -62,7 +62,6 @@
 }
 
             @keyframes pmOrbFloat {
-                0 %, 100 % { transform: translate(0, 0) scale(1); }
     25% {transform: translate(30px, -30px) scale(1.1); }
             50% {transform: translate(-20px, 20px) scale(0.9); }
             75% {transform: translate(20px, 30px) scale(1.05); }
@@ -97,12 +96,10 @@
 }
 
             .pm-title-icon {
-                font - size: 40px;
             animation: pmWave 2s ease-in-out infinite;
 }
 
             @keyframes pmWave {
-                0 %, 100 % { transform: rotate(0deg); }
     25% {transform: rotate(15deg); }
             75% {transform: rotate(-10deg); }
 }
@@ -210,7 +207,6 @@
 }
 
             .pm-profile-card:hover .pm-avatar {
-                border - color: rgba(var(--ns-accent-rgb), 0.6);
             transform: scale(1.05);
 }
 
@@ -443,12 +439,10 @@
 }
 
             .pm-modal-header {
-                text - align: center;
             margin-bottom: 28px;
 }
 
             .pm-modal-icon {
-                font - size: 48px;
             display: block;
             margin-bottom: 12px;
 }
@@ -458,7 +452,6 @@
 }
 
             @keyframes pmShake {
-                0 %, 100 % { transform: translateX(0); }
     25% {transform: translateX(-8px); }
             75% {transform: translateX(8px); }
 }
@@ -498,7 +491,6 @@
 }
 
             .pm-input:focus {
-                border - color: var(--ns-accent);
             background: rgba(var(--ns-accent-rgb), 0.1);
 }
 
@@ -523,13 +515,11 @@
 }
 
             .pm-avatar-option:hover {
-                border - color: rgba(var(--ns-accent-rgb), 0.5);
             background: rgba(var(--ns-accent-rgb), 0.1);
             transform: scale(1.1);
 }
 
             .pm-avatar-option.selected {
-                border - color: var(--ns-accent);
             background: rgba(var(--ns-accent-rgb), 0.3);
             transform: scale(1.1);
 }
@@ -790,21 +780,14 @@
 
             /* Responsive */
             @media (max-width: 768px) {
-    .profile - manager - overlay {
-                padding: 20px;
-    }
-
             .pm-title {
-                font - size: 24px;
     }
 
             .pm-profiles-grid {
-                grid - template - columns: repeat(auto-fill, minmax(160px, 1fr));
             gap: 16px;
     }
 
             .pm-avatar-grid {
-                grid - template - columns: repeat(6, 1fr);
     }
 }
 
