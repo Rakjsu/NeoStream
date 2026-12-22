@@ -59,14 +59,18 @@ export function useVideoPlayer() {
     }, []);
 
     // Play/Pause
+    // Lê `paused` do próprio elemento (não de state.playing, que só muda no
+    // evento) e engole a recusa do play() (AbortError/NotAllowedError): o
+    // ícone segue os eventos play/pause, então continua certo (#N101).
     const togglePlay = useCallback(() => {
-        if (!videoRef.current) return;
-        if (state.playing) {
-            videoRef.current.pause();
+        const video = videoRef.current;
+        if (!video) return;
+        if (video.paused) {
+            void Promise.resolve(video.play()).catch(() => { /* recusado: o ícone segue o elemento */ });
         } else {
-            videoRef.current.play();
+            video.pause();
         }
-    }, [state.playing]);
+    }, []);
 
     // Seek
     const seek = useCallback((time: number) => {
@@ -98,9 +102,9 @@ export function useVideoPlayer() {
     // Fullscreen
     const toggleFullscreen = useCallback(() => {
         if (!document.fullscreenElement) {
-            videoRef.current?.parentElement?.requestFullscreen();
+            void Promise.resolve(videoRef.current?.parentElement?.requestFullscreen()).catch(() => { /* recusado pelo navegador */ });
         } else {
-            document.exitFullscreen();
+            void Promise.resolve(document.exitFullscreen()).catch(() => { /* já saiu */ });
         }
     }, []);
 
@@ -159,15 +163,8 @@ export function useVideoPlayer() {
 
         let fullscreenChangeTimeout: ReturnType<typeof setTimeout> | null = null;
 
-        const isInFullscreen = (): boolean => {
-            // Check multiple APIs for better compatibility
-            return !!(
-                document.fullscreenElement ||
-                (document as Document & { webkitFullscreenElement?: Element }).webkitFullscreenElement ||
-                (document as Document & { mozFullScreenElement?: Element }).mozFullScreenElement ||
-                (document as Document & { msFullscreenElement?: Element }).msFullscreenElement
-            );
-        };
+        // Electron é Chromium: só a API padrão existe (#N102).
+        const isInFullscreen = (): boolean => !!document.fullscreenElement;
 
         const handleFullscreenChange = () => {
             // Clear any pending timeout
