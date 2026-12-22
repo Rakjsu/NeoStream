@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { indexedDBCache } from '../services/indexedDBCache';
 import { parentalService } from '../services/parentalService';
 import { searchMovieByName, searchSeriesByName, isKidsFriendly } from '../services/tmdb';
@@ -12,8 +12,11 @@ import {
     criarFiltroDeItens,
     isItemVisibleUnderGate,
     normalizeContentName,
+    contentKeysOf,
     shouldBlockAdultCategories,
 } from '../services/contentGate';
+import { aoMudarOCache, versaoDoCacheDeClassificacao } from '../services/versaoDoCacheDeClassificacao';
+import { yearOf } from '../utils/catalogFilter';
 import { useFlashMessage } from './useFlashMessage';
 
 // As regras puras mudaram de casa (services/contentGate) pra que o controle
@@ -27,7 +30,7 @@ interface UseContentFilteringOptions<T> {
     contentType: FilterableContentType;
     /** Whether the active profile is a Kids profile */
     isKidsProfile: boolean;
-    /** Content list; cached ratings are reloaded when it changes */
+    /** Content list (so a identidade da lista nao recarrega mais as classificacoes: elas seguem a versao do cache, N152) */
     items: T[];
     /** Display name of an item (used for caching/hiding/normalization) */
     getItemName: (item: T) => string;
@@ -46,7 +49,6 @@ const normalizeName = normalizeContentName;
 export function useContentFiltering<T>({
     contentType,
     isKidsProfile,
-    items,
     getItemName,
     getItemCategoryIds,
     onAllowed
@@ -73,6 +75,25 @@ export function useContentFiltering<T>({
 
     const searchTmdb = contentType === 'series' ? searchSeriesByName : searchMovieByName;
 
+    /**
+     * Classificacao do titulo: cache primeiro; sem cache, TMDB (com o ano do
+     * nome, via yearOf) e grava no cache. Os dois caminhos do clique usavam
+     * a mesma sequencia, cada um com a sua regex de ano (N105).
+     * `daTmdb` so e true quando a TMDB respondeu agora (e o cache foi gravado).
+     */
+    const resolverClassificacao = async (name: string): Promise<{ certification: string | null; daTmdb: boolean }> => {
+        const cached = await getCachedItem(name);
+        if (cached) return { certification: cached.certification, daTmdb: false };
+
+        const ano = yearOf({ name });
+        const tmdbResult = await searchTmdb(name, ano === null ? undefined : String(ano));
+        if (!tmdbResult) return { certification: null, daTmdb: false };
+
+        const certification = tmdbResult.certification || null;
+        await setCachedItem(name, certification, tmdbResult.genres?.map(g => g.name) || []);
+        return { certification, daTmdb: true };
+    };
+
     // Load hidden items from IndexedDB on mount (for Kids profile)
     useEffect(() => {
         if (!isKidsProfile) return;
@@ -84,8 +105,14 @@ export function useContentFiltering<T>({
         loadHiddenItems();
     }, [isKidsProfile, contentType]);
 
+    // Versao do cache de classificacoes: o efeito abaixo recarrega quando ELA
+    // muda, nao a cada troca da lista de itens (N152).
+    const versaoDoCache = useSyncExternalStore(aoMudarOCache, versaoDoCacheDeClassificacao);
+
     // Load cached ratings for parental control filtering
     useEffect(() => {
+        // Efeito velho nao escreve por cima de um novo (troca de perfil/tipo).
+        let cancelado = false;
         const loadCachedRatings = async () => {
             // No perfil infantil, o título liberado pelo responsável sai do
             // mapa: a classificação dele é o engano da TMDB, e o filtro de
@@ -94,10 +121,11 @@ export function useContentFiltering<T>({
             const ratings = contentType === 'series'
                 ? await indexedDBCache.getAllCachedSeries(opcoes)
                 : await indexedDBCache.getAllCachedMovies(opcoes);
-            setCachedRatings(ratings);
+            if (!cancelado) setCachedRatings(ratings);
         };
         loadCachedRatings();
-    }, [items, contentType, isKidsProfile]);
+        return () => { cancelado = true; };
+    }, [contentType, isKidsProfile, versaoDoCache]);
 
     // Fetch blocked category IDs for Kids profile OR Parental Control
     useEffect(() => {
@@ -171,7 +199,7 @@ export function useContentFiltering<T>({
         const normalizedName = normalizeName(name);
 
         // Check if already hidden for Kids profile
-        if (isKidsProfile && hiddenItems.has(normalizedName)) {
+        if (isKidsProfile && contentKeysOf(name).some(chave => hiddenItems.has(chave))) {
             return;
         }
 
@@ -185,26 +213,14 @@ export function useContentFiltering<T>({
 
             // Background caching for cross-profile benefit
             (async () => {
-                const cached = await getCachedItem(name);
-                if (!cached) {
-                    const yearMatch = name.match(/\((\d{4})\)/);
-                    const year = yearMatch ? yearMatch[1] : undefined;
-                    const tmdbResult = await searchTmdb(name, year);
-                    if (tmdbResult) {
-                        await setCachedItem(
-                            name,
-                            tmdbResult.certification || null,
-                            tmdbResult.genres?.map(g => g.name) || []
-                        );
-                        // Esconder é PERMANENTE e global (não há tela para
-                        // revisar por perfil), então só vale quando a TMDB de
-                        // fato classificou o título. Sem certificação — chave
-                        // vazia, título desconhecido, API fora — o item pode
-                        // ser bloqueado na hora, nunca apagado para sempre.
-                        if (tmdbResult.certification && !isKidsFriendly(tmdbResult.certification)) {
-                            await indexedDBCache.hideItem(contentType, name);
-                        }
-                    }
+                const { certification, daTmdb } = await resolverClassificacao(name);
+                // Esconder é PERMANENTE e global (não há tela para
+                // revisar por perfil), então só vale quando a TMDB de
+                // fato classificou o título. Sem certificação — chave
+                // vazia, título desconhecido, API fora — o item pode
+                // ser bloqueado na hora, nunca apagado para sempre.
+                if (daTmdb && certification && !isKidsFriendly(certification)) {
+                    await indexedDBCache.hideItem(contentType, name);
                 }
             })();
             return;
@@ -214,27 +230,9 @@ export function useContentFiltering<T>({
         setCheckingItem(name);
 
         try {
-            const cached = await getCachedItem(name);
-            let certification: string | null = null;
-
-            if (cached) {
-                certification = cached.certification;
-            } else {
-                const yearMatch = name.match(/\((\d{4})\)/);
-                const year = yearMatch ? yearMatch[1] : undefined;
-                const tmdbResult = await searchTmdb(name, year);
-
-                if (tmdbResult) {
-                    certification = tmdbResult.certification || null;
-                    await setCachedItem(
-                        name,
-                        certification,
-                        tmdbResult.genres?.map(g => g.name) || []
-                    );
-                    // Update local cache for immediate filtering
-                    setCachedRatings(prev => new Map(prev).set(normalizedName, certification));
-                }
-            }
+            const { certification, daTmdb } = await resolverClassificacao(name);
+            // Update local cache for immediate filtering
+            if (daTmdb) setCachedRatings(prev => new Map(prev).set(normalizedName, certification));
 
             // Check Kids profile restriction
             if (isKidsProfile) {

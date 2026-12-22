@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeListWindow, scrollTopForIndex, scrollTopToCenter } from '../../utils/listWindow';
 import { useLanguage } from '../../services/languageService';
+import { normalizarBase } from '../../utils/textNormalize';
 
 export interface PlayerChannel {
     id: string | number;
@@ -37,7 +38,7 @@ const ROW_OVERSCAN = 8;
 const isSameId = (a: string | number | undefined, b: string | number | undefined) =>
     a !== undefined && b !== undefined && String(a) === String(b);
 
-const normalizeName = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const normalizeName = (s: string) => normalizarBase(s);
 
 /** normalize('NFD') em milhares de nomes é caro: o resultado fica preso à
  *  IDENTIDADE da lista, então digitar a segunda letra não paga de novo (e uma

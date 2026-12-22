@@ -1,6 +1,6 @@
 import type { ItemDaHome as ItemDoPortao } from '../../hooks/useHomeContentGate';
 import { descreverItemDaHome } from '../../hooks/useHomeContentGate';
-import { normalizeContentName } from '../../services/contentGate';
+import { contentKeysOf, normalizeContentName } from '../../services/contentGate';
 import { renderContentCard, type ContextoDoCard } from './renderContentCard';
 import type { ContinueWatchingItem, HomeContentItem, MovieData, SeriesData } from './types';
 
@@ -39,6 +39,8 @@ export function renderContentSection(ctx: ContextoDaFileira, { title, items, typ
         // `hiddenItems`, e é isso que faz o card sumir sem recarregar a
         // Home. O portão abaixo só conhece o que já estava gravado.
         if (isKidsProfile && hiddenItems.has(`${alvo.kind}_${normalizeContentName(alvo.name)}`)) return false;
+        // Chave antiga (antes da N135): o que o usuario ocultou segue oculto.
+        if (isKidsProfile && contentKeysOf(alvo.name).some(chave => hiddenItems.has(`${alvo.kind}_${chave}`))) return false;
 
         // 🔒 Portão parental/infantil — o mesmo das grades de Filmes e
         // Séries. Sem ele estas fileiras saíam do catálogo cru.

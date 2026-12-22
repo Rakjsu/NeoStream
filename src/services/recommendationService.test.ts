@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-    normalizeTitle,
+    normalizarTituloDeRecomendacao,
     sharesFranchisePrefix,
     splitGenres,
     genreOverlapCount,
@@ -32,14 +32,14 @@ const series = (overrides: Partial<RecSeries> & { series_id: number; name: strin
     ...overrides
 });
 
-describe('normalizeTitle', () => {
+describe('normalizarTituloDeRecomendacao', () => {
     it('lowercases, strips accents and punctuation', () => {
-        expect(normalizeTitle('Ação & Reação!')).toBe('acao reacao');
+        expect(normalizarTituloDeRecomendacao('Ação & Reação!')).toBe('acao reacao');
     });
 
     it('strips year, bracket tags and quality markers', () => {
-        expect(normalizeTitle('Matrix (1999) [4K] Dublado')).toBe('matrix');
-        expect(normalizeTitle('Homem-Aranha: Sem Volta Para Casa HD')).toBe('homem aranha sem volta para casa');
+        expect(normalizarTituloDeRecomendacao('Matrix (1999) [4K] Dublado')).toBe('matrix');
+        expect(normalizarTituloDeRecomendacao('Homem-Aranha: Sem Volta Para Casa HD')).toBe('homem aranha sem volta para casa');
     });
 });
 
@@ -165,7 +165,7 @@ describe('buildRecommendations', () => {
         seeds,
         movies,
         series: seriesList,
-        excludeTitles: new Set([normalizeTitle('Série Assistida')]),
+        excludeTitles: new Set([normalizarTituloDeRecomendacao('Série Assistida')]),
         excludeMovieIds: new Set(['5']),
         excludeSeriesIds: new Set(),
         rng: () => 0.5
@@ -256,7 +256,7 @@ describe('groupBySeed', () => {
 // O conserto do D052 é de CUSTO: o título de um seed não pode ser lido — e
 // portanto normalizado — uma vez por candidato, e o título de um candidato não
 // pode ser lido uma vez por seed. Com os 10 seeds de MAX_SEEDS e o catálogo
-// inteiro isso era ~800 mil `normalizeTitle` (NFD + seis regex) e ~1,5 s de
+// inteiro isso era ~800 mil `normalizarTituloDeRecomendacao` (NFD + seis regex) e ~1,5 s de
 // congelamento síncrono ao montar as fileiras da Home. Aqui a conta é feita com
 // um getter em `name`, sem cronômetro — logo sem teste instável no CI.
 
@@ -352,9 +352,9 @@ describe('custo de normalização do título (D052)', () => {
 });
 
 describe('N013 - nome/gênero numéricos', () => {
-    it('normalizeTitle aceita número e null', () => {
-        expect(normalizeTitle(300)).toBe('300');
-        expect(normalizeTitle(null)).toBe('');
+    it('normalizarTituloDeRecomendacao aceita número e null', () => {
+        expect(normalizarTituloDeRecomendacao(300)).toBe('300');
+        expect(normalizarTituloDeRecomendacao(null)).toBe('');
     });
 
     it('splitGenres aceita número', () => {

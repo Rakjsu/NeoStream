@@ -2,6 +2,8 @@
  * Filtro de década + gênero das grades (VOD/Séries). PURO — o ano sai do
  * release_date ou do "(YYYY)" no nome; o gênero vem do campo do provedor.
  */
+import { normalizarParaBusca } from './textNormalize';
+
 export interface FilterableItem {
     name: string;
     // O tipo diz string, mas há provedor que manda número (2019) ou null:
@@ -89,12 +91,7 @@ export function matchesDuration(runtime: string | number | undefined, bucket: Du
 }
 
 export function normalizeSearchText(text: string | number | null | undefined): string {
-    return texto(text)
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/[^a-z0-9]+/g, ' ')
-        .trim();
+    return normalizarParaBusca(texto(text));
 }
 
 /** 🔎 Memo da última busca + dos nomes já achatados.

@@ -1,14 +1,37 @@
+import { useEffect, useState } from 'react';
 import type { Traduzir } from './types';
 
 interface CabecalhoDaHomeProps {
     t: Traduzir;
-    dataTexto: string;
-    saudacao: string;
-    horaTexto: string;
 }
 
-/** Cabeçalho da Home: data, saudação e relógio. */
-export function CabecalhoDaHome({ t, dataTexto, saudacao, horaTexto }: CabecalhoDaHomeProps) {
+const formatarHora = (data: Date, t: Traduzir) =>
+    data.toLocaleTimeString(t('home', 'locale'), { hour: '2-digit', minute: '2-digit' });
+
+const formatarData = (data: Date, t: Traduzir) =>
+    data.toLocaleDateString(t('home', 'locale'), { weekday: 'long', day: 'numeric', month: 'long' });
+
+const saudacaoDaHora = (data: Date, t: Traduzir) => {
+    const hora = data.getHours();
+    if (hora < 12) return t('home', 'goodMorning');
+    if (hora < 18) return t('home', 'goodAfternoon');
+    return t('home', 'goodEvening');
+};
+
+/**
+ * Cabeçalho da Home: data, saudação e relógio. O relógio mora AQUI (N108):
+ * com o estado na página, cada minuto re-renderizava a Home inteira.
+ */
+export function CabecalhoDaHome({ t }: CabecalhoDaHomeProps) {
+    const [agora, setAgora] = useState(() => new Date());
+    useEffect(() => {
+        const intervalo = setInterval(() => setAgora(new Date()), 60000);
+        return () => clearInterval(intervalo);
+    }, []);
+    const dataTexto = formatarData(agora, t);
+    const saudacao = saudacaoDaHora(agora, t);
+    const horaTexto = formatarHora(agora, t);
+
     return (
         <div style={{ marginBottom: 32, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div>

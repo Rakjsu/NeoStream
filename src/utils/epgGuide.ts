@@ -1,6 +1,8 @@
 // Pure time/layout helpers for the EPG guide grid (Guia de TV).
 // Kept dependency-free so they can be unit-tested in isolation.
 
+import { normalizarBase } from './textNormalize';
+
 export const HALF_HOUR_MS = 30 * 60 * 1000;
 /** Horizontal pixels per 30-minute slot. */
 export const PX_PER_HALF_HOUR = 200;
@@ -83,7 +85,7 @@ const titulosDobrados = new Map<string, string>();
 
 /** minuscula e sem acento; so muda letras acentuadas, o resto (pontuacao, outros alfabetos) fica. */
 function dobrarTexto(texto: string): string {
-    return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    return normalizarBase(texto);
 }
 
 /** Igual a dobrarTexto, com cache por titulo: o mesmo titulo se repete a cada tecla digitada. */

@@ -11,6 +11,8 @@
  * overlay's empty state.
  */
 
+import { normalizarBase } from './textNormalize';
+
 // --- Normalization ---------------------------------------------------------
 
 /**
@@ -19,11 +21,7 @@
  */
 export function normalizeForSearch(s: string | number | null | undefined): string {
     // Nome numérico/null do provedor vira texto em vez de estourar no normalize().
-    return String(s ?? '')
-        .normalize('NFD')
-        .replace(/\p{Diacritic}/gu, '')
-        .toLowerCase()
-        .trim();
+    return normalizarBase(s).trim();
 }
 
 // --- Scoring ---------------------------------------------------------------
