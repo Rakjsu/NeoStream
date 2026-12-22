@@ -70,7 +70,7 @@ vi.mock('../services/tmdb', () => ({
 }));
 
 const getCatalogTitleIndex = vi.fn(async () => ({
-    // Chave já normalizada (normalizeTitle('Homem-Aranha 2') === 'homem aranha 2').
+    // Chave já normalizada (normalizarTituloDoProvedor('Homem-Aranha 2') === 'homem aranha 2').
     // 'homem aranha' aponta pra OUTRA listagem do mesmo filme ('2', o provedor
     // repete com [DUB]/4K e o primeiro id vence): o que impede o filme aberto
     // de virar botão tem que ser o id TMDB, não a coincidência com contentId.

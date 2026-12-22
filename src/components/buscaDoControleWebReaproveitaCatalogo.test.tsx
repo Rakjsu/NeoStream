@@ -64,10 +64,10 @@ function enviosDe<T>(canal: string): T[] {
     return send.mock.calls.filter(c => c[0] === canal).map(c => c[1] as T);
 }
 
-function doCelular(action: string, arg?: unknown): void {
+function doCelular(action: string, arg?: unknown, target?: unknown): void {
     const handler = ouvintes.get('media:control');
     expect(handler, 'o bridge escuta media:control').toBeTruthy();
-    act(() => { (handler as Handler)(null, action, arg); });
+    act(() => { (handler as Handler)(null, action, arg, target); });
 }
 
 interface Envio { query?: string; items: { id: string; name: string }[] }
@@ -271,5 +271,63 @@ describe('busca do topo do controle web (D106): não arrasta os catálogos a cad
         act(() => { r.unmount(); });
         root = null;
         expect(vi.getTimerCount()).toBe(0);
+    });
+});
+
+
+describe('checagens por id do controle web (N154): reaproveitam a lista guardada', () => {
+    const trancarComCanalAdulto = () => {
+        parentalService.setConfig({ enabled: true, blockAdultCategories: true });
+        parentalService.lockSession();
+        respostas['categories:get-live'] = () => ({ success: true, data: [{ category_id: '3', category_name: 'Canais Adultos' }] });
+        respostas['streams:get-live'] = () => ({
+            success: true,
+            data: [...CANAIS, { stream_id: 5, name: 'Canal Livre', stream_icon: '', category_id: '4' }],
+        });
+    };
+
+    it('gravar canal checa o gate sem baixar o catalogo ao vivo a cada pedido', async () => {
+        trancarComCanalAdulto();
+        const resultados = () => enviosDe<{ status: string }>('web-remote:record-result');
+
+        doCelular('recordChannel', '5', 'Canal Livre');
+        await vi.waitFor(() => expect(resultados().length).toBe(1));
+        doCelular('recordChannel', '5', 'Canal Livre');
+        await vi.waitFor(() => expect(resultados().length).toBe(2));
+        // o canal de categoria adulta continua barrado, e sem nova ida ao IPC
+        doCelular('recordChannel', '1', 'MATRIX TV HD');
+        await vi.waitFor(() => expect(resultados().length).toBe(3));
+
+        expect(resultados()[2].status).toBe('error');
+        expect(chamadasDe('streams:get-live-url')).toBe(2); // so os dois liberados chegaram ao main
+        expect(chamadasDe('streams:get-live')).toBe(1);
+    });
+
+    it('detalhes de serie checam o gate varias vezes com UMA ida ao catalogo', async () => {
+        parentalService.setConfig({ enabled: true, blockAdultCategories: true });
+        parentalService.lockSession();
+        for (const id of ['7', '8', '7']) {
+            const antes = enviosDe('web-remote:series-info').length;
+            doCelular('requestSeriesInfo', id);
+            await vi.waitFor(() => expect(enviosDe('web-remote:series-info').length).toBe(antes + 1));
+        }
+        expect(chamadasDe('streams:get-series')).toBe(1);
+    });
+
+    it('trocar de playlist derruba a lista guardada na hora (sem esperar o prazo)', async () => {
+        await buscaDoTopo('mat');
+        expect(chamadasDe('streams:get-vod')).toBe(1);
+
+        localStorage.setItem('neostream_active_playlist_id', 'outra-playlist');
+        await buscaDoTopo('mat');
+        expect(chamadasDe('streams:get-vod')).toBe(2);
+        expect(chamadasDe('streams:get-live')).toBe(2);
+    });
+
+    it('catalogo atualizado (refresh periodico) tambem derruba a lista guardada', async () => {
+        await buscaDoTopo('mat');
+        act(() => { window.dispatchEvent(new Event('neostream-catalog-refresh')); });
+        await buscaDoTopo('mat');
+        expect(chamadasDe('streams:get-vod')).toBe(2);
     });
 });

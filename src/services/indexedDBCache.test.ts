@@ -2,6 +2,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { indexedDBCache } from './indexedDBCache';
 import { KIDS_FILTER_CACHE_TTL_MS } from './cacheExpiry';
+import { versaoDoCacheDeClassificacao } from './versaoDoCacheDeClassificacao';
 
 // Fake timers só pro Date: o fake-indexeddb usa timers reais internamente.
 const NOW = new Date('2026-07-06T12:00:00Z').getTime();
@@ -47,8 +48,8 @@ describe('indexedDBCache', () => {
         expect(await indexedDBCache.isItemHidden('movie', 'filme adulto')).toBe(true);
         expect(await indexedDBCache.isItemHidden('series', 'Filme Adulto')).toBe(false);
         expect(await indexedDBCache.getHiddenItems('movie')).toEqual(['filme adulto']);
-        // A normalização descarta caracteres não a-z0-9 (acentos inclusos).
-        expect(await indexedDBCache.getHiddenItems('series')).toEqual(['srie adulta']);
+        // A normalização tira só a marca do acento (N135): "Série" vira "serie".
+        expect(await indexedDBCache.getHiddenItems('series')).toEqual(['serie adulta']);
     });
 
     it('cleanupExpired varre os dois stores e conta as remoções', async () => {
@@ -63,7 +64,7 @@ describe('indexedDBCache', () => {
         expect(removed).toBe(2);
         expect((await indexedDBCache.getAllCachedMovies()).has('filme novo')).toBe(true);
         expect((await indexedDBCache.getAllCachedMovies()).has('filme velho')).toBe(false);
-        expect((await indexedDBCache.getAllCachedSeries()).has('srie nova')).toBe(true);
+        expect((await indexedDBCache.getAllCachedSeries()).has('serie nova')).toBe(true);
     });
 
     it('getAllCachedMovies devolve o mapa nome→certificação das entradas frescas', async () => {
@@ -73,5 +74,37 @@ describe('indexedDBCache', () => {
         expect(all.get('um')).toBe('L');
         expect(all.get('dois')).toBeNull();
         expect(all.size).toBe(2);
+    });
+});
+
+describe('indexedDBCache: leitura compartilhada das classificacoes (N152)', () => {
+    it('duas leituras seguidas leem o banco UMA vez e devolvem copias', async () => {
+        await indexedDBCache.clearAll();
+        await indexedDBCache.setCacheMovie('Filme A', '18', []);
+
+        const lerBanco = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+        try {
+            const primeira = await indexedDBCache.getAllCachedMovies();
+            const segunda = await indexedDBCache.getAllCachedMovies();
+            expect(lerBanco).toHaveBeenCalledTimes(1);
+            expect(segunda).not.toBe(primeira);
+            expect(segunda.get('filme a')).toBe('18');
+
+            primeira.set('filme a', 'L'); // mexer na copia nao suja a memoria
+            expect((await indexedDBCache.getAllCachedMovies()).get('filme a')).toBe('18');
+        } finally {
+            lerBanco.mockRestore();
+        }
+    });
+
+    it('gravar sobe a versao e a proxima leitura enxerga o novo valor', async () => {
+        await indexedDBCache.clearAll();
+        const antes = versaoDoCacheDeClassificacao();
+        await indexedDBCache.setCacheMovie('Filme B', 'L', []);
+        expect((await indexedDBCache.getAllCachedMovies()).get('filme b')).toBe('L');
+
+        await indexedDBCache.setCacheMovie('Filme B', '18', []);
+        expect(versaoDoCacheDeClassificacao()).toBeGreaterThan(antes);
+        expect((await indexedDBCache.getAllCachedMovies()).get('filme b')).toBe('18');
     });
 });

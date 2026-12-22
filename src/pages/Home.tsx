@@ -64,7 +64,6 @@ export function Home() {
 
     const [counts, setCounts] = useState<ContentCounts>({ live: 0, vod: 0, series: 0 });
     const [loading, setLoading] = useState(true);
-    const [currentTime, setCurrentTime] = useState(new Date());
     const [continueWatching, setContinueWatching] = useState<ContinueWatchingItem[]>([]);
     // ⏯️ Retomar ao abrir: oferta única por sessão do app (toggle em Reprodução)
     const [resumeOffer, setResumeOffer] = useState<ContinueWatchingItem | null>(null);
@@ -248,10 +247,6 @@ export function Home() {
         };
 
         fetchData();
-
-        // Update time every minute (not every second to prevent re-renders)
-        const interval = setInterval(() => setCurrentTime(new Date()), 60000);
-        return () => clearInterval(interval);
     }, [catalogTick, mostrarComEntrada]);
 
     // Listen for mini player expand event to reopen full player
@@ -373,25 +368,6 @@ export function Home() {
 
     // Recomendações personalizadas ("Porque você assistiu X").
     const [recommendationGroups, setRecommendationGroups] = useRecomendacoes(allMovies, allSeries);
-
-    const formatTime = (date: Date) => {
-        return date.toLocaleTimeString(t('home', 'locale'), { hour: '2-digit', minute: '2-digit' });
-    };
-
-    const formatDate = (date: Date) => {
-        return date.toLocaleDateString(t('home', 'locale'), {
-            weekday: 'long',
-            day: 'numeric',
-            month: 'long'
-        });
-    };
-
-    const getGreeting = () => {
-        const hour = currentTime.getHours();
-        if (hour < 12) return t('home', 'goodMorning');
-        if (hour < 18) return t('home', 'goodAfternoon');
-        return t('home', 'goodEvening');
-    };
 
     // Row title: "Porque você assistiu {seed}" (seed truncated to keep rows tidy)
     // 🚫 Item 35: "não me recomende isso" — bane o título e ele some na hora.
@@ -641,12 +617,7 @@ export function Home() {
                 }} />
 
                 {/* Header */}
-                <CabecalhoDaHome
-                    t={t}
-                    dataTexto={formatDate(currentTime)}
-                    saudacao={getGreeting()}
-                    horaTexto={formatTime(currentTime)}
-                />
+                <CabecalhoDaHome t={t} />
 
                 {/* Stats Cards */}
                 <CartoesDeContagem

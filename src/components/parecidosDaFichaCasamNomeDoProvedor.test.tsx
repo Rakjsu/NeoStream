@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
  * O provedor pendura ano, idioma e qualidade no nome: "Oppenheimer 2023
  * Dublado", "Extermínio 4K". A busca por ator da Ctrl+K já casava isso
  * (`matchCatalogByTitles`: igualdade OU prefixo), mas a ficha fazia
- * `index.get(normalizeTitle(titulo))` — igualdade exata. Resultado: o rail
+ * `index.get(normalizarTituloDoProvedor(titulo))` — igualdade exata. Resultado: o rail
  * "Parecidos" vinha curto ou nem aparecia, a filmografia do ator idem, e a
  * parte da franquia que EXISTE no app saía apagada como "não está no seu
  * catálogo".
@@ -23,7 +23,7 @@ import { createRoot, type Root } from 'react-dom/client';
  *
  * A ficha é montada DE VERDADE (react-dom/client + act, mesmo padrão de
  * franquiaDaFichaAbreOFilme.test.tsx); só o I/O e os serviços de estado são
- * dublês. O índice do catálogo é o formato real (chave = normalizeTitle do
+ * dublês. O índice do catálogo é o formato real (chave = normalizarTituloDoProvedor do
  * nome do provedor).
  */
 
@@ -44,13 +44,13 @@ vi.mock('../services/tmdb', () => ({
     fetchPersonFilmography: vi.fn(async () => []),
 }));
 
-// Chaves no formato REAL do índice: normalizeTitle(nome do provedor).
+// Chaves no formato REAL do índice: normalizarTituloDoProvedor(nome do provedor).
 const getCatalogTitleIndex = vi.fn(async () => ({
     vod: new Map([
-        ['oppenheimer 2023 dublado', '71'], // normalizeTitle('Oppenheimer - 2023 - Dublado')
+        ['oppenheimer 2023 dublado', '71'], // normalizarTituloDoProvedor('Oppenheimer - 2023 - Dublado')
         ['toy story 2', '72'],              // SÓ a sequência existe no app
         ['duna', '73'],                     // nome limpo: igualdade exata
-        ['exterminio 4k', '74'],            // normalizeTitle('Extermínio 4K')
+        ['exterminio 4k', '74'],            // normalizarTituloDoProvedor('Extermínio 4K')
         ['robocop 1987 dublado', '75'],     // SÓ o original de 1987 existe no app
     ]),
     series: new Map<string, string>(),

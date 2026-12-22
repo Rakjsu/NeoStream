@@ -19,6 +19,7 @@ import { searchMovieByName, searchSeriesByName } from './tmdb';
 import { usageStatsService } from './usageStatsService';
 import { blockedRecommendationsService } from './blockedRecommendationsService';
 import { buildHabitProfile, habitBoost, hourBucketOf, type HabitProfile, type HourBucket } from './habitProfile';
+import { normalizarBase } from '../utils/textNormalize';
 
 // ==================== Types ====================
 
@@ -67,12 +68,9 @@ export interface RecommendationGroup {
 // ==================== Pure helpers (unit-tested) ====================
 
 /** Lowercase, strip accents/tags/quality markers, collapse whitespace. */
-export function normalizeTitle(name: string | number | null | undefined): string {
+export function normalizarTituloDeRecomendacao(name: string | number | null | undefined): string {
     // Provedor que manda número (ou null) no nome não pode derrubar a normalização.
-    return String(name ?? '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+    return normalizarBase(name)
         .replace(/\s*\[.*?\]\s*/g, ' ')
         .replace(/\s*\(\d{4}\)\s*/g, ' ')
         .replace(/\b(4k|uhd|fhd|hd|sd|h265|h264|dual|dublado|legendado|leg|dub)\b/g, ' ')
@@ -92,7 +90,7 @@ function tokensFromNormalized(normalized: string): string[] {
 }
 
 function titleTokens(name: string | number | null | undefined): string[] {
-    return tokensFromNormalized(normalizeTitle(name));
+    return tokensFromNormalized(normalizarTituloDeRecomendacao(name));
 }
 
 /**
@@ -119,11 +117,7 @@ function sharesFranchiseTokens(ta: string[], tb: string[]): boolean {
 }
 
 function normalizeGenre(genre: string | number | null | undefined): string {
-    return String(genre ?? '')
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
-        .trim();
+    return normalizarBase(genre).trim();
 }
 
 /** Split a provider genre string ("Ação / Aventura, Sci-Fi") into tokens. */
@@ -165,7 +159,7 @@ export interface ScoredCandidate {
  * Tokenize the seed titles once per build.
  *
  * Without this, the candidate title AND every seed title went through
- * `normalizeTitle` (NFD + six regexes) once per candidate×seed PAIR: with the
+ * `normalizarTituloDeRecomendacao` (NFD + six regexes) once per candidate×seed PAIR: with the
  * 10 seeds of `MAX_SEEDS` and a 40k catalogue that is ~800k normalizations,
  * ~1.5 s of synchronous freeze while the Home page builds its rows.
  */
@@ -288,14 +282,14 @@ export function buildRecommendations(input: BuildInput): Recommendation[] {
 
     if (seeds.length === 0) return [];
 
-    const seedTitles = new Set(seeds.map(s => normalizeTitle(s.name)));
+    const seedTitles = new Set(seeds.map(s => normalizarTituloDeRecomendacao(s.name)));
     // The seeds are the SAME for every candidate: tokenize them once.
     const seedTokens = seedTitleTokens(seeds);
     const scored: Recommendation[] = [];
 
     const consider = (kind: 'vod' | 'series', item: RecMovie | RecSeries, id: string, excludedIds: Set<string>) => {
         if (excludedIds.has(id)) return;
-        const normalized = normalizeTitle(item.name);
+        const normalized = normalizarTituloDeRecomendacao(item.name);
         if (normalized.length === 0 || excludeTitles.has(normalized) || seedTitles.has(normalized)) return;
         // Reuses the `normalized` above: without it the same title was
         // normalized again inside, once per seed.
@@ -375,7 +369,7 @@ function collectRawSeeds(movies: RecMovie[], series: RecSeries[]): {
         const item = movieById.get(entry.movieId);
         const name = item?.name || entry.movieName;
         if (!name) continue;
-        watchedTitles.add(normalizeTitle(name));
+        watchedTitles.add(normalizarTituloDeRecomendacao(name));
         raw.push({ kind: 'vod', name, watchedAt: entry.watchedAt, categoryId: item?.category_id });
     }
 
@@ -389,7 +383,7 @@ function collectRawSeeds(movies: RecMovie[], series: RecSeries[]): {
         watchedSeriesIds.add(seriesId);
         const item = seriesById.get(seriesId);
         if (!item) return;
-        watchedTitles.add(normalizeTitle(item.name));
+        watchedTitles.add(normalizarTituloDeRecomendacao(item.name));
         raw.push({ kind: 'series', name: item.name, watchedAt, categoryId: item.category_id });
     });
 
@@ -416,7 +410,7 @@ function collectRawSeeds(movies: RecMovie[], series: RecSeries[]): {
         if (mark.type === 'movie') watchedMovieIds.add(mark.id);
         else watchedSeriesIds.add(mark.id);
         const item = mark.type === 'movie' ? movieById.get(mark.id) : seriesById.get(mark.id);
-        if (item) watchedTitles.add(normalizeTitle(item.name));
+        if (item) watchedTitles.add(normalizarTituloDeRecomendacao(item.name));
     }
 
     // Most recent first, dedupe by normalized title, cap.
@@ -424,7 +418,7 @@ function collectRawSeeds(movies: RecMovie[], series: RecSeries[]): {
     const seen = new Set<string>();
     const seeds: RawSeed[] = [];
     for (const seed of raw) {
-        const key = normalizeTitle(seed.name);
+        const key = normalizarTituloDeRecomendacao(seed.name);
         if (key.length === 0 || seen.has(key)) continue;
         seen.add(key);
         seeds.push(seed);

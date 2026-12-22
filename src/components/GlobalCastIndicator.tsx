@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { movieProgressService } from '../services/movieProgressService';
 import { watchProgressService } from '../services/watchProgressService';
+import { shouldSampleProgress } from '../utils/progressSampling';
 import { CastControls } from './CastControls';
 
 interface CastMeta {
@@ -38,6 +39,10 @@ export function GlobalCastIndicator() {
 
     useEffect(() => {
         let cancelled = false;
+        // Última posição gravada no histórico (chave da mídia + segundos): o
+        // poll roda a cada 2 s, a gravação só a cada 5 s (N109), e trocar de
+        // mídia zera a referência.
+        let ultimaGravada: { chave: string; segundos: number } | null = null;
         // Resume control of a cast still running after a restart (best-effort).
         void window.ipcRenderer.invoke('cast:reconnect').catch(() => undefined);
 
@@ -63,15 +68,22 @@ export function GlobalCastIndicator() {
                 const meta = result?.meta;
                 const cur = result?.currentTime ?? 0, dur = result?.duration ?? 0;
                 if (meta?.contentId && meta.contentType !== 'live' && dur > 0 && cur > 0) {
-                    if (meta.contentType === 'series' && meta.season != null && meta.episode != null) {
-                        watchProgressService.saveVideoTime(meta.contentId, meta.season, meta.episode, cur, dur);
-                    } else if (meta.contentType !== 'series') {
-                        movieProgressService.saveMovieTime(meta.contentId, meta.title || '', cur, dur);
+                    const chave = `${meta.contentType ?? 'movie'}:${meta.contentId}:${meta.season ?? ''}:${meta.episode ?? ''}`;
+                    const anterior = ultimaGravada?.chave === chave ? ultimaGravada.segundos : null;
+                    if (shouldSampleProgress(cur, anterior)) {
+                        if (meta.contentType === 'series' && meta.season != null && meta.episode != null) {
+                            watchProgressService.saveVideoTime(meta.contentId, meta.season, meta.episode, cur, dur);
+                            ultimaGravada = { chave, segundos: cur };
+                        } else if (meta.contentType !== 'series') {
+                            movieProgressService.saveMovieTime(meta.contentId, meta.title || '', cur, dur);
+                            ultimaGravada = { chave, segundos: cur };
+                        }
                     }
                 }
                 return;
             }
 
+            ultimaGravada = null; // sessao acabou: a proxima comeca do zero
             // No Chromecast — the pill also adopts an active AirPlay session.
             const airplay = await window.ipcRenderer.invoke('airplay:status').catch(() => null) as
                 { success?: boolean; active?: boolean; deviceId?: string; deviceName?: string } | null;
