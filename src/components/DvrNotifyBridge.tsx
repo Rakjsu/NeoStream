@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { languageService } from '../services/languageService';
 import { ehJanelaSecundaria } from '../utils/janelaSecundaria';
+import { profileService } from '../services/profileService';
 
 /**
  * Native "recording finished" notification. The main process broadcasts
@@ -8,6 +9,11 @@ import { ehJanelaSecundaria } from '../utils/janelaSecundaria';
  * or the stream ending); this always-mounted bridge turns it into a Windows
  * notification — essential in tray mode, where the app window is hidden.
  * Clicking it opens the Downloads page (where the Gravações list lives).
+ *
+ * Perfil infantil não recebe o aviso (nem o espelho no celular): ele leva o
+ * nome do arquivo (programa + canal) e a página Downloads fica escondida nesse
+ * perfil, então nem o clique teria para onde levar. Lido no evento: o perfil
+ * pode ter trocado depois da montagem.
  *
  * O 'dvr:stopped' é BROADCAST (todas as BrowserWindows), e o PiP e o
  * multi-view montam o App inteiro — esta ponte inclusive. Sem a guarda,
@@ -20,6 +26,7 @@ export function DvrNotifyBridge() {
         const handler = (_event: unknown, raw: unknown) => {
             const payload = (raw ?? {}) as { file?: string; seconds?: number; error?: string };
             if (payload.error) return; // ffmpeg failures already surface in the player UI
+            if (profileService.getActiveProfile()?.isKids) return;
             const file = typeof payload.file === 'string' ? payload.file : '';
             const name = file.split(/[\\/]/).pop()?.replace(/\.ts$/i, '') ?? '';
             if (!name) return;

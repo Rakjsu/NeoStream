@@ -58,9 +58,17 @@ export const newEpisodeNotifier = {
     /**
      * Called with the CURRENT updated-series list (id + name) after each
      * catalog (re)load. Notifies only for additions after the first call.
+     *
+     * `podeNotificar` é o portão do perfil. A memória da sessão aprende TODAS as
+     * séries (filtradas ou não): aprender só as permitidas faria o que foi
+     * barrado parecer "novo" no dia em que o portão abrir e sair numa rajada.
      */
-    maybeNotify(series: Array<{ id: string; name: string }>, texts: { title: string; one: string; many: string }): void {
-        const fresh = pickNewlyFlagged(sessionState, series.map(s => s.id));
+    maybeNotify(
+        series: Array<{ id: string; name: string }>,
+        texts: { title: string; one: string; many: string },
+        podeNotificar: (id: string) => boolean = () => true
+    ): void {
+        const fresh = pickNewlyFlagged(sessionState, series.map(s => s.id)).filter(podeNotificar);
         if (fresh.length === 0 || !this.isEnabled()) return;
 
         const freshNames = series.filter(s => fresh.includes(s.id)).map(s => s.name);

@@ -12,6 +12,10 @@
 
 import { profileService } from './profileService';
 import { appNotificationService } from './episodeNotificationService';
+import { estadoDoPortao } from './checagemDoClique';
+import { carregarPortaoDeCanais } from './portaoDeCanais';
+import { isContentGateOff, isLiveChannelVisible, type ContentGateState } from './contentGate';
+import { asList } from '../utils/catalogPayload';
 import { computeDelay } from './reminderService';
 import { espacoParaGravacao } from './dvrSweep';
 import { languageService } from './languageService';
@@ -400,7 +404,7 @@ class ScheduledRecordingService {
             // truncado.
             const espaco = await this.conferirEspaco(rec);
             if (espaco && !espaco.cabe) {
-                appNotificationService.addNotification({
+                this.avisar(rec, {
                     type: 'dvr_recording',
                     title: languageService.t('notifications', 'dvrNoSpaceTitle'),
                     message: `${rec.title} — ${languageService.t('notifications', 'dvrNoSpaceBody')} (${(espaco.faltamBytes / 1e9).toFixed(1)} GB)`
@@ -421,7 +425,7 @@ class ScheduledRecordingService {
             if (!started?.success) throw new Error(started?.error || 'dvr:start falhou');
 
             this.activeRecIds.set(rec.id, started.id);
-            appNotificationService.addNotification({
+            this.avisar(rec, {
                 type: 'dvr_recording',
                 title: languageService.t('notifications', 'scheduledRecStartedTitle'),
                 message: `${rec.title} — ${rec.channelName}`
@@ -443,12 +447,45 @@ class ScheduledRecordingService {
                 return;
             }
             this.descartar(rec.id);
-            appNotificationService.addNotification({
+            this.avisar(rec, {
                 type: 'dvr_recording',
                 title: languageService.t('notifications', 'scheduledRecFailedTitle'),
                 message: `${rec.title} — ${rec.channelName}`
             });
         }
+    }
+
+    /**
+     * Aviso no sino de uma gravação agendada.
+     *
+     * GRAVAR é da máquina e atende a agenda de todos os perfis, mas o AVISO
+     * mostra título e canal para quem está olhando: o perfil ATIVO só o recebe
+     * se pode ver aquele canal. Sem filtro valendo avisa na hora, sem consultar
+     * nada. Com filtro, falha em saber o canal FECHA (sem aviso): a gravação em
+     * si não depende disto.
+     */
+    private avisar(rec: ScheduledRecording, notificacao: Parameters<typeof appNotificationService.addNotification>[0]): void {
+        const estado = estadoDoPortao(profileService.getActiveProfile()?.isKids || false);
+        if (isContentGateOff(estado)) {
+            appNotificationService.addNotification(notificacao);
+            return;
+        }
+        void this.perfilAtivoPodeVerOCanal(rec, estado)
+            .then(pode => { if (pode) appNotificationService.addNotification(notificacao); })
+            .catch(() => undefined);
+    }
+
+    private async perfilAtivoPodeVerOCanal(rec: ScheduledRecording, estado: ContentGateState): Promise<boolean> {
+        const [portao, canais] = await Promise.all([
+            carregarPortaoDeCanais(estado),
+            window.ipcRenderer.invoke('streams:get-live') as Promise<{ success?: boolean; data?: unknown } | null>,
+        ]);
+        if (!canais?.success) return false;
+        const canal = asList<{ stream_id?: unknown; category_id?: unknown }>(canais.data)
+            .find(c => String(c.stream_id ?? '') === String(rec.streamId));
+        // Canal que não está mais na lista não tem categoria para julgar.
+        if (!canal) return false;
+        return isLiveChannelVisible({ streamId: String(rec.streamId), categoryId: String(canal.category_id ?? '') }, portao);
     }
 
     /** Rótulo passado ao dvr:start — é a chave que identifica a gravação no main. */
@@ -493,7 +530,7 @@ class ScheduledRecordingService {
             this.activeRecIds.delete(rec.id);
             if (recId) await window.ipcRenderer.invoke('dvr:stop', { id: recId });
             this.descartar(rec.id);
-            appNotificationService.addNotification({
+            this.avisar(rec, {
                 type: 'dvr_recording',
                 title: languageService.t('notifications', 'scheduledRecDoneTitle'),
                 message: `${rec.title} — ${rec.channelName}`

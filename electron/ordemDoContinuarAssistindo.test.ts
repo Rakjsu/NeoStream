@@ -134,7 +134,11 @@ describe('Continuar assistindo: filme e série na mesma régua de tempo', () => 
 
     it('o "Retomar ao abrir" continua saindo do topo da MESMA lista ordenada', () => {
         // Se alguém desacoplar os dois, a retomada volta a oferecer outro item.
-        expect(fonte.includes('setResumeOffer(items[0])')).toBe(true)
-        expect(fonte.indexOf('setResumeOffer(items[0])')).toBeGreaterThan(iSort)
+        // A oferta sai do estado `continueWatching` (a lista ordenada abaixo do
+        // sort), pelo primeiro item QUE PASSA no portão — não mais do items[0] cru.
+        expect(fonte.includes('setContinueWatching(items.slice(0, 30))')).toBe(true)
+        expect(fonte.indexOf('setContinueWatching(items.slice(0, 30))')).toBeGreaterThan(iSort)
+        expect(fonte.includes('continueWatching.find(item => passaNaFileira(')).toBe(true)
+        expect(fonte.includes('setResumeOffer(candidato)')).toBe(true)
     })
 })

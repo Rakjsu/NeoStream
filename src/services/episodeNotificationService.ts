@@ -7,6 +7,39 @@ import { favoritesService } from './favoritesService';
 import { watchProgressService } from './watchProgressService';
 import { languageService } from './languageService';
 import { sortedSeasonKeys } from '../utils/seriesEpisodes';
+import { asList } from '../utils/catalogPayload';
+import { estadoDoPortao } from './checagemDoClique';
+import { carregarPortaoDoCatalogo } from './portaoDoCatalogo';
+import { isContentGateOff, toCategoryIds, type ContentGateState } from './contentGate';
+
+/**
+ * 🔒 O portão do perfil ATIVO para o aviso de episódio novo (sino e toast).
+ *
+ * Quem monitora são favoritos e progresso, que só guardam id e nome: a categoria
+ * (o que diz se o título é adulto) está no catálogo. Sem consultá-lo, série que o
+ * perfil não pode ver avisava com nome e capa. Só é montado quando há aviso a dar
+ * E o filtro está valendo; sem filtro nada é carregado. LANÇA se não souber
+ * julgar — quem chama não avisa (falha FECHA).
+ */
+async function carregarJulgamentoDeSeries(estado: ContentGateState): Promise<(nome: string, id: string) => boolean> {
+    const [filtro, resposta] = await Promise.all([
+        carregarPortaoDoCatalogo(estado, ['series']),
+        window.ipcRenderer.invoke('streams:get-series') as Promise<{ success?: boolean; data?: unknown } | null>,
+    ]);
+    if (!resposta?.success) throw new Error('streams:get-series falhou');
+    const catalogo = new Map(asList<Record<string, unknown>>(resposta.data).map(item => [
+        String(item.series_id ?? ''),
+        { name: String(item.name ?? ''), categoryIds: toCategoryIds(item.category_id) },
+    ]));
+    return (nome, id) => {
+        // Fora do catálogo não há categoria para julgar: não avisa.
+        const entrada = catalogo.get(id);
+        if (!entrada) return false;
+        // Pelo nome do catálogo E pelo que ficou salvo no favorito/progresso.
+        return filtro({ kind: 'series', name: entrada.name, categoryIds: entrada.categoryIds })
+            && (nome === '' || nome === entrada.name || filtro({ kind: 'series', name: nome, categoryIds: entrada.categoryIds }));
+    };
+}
 
 // Notification types
 export type NotificationType =
@@ -356,7 +389,20 @@ class AppNotificationService {
             const seriesToMonitor = await this.getSeriesToMonitor();
             const seriesData = this.getSeriesData();
 
-            
+            // Portão do perfil ativo, montado só na primeira série que tem algo
+            // a avisar (e só com filtro valendo — sem filtro: nada de IPC).
+            const estado = estadoDoPortao(profileService.getActiveProfile()?.isKids || false);
+            let julgamento: Promise<(nome: string, id: string) => boolean> | null = null;
+            const perfilPodeVer = async (s: { id: string; name: string }): Promise<boolean | null> => {
+                if (isContentGateOff(estado)) return true;
+                julgamento ??= carregarJulgamentoDeSeries(estado);
+                try {
+                    return (await julgamento)(s.name, s.id);
+                } catch {
+                    return null;
+                }
+            };
+
             for (const series of seriesToMonitor) {
                 const currentInfo = await this.fetchSeriesInfo(series.id);
                 if (!currentInfo) continue;
@@ -364,7 +410,18 @@ class AppNotificationService {
                 const storedData = seriesData.get(series.id);
                 const poster = currentInfo.poster || series.poster;
 
-                if (storedData) {
+                // Série que o perfil não pode ver não avisa. Barrada: aprende o
+                // total mesmo assim (não vira rajada quando o filtro mudar).
+                // Sem saber julgar (catálogo fora do ar): nem avisa nem aprende,
+                // para a próxima rodada tentar de novo.
+                let podeAvisar = true;
+                if (storedData && (currentInfo.seasons > storedData.lastKnownSeasons || currentInfo.episodes > storedData.lastKnownEpisodes)) {
+                    const veredito = await perfilPodeVer(series);
+                    if (veredito === null) continue;
+                    podeAvisar = veredito;
+                }
+
+                if (storedData && podeAvisar) {
                     const newSeasons = currentInfo.seasons - storedData.lastKnownSeasons;
                     const newEpisodes = currentInfo.episodes - storedData.lastKnownEpisodes;
 
