@@ -1,5 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { isWatchBlockedNow } from '../services/watchGateService';
+import type { CastHookBase } from '../types/cast';
+import { useDescobertaPeriodica, registrarFalhaDaDescoberta } from './useDescobertaPeriodica';
 
 // Chromecast devices via the main-process castv2 client (castHandlers.ts).
 // Mirrors useAirPlay's surface so CastDeviceSelector treats all cast targets
@@ -36,6 +38,7 @@ export interface CastContext {
 export function useChromecast(videoUrl: string, videoTitle: string, isLive = false, subtitleVtt?: string | null, castContext?: CastContext) {
     const [devices, setDevices] = useState<ChromecastDevice[]>([]);
     const [isCasting, setIsCasting] = useState(false);
+    const jaFalhouRef = useRef(false);
 
     const discoverDevices = useCallback(async () => {
         try {
@@ -49,20 +52,14 @@ export function useChromecast(videoUrl: string, videoTitle: string, isLive = fal
                     model: d.model,
                     available: true
                 })));
+                jaFalhouRef.current = false;
             }
         } catch (error) {
-            console.error('❌ Chromecast discovery error:', error);
+            jaFalhouRef.current = registrarFalhaDaDescoberta('Chromecast', error, jaFalhouRef.current);
         }
     }, []);
 
-    useEffect(() => {
-        const timer = setTimeout(() => { void discoverDevices(); }, 0);
-        const interval = setInterval(() => { void discoverDevices(); }, 10000);
-        return () => {
-            clearTimeout(timer);
-            clearInterval(interval);
-        };
-    }, [discoverDevices]);
+    useDescobertaPeriodica(discoverDevices, 10000);
 
     const castToDevice = useCallback(async (device: ChromecastDevice): Promise<boolean> => {
         // ⏰ Mandar pra TV é sair do alcance do player: a trava de tempo de
@@ -112,60 +109,5 @@ export function useChromecast(videoUrl: string, videoTitle: string, isLive = fal
         return null;
     }, []);
 
-    return { devices, discoverDevices, castToDevice, stopCasting, reconnect, isCasting };
+    return { devices, discoverDevices, castToDevice, stopCasting, reconnect, isCasting } satisfies CastHookBase<ChromecastDevice>;
 }
-
-/** Mini-remote adapter for Chromecast sessions (mirrors useDLNA.castControls). */
-export const chromecastControls = {
-    pause: () => window.ipcRenderer.invoke('cast:pause') as Promise<{ success: boolean }>,
-    resume: () => window.ipcRenderer.invoke('cast:resume') as Promise<{ success: boolean }>,
-    seek: (seconds: number) => window.ipcRenderer.invoke('cast:seek', { seconds }) as Promise<{ success: boolean }>,
-    setVolume: (volume: number) =>
-        window.ipcRenderer.invoke('cast:set-volume', { level: volume / 100 }) as Promise<{ success: boolean }>,
-    // deviceId kept for signature parity with castControls (session is global).
-    stop: (deviceId: string) => {
-        void deviceId;
-        return window.ipcRenderer.invoke('cast:stop') as Promise<{ success: boolean }>;
-    },
-    getStatus: async () => {
-        const result = await window.ipcRenderer.invoke('cast:get-status') as {
-            success: boolean; active?: boolean; playing?: boolean; mediaState?: string | null;
-            currentTime?: number | null; duration?: number | null; volume?: number | null; deviceName?: string;
-            queue?: { itemId: number; title: string }[]; currentItemId?: number | null;
-            meta?: { title?: string } | null;
-            subtitleAvailable?: boolean; subtitleEnabled?: boolean;
-            audioTracks?: { trackId: number; name: string; language: string }[];
-            activeAudioTrackId?: number | null;
-        };
-        if (!result.success || !result.active) {
-            return { success: false, error: 'No active cast session' };
-        }
-        const queue = Array.isArray(result.queue) ? result.queue : [];
-        // What's playing: the current queue item's title (per-episode), else the
-        // single-load meta title. Empty when neither is known (attach/reconnect).
-        const currentItem = queue.find(item => item.itemId === result.currentItemId);
-        return {
-            success: true,
-            state: result.mediaState ?? (result.playing ? 'PLAYING' : 'PAUSED'),
-            position: result.currentTime ?? 0,
-            duration: result.duration ?? 0,
-            volume: typeof result.volume === 'number' ? Math.round(result.volume * 100) : null,
-            title: currentItem?.title || result.meta?.title || '',
-            deviceId: 'chromecast',
-            queue,
-            currentItemId: result.currentItemId ?? null,
-            subtitleAvailable: result.subtitleAvailable === true,
-            subtitleEnabled: result.subtitleEnabled !== false,
-            audioTracks: Array.isArray(result.audioTracks) ? result.audioTracks : [],
-            activeAudioTrackId: result.activeAudioTrackId ?? null,
-        };
-    },
-    queueJump: (itemId: number) =>
-        window.ipcRenderer.invoke('cast:queue-jump', { itemId }) as Promise<{ success: boolean }>,
-    queueSkip: (direction: 'next' | 'prev') =>
-        window.ipcRenderer.invoke('cast:queue-skip', { direction }) as Promise<{ success: boolean }>,
-    setSubtitleEnabled: (enabled: boolean) =>
-        window.ipcRenderer.invoke('cast:set-subtitle', { enabled }) as Promise<{ success: boolean }>,
-    setAudioTrack: (trackId: number) =>
-        window.ipcRenderer.invoke('cast:set-audio-track', { trackId }) as Promise<{ success: boolean }>,
-};

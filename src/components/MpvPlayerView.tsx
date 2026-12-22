@@ -24,10 +24,11 @@ import { watchProgressService } from '../services/watchProgressService';
 import { useLanguage } from '../services/languageService';
 import { profileService } from '../services/profileService';
 import { usageStatsService } from '../services/usageStatsService';
-import { trackPrefKey, trackLang, choosePreferredTracks, type TrackPref } from '../utils/mpvTrackPrefs';
+import { trackPrefKey, trackLang, choosePreferredTracks, lerTrackPref, gravarTrackPref, type TrackPref } from '../utils/mpvTrackPrefs';
 import { subtitleSyncPrefs, subtitleSyncKey } from '../utils/subtitleSyncPrefs';
 import { autoFetchSubtitle, cleanupSubtitleUrl, motivoDeNaoTerLegenda, openSubtitleFileFromDisk, SUBTITLE_LANGUAGE_OPTIONS } from '../services/subtitleService';
 import { chaveDaMensagem } from '../services/motivoDeLegenda';
+import { formatClock } from '../utils/videoHelpers';
 
 /** Must match MPV_CONTROLS_HEIGHT in electron/mpvProtocol.ts. */
 const CONTROLS_HEIGHT = 96;
@@ -74,13 +75,7 @@ interface MpvPlayerViewProps {
 }
 
 function formatTime(seconds: number | null): string {
-    if (seconds === null || !isFinite(seconds) || seconds < 0) return '--:--';
-    const total = Math.floor(seconds);
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    const s = total % 60;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    return formatClock(seconds, { vazio: '--:--' });
 }
 
 export function MpvPlayerView({
@@ -388,12 +383,7 @@ export function MpvPlayerView({
 
     const savePref = useCallback((patch: Partial<TrackPref>) => {
         if (!contentKey) return;
-        try {
-            const key = prefsStorageKey();
-            const all = JSON.parse(localStorage.getItem(key) || '{}');
-            all[contentKey] = { audioLang: null, subLang: null, ...all[contentKey], ...patch };
-            localStorage.setItem(key, JSON.stringify(all));
-        } catch { /* best-effort */ }
+        gravarTrackPref(prefsStorageKey(), contentKey, patch);
     }, [contentKey]);
 
     /**
@@ -426,8 +416,7 @@ export function MpvPlayerView({
         // effect's synchronous path.
         queueMicrotask(() => {
             try {
-                const all = JSON.parse(localStorage.getItem(prefsStorageKey()) || '{}');
-                const chosen = choosePreferredTracks(tracks, all[contentKey]);
+                const chosen = choosePreferredTracks(tracks, lerTrackPref(prefsStorageKey(), contentKey));
                 if (chosen.audioId !== undefined) {
                     setAudioTrackId(chosen.audioId);
                     mpvService.setAudioTrack(chosen.audioId);

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { mapAirplayStatus } from './useAirPlay';
+import { mapAirplayStatus } from '../services/castControls';
 
 describe('mapAirplayStatus (item 25 — transporte AirPlay no desktop)', () => {
     it('sem sessão ativa vira o erro que o CastControls entende como fim', () => {
