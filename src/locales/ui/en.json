@@ -1109,6 +1109,8 @@
     "renameFail": "Could not rename this recording.",
     "exportFail": "Could not export this recording.",
     "deleteFail": "Could not delete this recording.",
+    "deleteRecTitle": "Delete the recording \"{nome}\"?",
+    "deleteProtected": "This recording is protected. Remove the protection (🔐) before deleting it.",
     "exportRec": "Export (copy to another folder)",
     "exportDone": "📤 Recording exported",
     "deleteConfirm": "Are you sure you want to delete",

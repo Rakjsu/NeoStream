@@ -42,9 +42,22 @@ test('gravações: arquivos do DVR aparecem em Baixados e a exclusão remove da 
     await expect(page.getByText('Globo_Jornal_E2E')).toBeVisible();
     await expect(page.getByText('SBT_Novela_E2E')).toBeVisible();
 
-    // Delete one → it leaves the list AND the disk; the other survives.
-    const row = page.locator('div', { hasText: /^📼/ }).filter({ hasText: 'Globo_Jornal_E2E' }).last();
-    await row.getByTitle('Excluir').click();
+    const linha = (nome: string) => page.locator('div', { hasText: /^📼/ }).filter({ hasText: nome }).last();
+    const noDisco = (nome: string) => fs.existsSync(path.join(recDir, `${nome}.ts`));
+
+    // 🔐 Protegida: a lixeira avisa e não abre nem apaga nada.
+    await linha('SBT_Novela_E2E').getByTitle('Proteger da auto-faxina').click();
+    await linha('SBT_Novela_E2E').getByTitle('Excluir').click();
+    await expect(page.getByText(/tire a proteção/i)).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    expect(noDisco('SBT_Novela_E2E')).toBe(true);
+
+    // Delete one → confirm first; then it leaves the list AND the disk; the other survives.
+    await linha('Globo_Jornal_E2E').getByTitle('Excluir').click();
+    const dialogo = page.getByRole('dialog');
+    await expect(dialogo).toContainText('Globo_Jornal_E2E');
+    expect(noDisco('Globo_Jornal_E2E')).toBe(true);
+    await dialogo.locator('.history-confirm-danger').click();
     await expect(page.getByText('Globo_Jornal_E2E')).toHaveCount(0);
     await expect(page.getByText('SBT_Novela_E2E')).toBeVisible();
     expect(fs.existsSync(path.join(recDir, 'Globo_Jornal_E2E.ts'))).toBe(false);
