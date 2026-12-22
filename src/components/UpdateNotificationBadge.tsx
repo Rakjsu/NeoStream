@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { updateService } from '../services/updateService';
 import { useLanguage } from '../services/languageService';
 import type { UpdateInfo } from '../types/update';
+import './UpdateNotificationBadge.css';
 
 interface UpdateNotificationBadgeProps {
     onClick: () => void;
@@ -62,7 +63,7 @@ export function UpdateNotificationBadge({ onClick }: UpdateNotificationBadgeProp
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     style={{
-                        animation: 'pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
+                        animation: 'updateBadgePulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite'
                     }}
                 >
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -86,28 +87,6 @@ export function UpdateNotificationBadge({ onClick }: UpdateNotificationBadgeProp
                 />
             </button>
 
-            <style>{`
-                @keyframes pulse {
-                    0%, 100% {
-                        opacity: 1;
-                    }
-                    50% {
-                        opacity: 0.6;
-                    }
-                }
-
-                @keyframes ping {
-                    75%, 100% {
-                        transform: scale(2);
-                        opacity: 0;
-                    }
-                }
-
-                .update-notification-badge:hover svg {
-                    stroke: #34d399 !important;
-                    transform: scale(1.2);
-                }
-            `}</style>
         </div>
     );
 }

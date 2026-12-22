@@ -4,6 +4,7 @@ import { appNotificationService, textoDaNotificacao, type AppNotification } from
 import { useLanguage } from '../services/languageService';
 import { urlDeArquivoLocal } from '../utils/urlDeArquivoLocal';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import './NotificationsPanel.css';
 
 interface NotificationsPanelProps {
     onNavigateToSeries?: (seriesId: string) => void;
@@ -246,54 +247,9 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
                             border: '1px solid rgba(var(--ns-accent-rgb), 0.3)',
                             overflow: 'hidden',
                             zIndex: 999,
-                            animation: 'slideIn 0.2s ease'
+                            animation: 'notificationsPanelSlideIn 0.2s ease'
                         }}
                     >
-                        <style>{`
-                            @keyframes slideIn {
-                                from { opacity: 0; transform: translateX(-10px) scale(0.95); }
-                                to { opacity: 1; transform: translateX(0) scale(1); }
-                            }
-                            @keyframes buttonPop {
-                                0% { transform: scale(1); }
-                                50% { transform: scale(1.15); }
-                                100% { transform: scale(1); }
-                            }
-                            .notif-action-btn {
-                                background: rgba(255,255,255,0.1);
-                                border: none;
-                                border-radius: 6px;
-                                padding: 6px;
-                                cursor: pointer;
-                                display: flex;
-                                align-items: center;
-                                transition: all 0.2s ease;
-                            }
-                            .notif-action-btn:hover {
-                                background: rgba(var(--ns-accent-rgb), 0.3);
-                                transform: scale(1.1);
-                            }
-                            .notif-action-btn:active {
-                                animation: buttonPop 0.3s ease;
-                            }
-                            .notif-header-btn {
-                                background: rgba(255,255,255,0.1);
-                                border: none;
-                                border-radius: 6px;
-                                padding: 6px;
-                                cursor: pointer;
-                                display: flex;
-                                align-items: center;
-                                transition: all 0.2s ease;
-                            }
-                            .notif-header-btn:hover {
-                                background: rgba(var(--ns-accent-rgb), 0.3);
-                                transform: scale(1.1);
-                            }
-                            .notif-header-btn:active {
-                                animation: buttonPop 0.3s ease;
-                            }
-                        `}</style>
 
                         {/* Header */}
                         <div style={{
@@ -497,4 +453,3 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
         </div>
     );
 }
-
