@@ -124,4 +124,3 @@ export function AnimatedSearchBar({ value, onChange, placeholder = "Buscar..." }
         </>
     );
 }
-

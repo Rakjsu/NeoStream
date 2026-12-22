@@ -453,4 +453,3 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
         </div>
     );
 }
-

@@ -52,4 +52,3 @@ export function ConfirmClear({ aberto, titulo, rotuloConfirmar, aoConfirmar, aoF
         </>
     );
 }
-
