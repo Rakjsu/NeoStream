@@ -1,3 +1,4 @@
+import { amostrarVitrine } from '../utils/amostraDaVitrine';
 import { useEffect, useRef, useState } from 'react';
 import { LazyImage } from './LazyImage';
 import { profileService } from '../services/profileService';
@@ -110,23 +111,23 @@ export function ShowcaseScreensaver() {
             }
             const ocultosSet = new Set(ocultos);
 
-            const withCover = result.data.filter(m => m.stream_icon && isItemVisibleUnderGate({
-                categoryIds: toCategoryIds(m.category_id),
-                name: m.name,
-                blockedCategoryIds: bloqueadas,
-                hiddenNames: ocultosSet,
-                cachedRatings: notas,
-                isRatingBlocked: rating => parentalService.isContentBlocked(rating),
-                state: estado
-            }));
-            // Amostra espalhada (sem Math.random em render paths — aqui é efeito, ok usar)
-            const sampled: ShowcasePoster[] = [];
-            const step = Math.max(1, Math.floor(withCover.length / 30));
-            for (let i = 0; i < withCover.length && sampled.length < 30; i += step) {
-                const start = Math.min(withCover.length - 1, i + Math.floor(Math.random() * step));
-                const movie = withCover[start];
-                sampled.push({ name: movie.name, icon: movie.stream_icon! });
-            }
+            // Amostra espalhada primeiro (só quem tem capa) e o portão só nos
+            // candidatos (N153); o que sobra na tela passou pelo portão.
+            // (sem Math.random em render paths — aqui é efeito, ok usar)
+            const sampled: ShowcasePoster[] = amostrarVitrine(
+                result.data,
+                30,
+                m => !!m.stream_icon,
+                m => isItemVisibleUnderGate({
+                    categoryIds: toCategoryIds(m.category_id),
+                    name: m.name,
+                    blockedCategoryIds: bloqueadas,
+                    hiddenNames: ocultosSet,
+                    cachedRatings: notas,
+                    isRatingBlocked: rating => parentalService.isContentBlocked(rating),
+                    state: estado
+                })
+            ).map(movie => ({ name: movie.name, icon: movie.stream_icon! }));
             setPosters(sampled);
             setIndex(0);
         })().catch(() => { /* vitrine segue só com o relógio */ });
