@@ -65,7 +65,7 @@ export function marcarComandoDlna(agora: number): RelogioDoFimDlna {
     return novoRelogioDoFimDlna(agora)
 }
 
-export function estadoDeParadaDlna(estado: string): boolean {
+function estadoDeParadaDlna(estado: string): boolean {
     return /STOPPED|NO_MEDIA/i.test(estado)
 }
 

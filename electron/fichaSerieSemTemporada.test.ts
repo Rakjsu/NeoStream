@@ -37,7 +37,7 @@ const fonteDaFichaInteira = (): string =>
 const fonte = fonteDaFichaInteira().split('\r\n').join('\n')
 const efeito = fonte.slice(
     fonte.indexOf("invoke('series:get-info'"),
-    fonte.indexOf('}, [isOpen, contentId, contentType, retryNonce])'),
+    fonte.indexOf('}, [contentId, contentType, retryNonce])'),
 )
 
 describe('ficha da série: nenhuma saída do efeito apaga o loading sem deixar algo na tela', () => {
@@ -46,7 +46,7 @@ describe('ficha da série: nenhuma saída do efeito apaga o loading sem deixar a
         // -1, o recorte viraria lixo e os outros dois casos ficariam vermelhos
         // pelo motivo errado.
         expect(fonte.split("invoke('series:get-info'")).toHaveLength(2)
-        expect(fonte.split('}, [isOpen, contentId, contentType, retryNonce])')).toHaveLength(2)
+        expect(fonte.split('}, [contentId, contentType, retryNonce])')).toHaveLength(2)
         expect(efeito.length).toBeGreaterThan(500)
     })
 

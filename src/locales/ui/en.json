@@ -1358,12 +1358,5 @@
     "addChannel": "Add channel",
     "searchChannel": "Search channel...",
     "channelUnavailable": "Channel unavailable"
-  },
-  "continueWatchingRow": {
-    "title": "Continue Watching",
-    "subtitle": "Pick up where you left off",
-    "watched": "watched",
-    "allSeries": "ALL SERIES",
-    "resume": "Continue Watching"
   }
 }

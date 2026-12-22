@@ -65,7 +65,7 @@ export function FavoritesMosaic<T extends MosaicChannel>({ channels, buildStream
         queueMicrotask(() => void scan(0));
         return () => { cancelled = true; window.clearTimeout(timer); };
         // A lista é estável enquanto o mosaico está aberto.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- a lista é estável enquanto o mosaico está aberto
     }, []);
 
     return (

@@ -184,7 +184,6 @@ describe('rails TMDB da ficha casam o nome sujo do provedor (#D169)', () => {
         await act(async () => {
             root.render(
                 <ContentDetailModal
-                    isOpen
                     onClose={onClose}
                     contentId="1"
                     contentType="movie"

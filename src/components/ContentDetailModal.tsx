@@ -20,7 +20,6 @@ import { SeletorDeDownloadDaFicha } from './ficha/SeletorDeDownloadDaFicha';
 import { FaixaDaColecao, FaixaDeParecidos, FaixaDoElenco, FaixaDaFilmografia } from './ficha/FaixasTmdbDaFicha';
 
 interface ContentDetailModalProps {
-    isOpen: boolean;
     onClose: () => void;
     contentId: string;
     contentType: 'series' | 'movie';
@@ -40,7 +39,6 @@ interface ContentDetailModalProps {
 }
 
 export function ContentDetailModal({
-    isOpen,
     onClose,
     contentId,
     contentType,
@@ -56,14 +54,14 @@ export function ContentDetailModal({
     const {
         tmdbData, collection, castList, filmography, setFilmography, trailerUrl,
         hasCollectionRail, similarInCatalog, filmographyInCatalog, collectionInCatalog, collectionIndexKnown,
-    } = useDadosTmdbDaFicha(isOpen, contentType, contentData);
+    } = useDadosTmdbDaFicha(contentType, contentData);
 
     const { mobileMsg, avisar } = useAvisoDaFicha();
 
     const {
         seriesInfo, selectedSeason, setSelectedSeason, selectedEpisode, setSelectedEpisode,
         loading, loadError, setRetryNonce, tocarSelecionado, episodeProgressMap, seasons, episodes,
-    } = useTemporadasDaFicha({ isOpen, contentId, contentType, contentName: contentData.name, onPlay, refresh });
+    } = useTemporadasDaFicha({ contentId, contentType, contentName: contentData.name, onPlay, refresh });
 
     const { castSeasonMsg, setCastSeasonMsg, castingSeason, seasonQueue, setSeasonQueue, castSeason } =
         useCastDaTemporada(seriesInfo, selectedSeason);
@@ -71,7 +69,7 @@ export function ContentDetailModal({
     const {
         downloadStatus, downloadProgress, showDownloadModal, setShowDownloadModal,
         episodioJaPedido, downloadSingleEpisode, baixarTemporada, aoClicarEmBaixar,
-    } = useDownloadsDaFicha({ isOpen, contentId, contentType, contentData, tmdbData, seriesInfo, avisar });
+    } = useDownloadsDaFicha({ contentId, contentType, contentData, tmdbData, seriesInfo, avisar });
 
     // Abre a ficha de outro item do catálogo: fecha este modal e reusa o canal
     // da busca global (a página de destino consome o open-id e abre o modal).
@@ -86,8 +84,6 @@ export function ContentDetailModal({
         window.addEventListener('resize', onResize);
         return () => window.removeEventListener('resize', onResize);
     }, []);
-
-    if (!isOpen) return null;
 
     const tmdbDetails = tmdbData as TmdbDetails | null;
     const overview = tmdbDetails?.overview || contentData.plot || t('contentModal', 'noDescription');

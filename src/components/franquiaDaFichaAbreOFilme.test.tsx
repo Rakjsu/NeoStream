@@ -198,7 +198,6 @@ describe('franquia na ficha do filme abre os filmes que existem no app (#D046)',
         await act(async () => {
             root.render(
                 <ContentDetailModal
-                    isOpen
                     onClose={onClose}
                     contentId="1"
                     contentType="movie"
