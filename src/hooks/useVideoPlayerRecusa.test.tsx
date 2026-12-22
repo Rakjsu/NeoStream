@@ -38,10 +38,14 @@ const proximoTurno = () => new Promise(r => setTimeout(r, 0));
 describe('useVideoPlayer: promessas recusadas (#N101)', () => {
     it('play() recusado não gera rejeição solta e o estado não vira "tocando"', async () => {
         Object.defineProperty(video, 'paused', { configurable: true, value: true });
-        video.play = vi.fn(() => Promise.reject(new DOMException('abort', 'AbortError')));
+        const recusada = Promise.reject(new DOMException('abort', 'AbortError'));
+        // funcao simples (nao vi.fn: ele anexa .then no retorno e esconderia a rejeicao solta,
+        // que o vitest acusa como erro nao tratado)
+        let chamadas = 0;
+        video.play = () => { chamadas++; return recusada; };
         act(() => { atual.h!.controls.togglePlay(); });
         await proximoTurno();
-        expect(video.play).toHaveBeenCalledTimes(1);
+        expect(chamadas).toBe(1);
         expect(atual.h!.state.playing).toBe(false);
     });
 
@@ -56,9 +60,11 @@ describe('useVideoPlayer: promessas recusadas (#N101)', () => {
 
     it('requestFullscreen recusado não gera rejeição solta', async () => {
         const pai = video.parentElement as HTMLElement;
-        pai.requestFullscreen = vi.fn(() => Promise.reject(new TypeError('negado')));
+        const negada = Promise.reject(new TypeError('negado'));
+        let pedidos = 0;
+        pai.requestFullscreen = () => { pedidos++; return negada; };
         act(() => { atual.h!.controls.toggleFullscreen(); });
         await proximoTurno();
-        expect(pai.requestFullscreen).toHaveBeenCalledTimes(1);
+        expect(pedidos).toBe(1);
     });
 });
