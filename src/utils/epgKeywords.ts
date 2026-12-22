@@ -16,7 +16,9 @@ export function compileKeyword(raw: string): RegExp | null {
     const asRegex = trimmed.match(/^\/(.+)\/([a-z]*)$/i);
     try {
         if (asRegex) {
-            const flags = asRegex[2].includes('i') ? asRegex[2] : `${asRegex[2]}i`;
+            // g e y guardam lastIndex entre chamadas de test() e fariam pular programas
+            const semEstado = asRegex[2].replace(/[gy]/gi, '');
+            const flags = semEstado.includes('i') ? semEstado : `${semEstado}i`;
             return new RegExp(asRegex[1], flags);
         }
         return new RegExp(trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');

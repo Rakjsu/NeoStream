@@ -218,3 +218,130 @@ describe('epgTestService.startTest — idioma do motivo "sem dados"', () => {
         expect(epgTestService.results?.notWorking.map(c => c.reason)).toEqual(['Sem dados no EPG']);
     });
 });
+
+// N139: o teste rodava um canal por vez e refazia filter/includes/findIndex por
+// canal. Agora testa 3 por vez (teto, p/ nao estourar conexoes do provedor),
+// mantendo a ordem da lista e o resultado de cada canal.
+describe('epgTestService.startTest — paralelismo baixo e ordem estavel', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        epgTestService.clearCache();
+        vi.mocked(epgService.getOpenEpgPortugalId).mockReturnValue(null);
+        vi.mocked(epgService.getOpenEpgArgentinaId).mockReturnValue(null);
+        vi.mocked(epgService.getOpenEpgUSAId).mockReturnValue(null);
+        vi.mocked(epgService.getMiTVSlug).mockReturnValue('x');
+    });
+
+    it('nunca passa de 3 consultas ao mesmo tempo e guarda todos, na ordem', async () => {
+        let emVoo = 0;
+        let pico = 0;
+        vi.mocked(epgService.fetchChannelEPG).mockImplementation(async (_id: string, nome?: string) => {
+            emVoo += 1;
+            pico = Math.max(pico, emVoo);
+            await new Promise(r => setTimeout(r, 2));
+            emVoo -= 1;
+            // canais pares tem guia, impares nao
+            return Number(nome?.replace('C', '')) % 2 === 0
+                ? [{ id: 'p', start: '', end: '', title: 't', channel_id: 'c' }]
+                : [];
+        });
+        const nomes = Array.from({ length: 10 }, (_, i) => `C${i}`);
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).ipcRenderer = {
+            invoke: vi.fn(async () => ({
+                success: true,
+                data: nomes.map((name, i) => ({ name, stream_id: i + 1, epg_channel_id: '' }))
+            }))
+        };
+
+        await epgTestService.startTest('full');
+
+        expect(pico).toBeGreaterThan(1);
+        expect(pico).toBeLessThanOrEqual(3);
+        expect(epgTestService.results?.working.map(c => c.channel)).toEqual(['C0', 'C2', 'C4', 'C6', 'C8']);
+        expect(epgTestService.results?.notWorking.map(c => c.channel)).toEqual(['C1', 'C3', 'C5', 'C7', 'C9']);
+        expect(epgTestService.results?.scannedChannels).toEqual(nomes);
+        expect(epgTestService.results?.lastScannedIndex).toBe(10);
+        expect(epgTestService.results?.summary).toMatchObject({ total: 10, working: 5, notWorking: 5 });
+    });
+});
+
+// Revisao N139: os modos retryFailed e continue/pausa tambem passam pelos Map/Set.
+describe('epgTestService.startTest — retryFailed e pausa', () => {
+    const nomes = Array.from({ length: 8 }, (_, i) => `C${i}`);
+    function canais() {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (window as any).ipcRenderer = {
+            invoke: vi.fn(async () => ({
+                success: true,
+                data: nomes.map((name, i) => ({ name, stream_id: i + 1, epg_channel_id: '' }))
+            }))
+        };
+    }
+    const comGuia = [{ id: 'p', start: '', end: '', title: 't', channel_id: 'c' }];
+
+    beforeEach(() => {
+        localStorage.clear();
+        epgTestService.clearCache();
+        vi.mocked(epgService.getOpenEpgPortugalId).mockReturnValue(null);
+        vi.mocked(epgService.getOpenEpgArgentinaId).mockReturnValue(null);
+        vi.mocked(epgService.getOpenEpgUSAId).mockReturnValue(null);
+        vi.mocked(epgService.getMiTVSlug).mockReturnValue('x');
+        canais();
+    });
+
+    it('retryFailed move o canal que passou a ter guia de notWorking para working, sem duplicar', async () => {
+        vi.mocked(epgService.fetchChannelEPG).mockImplementation(async (_id: string, nome?: string) =>
+            nome === 'C1' || nome === 'C2' ? [] : comGuia);
+        await epgTestService.startTest('full');
+        expect(epgTestService.results?.notWorking.map(c => c.channel)).toEqual(['C1', 'C2']);
+
+        vi.mocked(epgService.fetchChannelEPG).mockImplementation(async (_id: string, nome?: string) =>
+            nome === 'C2' ? [] : comGuia);
+        await epgTestService.startTest('retryFailed');
+
+        const r = epgTestService.results!;
+        expect(r.notWorking.map(c => c.channel)).toEqual(['C2']);
+        expect(r.working.map(c => c.channel)).toEqual(['C0', 'C3', 'C4', 'C5', 'C6', 'C7', 'C1']);
+        expect(r.summary).toMatchObject({ total: 8, working: 7, notWorking: 1 });
+    });
+
+    it('novo teste completo move para notWorking o canal que perdeu o guia, sem duplicar', async () => {
+        vi.mocked(epgService.fetchChannelEPG).mockImplementation(async () => comGuia);
+        await epgTestService.startTest('full');
+        expect(epgTestService.results?.working).toHaveLength(8);
+
+        vi.mocked(epgService.fetchChannelEPG).mockImplementation(async (_id: string, nome?: string) =>
+            nome === 'C0' ? [] : comGuia);
+        await epgTestService.startTest('full');
+
+        const r = epgTestService.results!;
+        expect(r.notWorking.map(c => c.channel)).toEqual(['C0']);
+        expect(r.working.map(c => c.channel)).toEqual(['C1', 'C2', 'C3', 'C4', 'C5', 'C6', 'C7']);
+        expect(r.summary).toMatchObject({ working: 7, notWorking: 1 });
+    });
+
+    it('pausa entre lotes guarda resultado parcial e continue termina o que faltou', async () => {
+        let chamadas = 0;
+        vi.mocked(epgService.fetchChannelEPG).mockImplementation(async () => {
+            chamadas += 1;
+            if (chamadas === 3) epgTestService.pause();
+            return comGuia;
+        });
+        await epgTestService.startTest('full');
+
+        expect(epgTestService.status).toBe('paused');
+        const parcial = epgTestService.results!;
+        expect(parcial.isPartial).toBe(true);
+        expect(parcial.scannedChannels).toEqual(['C0', 'C1', 'C2']);
+        expect(parcial.lastScannedIndex).toBe(3);
+
+        await epgTestService.startTest('continue');
+
+        const r = epgTestService.results!;
+        expect(r.isPartial).toBe(false);
+        expect(r.working.map(c => c.channel)).toEqual(nomes);
+        expect(r.scannedChannels).toEqual(nomes);
+        expect(chamadas).toBe(8);
+    });
+});

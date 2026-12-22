@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react';
 import { Play, FolderOpen, Trash2 } from 'lucide-react';
 import { downloadService } from '../../services/downloadService';
+import { languageService } from '../../services/languageService';
 import { recElapsedLabel, toggleProtectedRecording } from '../../services/dvrSweep';
 import { urlDeArquivoLocal } from '../../utils/urlDeArquivoLocal';
 import type { ActiveRec, RecordingFile, ResultadoFaxina, Traduz } from './tipos';
@@ -139,7 +140,7 @@ export function RecordingsPanel({
                                         </div>
                                     )}
                                     <div style={{ color: 'rgba(255,255,255,0.45)', fontSize: 11 }}>
-                                        {downloadService.formatBytes(rec.sizeBytes)} · {new Date(rec.mtimeMs).toLocaleString('pt-BR')}
+                                        {downloadService.formatBytes(rec.sizeBytes)} · {new Date(rec.mtimeMs).toLocaleString(languageService.getLocale())}
                                         {rec.recording && <span style={{ color: '#ef4444', fontWeight: 700 }}> · GRAVANDO</span>}
                                     </div>
                                 </div>

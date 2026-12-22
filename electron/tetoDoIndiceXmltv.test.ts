@@ -33,6 +33,13 @@ function gruposDoRenderer(): string[] {
     const grupos = new Set<string>()
     let m: RegExpExecArray | null
     while ((m = re.exec(fonte)) !== null) grupos.add(m[1])
+    // Os quatro paises do Open-EPG saem de UMA chamada (fetchOpenEpg) guiada pela
+    // tabela OPEN_EPG: cada chave da tabela e um grupo.
+    const tabela = /const OPEN_EPG:[^=]*=\s*\{([\s\S]*?)\n\};/.exec(fonte.replace(/\r\n/g, '\n'))
+    if (tabela) {
+        const chave = /^ {4}(\w+): \{/gm
+        while ((m = chave.exec(tabela[1])) !== null) grupos.add(m[1])
+    }
     return [...grupos].sort()
 }
 
