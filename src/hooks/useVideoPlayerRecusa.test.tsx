@@ -10,8 +10,9 @@ const atual: { h: Hook | null } = { h: null };
 
 function Palco() {
     const hook = useVideoPlayer();
+    const { videoRef } = hook;
     useLayoutEffect(() => { atual.h = hook; });
-    return <video ref={hook.videoRef} />;
+    return <video ref={videoRef} />;
 }
 
 let container: HTMLDivElement;
