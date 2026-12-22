@@ -5,7 +5,7 @@
 
 import { useEffect, useState, useRef, useCallback, type ReactNode } from 'react';
 import { usageStatsService } from '../services/usageStatsService';
-import { MiniPlayerContext, type MiniPlayerContent, type MiniPlayerContextType } from './miniPlayerContext';
+import { type MiniPlayerContent, type MiniPlayerContextType } from './miniPlayerContext';
 import { FloatingMiniPlayer } from './FloatingMiniPlayer';
 
 interface ProviderCredentials {
@@ -54,7 +54,7 @@ function limitChannelWindow(
 
 export function MiniPlayerProvider({ children }: { children: ReactNode }) {
     const [isActive, setIsActive] = useState(false);
-    const [content, setContent] = useState<MiniPlayerContent | null>(null);
+    const [, setContent] = useState<MiniPlayerContent | null>(null);
     const [inAppContent, setInAppContent] = useState<MiniPlayerContent | null>(null);
     const videoTimeRef = useRef<number>(0);
 
@@ -251,7 +251,8 @@ export function MiniPlayerProvider({ children }: { children: ReactNode }) {
         };
     }, []);
 
-    // Expose context globally for VideoPlayer access
+    // A global window.__miniPlayerContext é o canal com o VideoPlayer (carregado sob demanda,
+    // fora desta árvore de contexto); não há consumidor React, por isso não existe Context/hook.
     useEffect(() => {
         window.__miniPlayerContext = {
             startMiniPlayer,
@@ -277,7 +278,7 @@ export function MiniPlayerProvider({ children }: { children: ReactNode }) {
     }, []);
 
     return (
-        <MiniPlayerContext.Provider value={{ isActive, content, startMiniPlayer, startInAppMiniPlayer, stopMiniPlayer, getCurrentTime }}>
+        <>
             {children}
             {/* External PiP window handles "real" PiP; below is the in-app floating card. */}
             {inAppContent && (
@@ -305,7 +306,7 @@ export function MiniPlayerProvider({ children }: { children: ReactNode }) {
                     }}
                 />
             )}
-        </MiniPlayerContext.Provider>
+        </>
     );
 }
 

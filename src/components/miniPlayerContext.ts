@@ -1,5 +1,3 @@
-import { createContext, useContext } from 'react';
-
 /** Serializable channel entry for zapping inside the PiP window (live TV). */
 export interface MiniPlayerChannel {
     id: string | number;
@@ -30,14 +28,4 @@ export interface MiniPlayerContextType {
     startInAppMiniPlayer: (content: MiniPlayerContent) => void;
     stopMiniPlayer: () => void;
     getCurrentTime: () => number;
-}
-
-export const MiniPlayerContext = createContext<MiniPlayerContextType | null>(null);
-
-export function useMiniPlayer() {
-    const context = useContext(MiniPlayerContext);
-    if (!context) {
-        throw new Error('useMiniPlayer must be used within MiniPlayerProvider');
-    }
-    return context;
 }
