@@ -15,11 +15,12 @@ const ipcFalso = { invoke: vi.fn(async () => ({ success: true })), send: vi.fn()
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
-let ir: (to: string) => void = () => undefined
+const ponte: { navegar: ((to: string) => void) | null } = { navegar: null }
+const ir = (to: string) => ponte.navegar!(to)
 
 function Ponte() {
     const navigate = useNavigate()
-    ir = (to) => navigate(to)
+    useEffect(() => { ponte.navegar = (to) => navigate(to) })
     return null
 }
 
