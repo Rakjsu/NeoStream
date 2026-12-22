@@ -101,6 +101,90 @@ function stripQualityTags(name: string): string {
         .trim();
 }
 
+type PaisOpenEpg = 'portugal' | 'argentina' | 'usa' | 'brazil';
+
+interface ConfigOpenEpg {
+    /** Prefixo que marca o canal como do pais ("PT:", "ARG |"...); sem isso, canal em conflito nao casa. */
+    prefixo?: RegExp;
+    /** Prefixos tirados do nome antes de procurar no mapa. */
+    prefixoRemovido?: RegExp;
+    /** Canais que existem tambem no Brasil (mi.tv): so casam quando o nome traz o prefixo do pais. */
+    conflitos: Set<string>;
+    mapa: Record<string, string>;
+    urls: string[];
+}
+
+const CONFLITOS_PORTUGAL = new Set<string>(['vh1', 'mtv', 'mtv live', 'axn', 'fox', 'fox comedy', 'fox crime', 'fox life', 'fox movies', 'discovery', 'discovery channel', 'national geographic', 'nat geo wild', 'cartoon network', 'cartoonito', 'nickelodeon', 'disney channel', 'disney junior', 'cnn', 'syfy', 'amc', 'blaze', 'record', 'record tv', 'record news', 'globo', 'globo news', 'fashion tv', 'dog tv', 'dogtv', 'cancao nova', 'canção nova', 'tve', 'tve internacional', 'dazn 1', 'dazn 2', 'dazn 3', 'dazn 4', 'dazn 5', 'dazn 6', 'tlc', 'nick jr', 'bloomberg', 'e!', 'food network', 'star channel', 'star life', 'star movies', 'star crime', 'star comedy']);
+const CONFLITOS_ARGENTINA = new Set<string>(['hbo', 'hbo 2', 'hbo mundi', 'hbo plus', 'hbo pop', 'hbo signature', 'espn', 'espn 2', 'espn 3', 'fox sports', 'fox sports 2', 'fox sports 3', 'tnt', 'tnt sports', 'axn', 'discovery', 'cartoon network', 'nickelodeon', 'disney channel', 'disney jr', 'mtv', 'cnn', 'vh1', 'studio universal', 'universal channel', 'star channel']);
+const CONFLITOS_USA = new Set<string>(['tcm', 'tnt', 'tbs', 'amc', 'vh1', 'discovery channel', 'axn', 'mtv', 'fox sports', 'espn', 'espn 2', 'espn 3', 'espn 4', 'cartoon network', 'nickelodeon', 'disney channel', 'disney jr', 'disney xd', 'cnn', 'hbo', 'hbo 2', 'hbo comedy', 'hbo family', 'hbo signature', 'hbo zone', 'fox', 'a&e', 'a & e', 'aande', 'cinemax', 'paramount channel', 'syfy', 'animal planet', 'hgtv', 'tlc', 'trutv', 'boomerang', 'nick jr', 'bloomberg', 'comedy central', 'e!', 'e! entertainment', 'food network', 'lifetime', 'lifetime movies', 'discovery id']);
+
+const OPEN_EPG: Record<PaisOpenEpg, ConfigOpenEpg> = {
+    portugal: {
+        prefixo: /^(pt|portugal)\s*[:|]/i,
+        prefixoRemovido: /^(pt|br|portugal|brasil)\s*[:|]\s*/i,
+        conflitos: CONFLITOS_PORTUGAL,
+        mapa: openEpgPortugalMappings,
+        urls: OPEN_EPG_PORTUGAL_URLS,
+    },
+    argentina: {
+        prefixo: /^(arg|ar|argentina)\s*[:|]/i,
+        prefixoRemovido: /^(arg|ar|argentina)\s*[:|]\s*/i,
+        conflitos: CONFLITOS_ARGENTINA,
+        mapa: openEpgArgentinaMappings,
+        urls: OPEN_EPG_ARGENTINA_URLS,
+    },
+    usa: {
+        prefixo: /^(usa|us)\s*[:|]/i,
+        prefixoRemovido: /^(usa|us)\s*[:|]\s*/i,
+        conflitos: CONFLITOS_USA,
+        mapa: openEpgUSAMappings,
+        urls: OPEN_EPG_USA_URLS,
+    },
+    brazil: {
+        conflitos: new Set<string>(),
+        mapa: openEpgBrazilMappings,
+        urls: OPEN_EPG_BRAZIL_URLS,
+    },
+};
+
+/** ID do canal no Open-EPG do pais, ou null. Mesma regra para os quatro paises. */
+function resolverIdOpenEpg(pais: PaisOpenEpg, channelName: string): string | null {
+    const cfg = OPEN_EPG[pais];
+    const original = channelName.toLowerCase().trim();
+    const temPrefixo = cfg.prefixo ? cfg.prefixo.test(original) : false;
+    let normalized = cfg.prefixoRemovido ? original.replace(cfg.prefixoRemovido, '') : original;
+    normalized = stripQualityTags(normalized);
+
+    if (cfg.conflitos.has(normalized) && !temPrefixo) {
+        return null; // cai para as outras fontes (Brasil/mi.tv)
+    }
+
+    const direto = cfg.mapa[normalized];
+    if (direto) return direto;
+
+    // Variacoes: sem espacos ("24kitchen") e hifen virando espaco
+    const variacoes = [normalized.replace(/\s+/g, ''), normalized.replace(/-/g, ' ')];
+    for (const variante of variacoes) {
+        const achou = cfg.mapa[variante];
+        if (achou) return achou;
+    }
+    return null;
+}
+
+/** Busca o canal nos arquivos Open-EPG do pais (indexados uma vez no processo principal). */
+function fetchOpenEpg(
+    svc: { fetchIndexedChannel: (grupo: string, arquivos: { url: string; cacheKey: string }[], opts: { epgChannelId?: string; channelName?: string }) => Promise<EPGProgram[]> },
+    pais: PaisOpenEpg,
+    channelName: string,
+    channelId: string
+): Promise<EPGProgram[]> {
+    return svc.fetchIndexedChannel(
+        pais,
+        OPEN_EPG[pais].urls.map((url, i) => ({ url, cacheKey: `${pais}${i + 1}` })),
+        { epgChannelId: channelId, channelName },
+    );
+}
+
 export const epgService = {
 
     // -------------------------------------------------------------------
@@ -282,185 +366,42 @@ export const epgService = {
         }
     },
 
-    // Get Open-EPG Portugal ID from channel name
+    // IDs do Open-EPG por pais: uma regra so (ver resolverIdOpenEpg), 4 entradas finas
     getOpenEpgPortugalId(channelName: string): string | null {
-        const original = channelName.toLowerCase().trim();
-
-        // Check if channel has PT prefix
-        const hasPTPrefix = /^(pt|portugal)\s*[:|]/i.test(original);
-
-        // Remove country prefixes: PT:, PT |, PT-, BR:, etc.
-        let normalized = original.replace(/^(pt|br|portugal|brasil)\s*[:|]\s*/i, '');
-
-        normalized = stripQualityTags(normalized);
-
-        // Channels that conflict with Brazil (mi.tv) - only match if has PT prefix
-        const conflictingChannels = ['vh1', 'mtv', 'mtv live', 'axn', 'fox', 'fox comedy', 'fox crime', 'fox life', 'fox movies', 'discovery', 'discovery channel', 'national geographic', 'nat geo wild', 'cartoon network', 'cartoonito', 'nickelodeon', 'disney channel', 'disney junior', 'cnn', 'syfy', 'amc', 'blaze', 'record', 'record tv', 'record news', 'globo', 'globo news', 'fashion tv', 'dog tv', 'dogtv', 'cancao nova', 'canção nova', 'tve', 'tve internacional', 'dazn 1', 'dazn 2', 'dazn 3', 'dazn 4', 'dazn 5', 'dazn 6', 'tlc', 'nick jr', 'bloomberg', 'e!', 'food network', 'star channel', 'star life', 'star movies', 'star crime', 'star comedy'];
-        if (conflictingChannels.includes(normalized) && !hasPTPrefix) {
-            return null; // Let it fall through to Argentina/USA/Brazil checks
-        }
-
-        const result = openEpgPortugalMappings[normalized] || null;
-
-        // If not found, try some variations
-        if (!result) {
-            const variations = [
-                normalized.replace(/\s+/g, ''),  // no spaces: "24kitchen"
-                normalized.replace(/-/g, ' '),  // hyphens to spaces
-            ];
-            for (const variant of variations) {
-                const varResult = openEpgPortugalMappings[variant];
-                if (varResult) {
-                    return varResult;
-                }
-            }
-        }
-
-        return result;
+        return resolverIdOpenEpg('portugal', channelName);
     },
 
-    // Fetch from Open-EPG Portugal using the cache system (downloads both portugal1 and portugal2)
-    async fetchFromOpenEpgPortugal(channelName: string, channelId: string): Promise<EPGProgram[]> {
-        // Antes: baixava os N arquivos, concatenava numa string só (dezenas de
-        // MB) e varria tudo com regex — a cada zap e a cada 60 s. Agora cada
-        // arquivo é indexado UMA vez no processo principal e devolve só o canal.
-        return this.fetchIndexedChannel(
-            'portugal',
-            OPEN_EPG_PORTUGAL_URLS.map((url, i) => ({ url, cacheKey: `portugal${i + 1}` })),
-            { epgChannelId: channelId, channelName },
-        );
-    },
-
-    // Get Open-EPG Argentina ID from channel name
     getOpenEpgArgentinaId(channelName: string): string | null {
-        const original = channelName.toLowerCase().trim();
-
-        // Check if channel has ARG prefix
-        const hasARGPrefix = /^(arg|ar|argentina)\s*[:|]/i.test(original);
-
-        // Remove country prefixes: ARG |, ARG:, AR:, etc.
-        let normalized = original.replace(/^(arg|ar|argentina)\s*[:|]\s*/i, '');
-
-        normalized = stripQualityTags(normalized);
-
-        // Channels that conflict with Brazil (mi.tv) - only match if has ARG prefix
-        const conflictingChannels = ['hbo', 'hbo 2', 'hbo mundi', 'hbo plus', 'hbo pop', 'hbo signature', 'espn', 'espn 2', 'espn 3', 'fox sports', 'fox sports 2', 'fox sports 3', 'tnt', 'tnt sports', 'axn', 'discovery', 'cartoon network', 'nickelodeon', 'disney channel', 'disney jr', 'mtv', 'cnn', 'vh1', 'studio universal', 'universal channel', 'star channel'];
-        if (conflictingChannels.includes(normalized) && !hasARGPrefix) {
-            return null; // Let it fall through to Brazil (mi.tv)
-        }
-
-        const result = openEpgArgentinaMappings[normalized] || null;
-
-        // Try variations if not found
-        if (!result) {
-            const variations = [
-                normalized.replace(/\s+/g, ''),  // no spaces
-                normalized.replace(/-/g, ' '),  // hyphens to spaces
-            ];
-            for (const variant of variations) {
-                const varResult = openEpgArgentinaMappings[variant];
-                if (varResult) return varResult;
-            }
-        }
-
-        return result;
+        return resolverIdOpenEpg('argentina', channelName);
     },
 
-    // Fetch from Open-EPG Argentina using the cache system (downloads all 7 files)
-    async fetchFromOpenEpgArgentina(channelName: string, channelId: string): Promise<EPGProgram[]> {
-        // Antes: baixava os N arquivos, concatenava numa string só (dezenas de
-        // MB) e varria tudo com regex — a cada zap e a cada 60 s. Agora cada
-        // arquivo é indexado UMA vez no processo principal e devolve só o canal.
-        return this.fetchIndexedChannel(
-            'argentina',
-            OPEN_EPG_ARGENTINA_URLS.map((url, i) => ({ url, cacheKey: `argentina${i + 1}` })),
-            { epgChannelId: channelId, channelName },
-        );
-    },
-
-    // Get Open-EPG USA ID from channel name
     getOpenEpgUSAId(channelName: string): string | null {
-        const original = channelName.toLowerCase().trim();
-
-        // Check if channel has USA prefix
-        const hasUSAPrefix = /^(usa|us)\s*[:|]/i.test(original);
-
-        // Remove country prefixes: USA:, USA |, US:, etc.
-        let normalized = original.replace(/^(usa|us)\s*[:|]\s*/i, '');
-
-        normalized = stripQualityTags(normalized);
-
-        // Channels that conflict with Brazil (mi.tv) - only match if has USA prefix
-        const conflictingChannels = ['tcm', 'tnt', 'tbs', 'amc', 'vh1', 'discovery channel', 'axn', 'mtv', 'fox sports', 'espn', 'espn 2', 'espn 3', 'espn 4', 'cartoon network', 'nickelodeon', 'disney channel', 'disney jr', 'disney xd', 'cnn', 'hbo', 'hbo 2', 'hbo comedy', 'hbo family', 'hbo signature', 'hbo zone', 'fox', 'a&e', 'a & e', 'aande', 'cinemax', 'paramount channel', 'syfy', 'animal planet', 'hgtv', 'tlc', 'trutv', 'boomerang', 'nick jr', 'bloomberg', 'comedy central', 'e!', 'e! entertainment', 'food network', 'lifetime', 'lifetime movies', 'discovery id'];
-        if (conflictingChannels.includes(normalized) && !hasUSAPrefix) {
-            return null; // Let it fall through to Brazil (mi.tv)
-        }
-
-        const result = openEpgUSAMappings[normalized] || null;
-
-        // Try variations if not found
-        if (!result) {
-            const variations = [
-                normalized.replace(/\s+/g, ''),  // no spaces
-                normalized.replace(/-/g, ' '),  // hyphens to spaces
-            ];
-            for (const variant of variations) {
-                const varResult = openEpgUSAMappings[variant];
-                if (varResult) return varResult;
-            }
-        }
-
-        return result;
+        return resolverIdOpenEpg('usa', channelName);
     },
 
-    // Fetch from Open-EPG USA using the cache system (downloads all 10 files)
-    async fetchFromOpenEpgUSA(channelName: string, channelId: string): Promise<EPGProgram[]> {
-        // Antes: baixava os N arquivos, concatenava numa string só (dezenas de
-        // MB) e varria tudo com regex — a cada zap e a cada 60 s. Agora cada
-        // arquivo é indexado UMA vez no processo principal e devolve só o canal.
-        return this.fetchIndexedChannel(
-            'usa',
-            OPEN_EPG_USA_URLS.map((url, i) => ({ url, cacheKey: `usa${i + 1}` })),
-            { epgChannelId: channelId, channelName },
-        );
-    },
-
-    // Get Open-EPG Brazil ID from channel name (for channels not in mi.tv)
+    // Open-EPG Brasil: fallback para canais fora do mi.tv/meuguia (sem prefixo nem conflito)
     getOpenEpgBrazilId(channelName: string): string | null {
-        let normalized = channelName.toLowerCase().trim();
-
-        normalized = stripQualityTags(normalized);
-
-        const result = openEpgBrazilMappings[normalized] || null;
-
-        // Try variations if not found
-        if (!result) {
-            const variations = [
-                normalized.replace(/\s+/g, ''),  // no spaces
-                normalized.replace(/-/g, ' '),  // hyphens to spaces
-            ];
-            for (const variant of variations) {
-                const varResult = openEpgBrazilMappings[variant];
-                if (varResult) return varResult;
-            }
-        }
-
-        return result;
+        return resolverIdOpenEpg('brazil', channelName);
     },
 
-    // Fetch from Open-EPG Brazil using the cache system (downloads all 5 files)
+    // Antes: baixava os N arquivos, concatenava numa string so (dezenas de MB)
+    // e varria tudo com regex, a cada zap e a cada 60 s. Agora cada arquivo e
+    // indexado UMA vez no processo principal e devolve so o canal.
+    async fetchFromOpenEpgPortugal(channelName: string, channelId: string): Promise<EPGProgram[]> {
+        return fetchOpenEpg(this, 'portugal', channelName, channelId);
+    },
+
+    async fetchFromOpenEpgArgentina(channelName: string, channelId: string): Promise<EPGProgram[]> {
+        return fetchOpenEpg(this, 'argentina', channelName, channelId);
+    },
+
+    async fetchFromOpenEpgUSA(channelName: string, channelId: string): Promise<EPGProgram[]> {
+        return fetchOpenEpg(this, 'usa', channelName, channelId);
+    },
+
     async fetchFromOpenEpgBrazil(channelName: string, channelId: string): Promise<EPGProgram[]> {
-        // Antes: baixava os N arquivos, concatenava numa string só (dezenas de
-        // MB) e varria tudo com regex — a cada zap e a cada 60 s. Agora cada
-        // arquivo é indexado UMA vez no processo principal e devolve só o canal.
-        return this.fetchIndexedChannel(
-            'brazil',
-            OPEN_EPG_BRAZIL_URLS.map((url, i) => ({ url, cacheKey: `brazil${i + 1}` })),
-            { epgChannelId: channelId, channelName },
-        );
+        return fetchOpenEpg(this, 'brazil', channelName, channelId);
     },
-
-
 
     // Fetch from mi.tv via the main-process proxy (direct fetch is CORS-blocked
     // in the renderer — webSecurity is on)
