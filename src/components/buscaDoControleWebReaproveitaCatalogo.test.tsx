@@ -64,10 +64,10 @@ function enviosDe<T>(canal: string): T[] {
     return send.mock.calls.filter(c => c[0] === canal).map(c => c[1] as T);
 }
 
-function doCelular(action: string, arg?: unknown): void {
+function doCelular(action: string, arg?: unknown, target?: unknown): void {
     const handler = ouvintes.get('media:control');
     expect(handler, 'o bridge escuta media:control').toBeTruthy();
-    act(() => { (handler as Handler)(null, action, arg); });
+    act(() => { (handler as Handler)(null, action, arg, target); });
 }
 
 interface Envio { query?: string; items: { id: string; name: string }[] }
