@@ -15,11 +15,10 @@ import { useEpisodeTitle, isGenericTitle } from './useEpisodeTitle';
 
 let container: HTMLDivElement;
 let root: Root;
-let saida = '';
+const saida = () => container.textContent;
 
 function Sonda(props: { rotulo?: string; titulo?: string }) {
-    saida = useEpisodeTitle(undefined, 1, 3, [{ episode_num: 3, title: props.titulo }], props.rotulo);
-    return null;
+    return <span>{useEpisodeTitle(undefined, 1, 3, [{ episode_num: 3, title: props.titulo }], props.rotulo)}</span>;
 }
 
 beforeEach(() => {
@@ -38,17 +37,17 @@ afterEach(() => {
 describe('useEpisodeTitle — idioma', () => {
     it('usa o rotulo recebido (ingles) para titulo generico', () => {
         act(() => { root.render(<Sonda rotulo="Episode" titulo="S01E03" />); });
-        expect(saida).toBe('Episode 3');
+        expect(saida()).toBe('Episode 3');
     });
 
     it('usa o rotulo recebido (espanhol) com titulo de verdade', () => {
         act(() => { root.render(<Sonda rotulo="Episodio" titulo="O Retorno" />); });
-        expect(saida).toBe('Episodio 3 - O Retorno');
+        expect(saida()).toBe('Episodio 3 - O Retorno');
     });
 
     it('sem rotulo continua em portugues', () => {
         act(() => { root.render(<Sonda titulo="" />); });
-        expect(saida).toBe('Epis\u00f3dio 3');
+        expect(saida()).toBe('Epis\u00f3dio 3');
     });
 });
 
