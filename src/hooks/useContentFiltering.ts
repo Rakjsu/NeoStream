@@ -15,6 +15,7 @@ import {
     contentKeysOf,
     shouldBlockAdultCategories,
 } from '../services/contentGate';
+import { yearOf } from '../utils/catalogFilter';
 import { useFlashMessage } from './useFlashMessage';
 
 // As regras puras mudaram de casa (services/contentGate) pra que o controle
@@ -73,6 +74,25 @@ export function useContentFiltering<T>({
         : indexedDBCache.setCacheMovie(name, certification, genres);
 
     const searchTmdb = contentType === 'series' ? searchSeriesByName : searchMovieByName;
+
+    /**
+     * Classificacao do titulo: cache primeiro; sem cache, TMDB (com o ano do
+     * nome, via yearOf) e grava no cache. Os dois caminhos do clique usavam
+     * a mesma sequencia, cada um com a sua regex de ano (N105).
+     * `daTmdb` so e true quando a TMDB respondeu agora (e o cache foi gravado).
+     */
+    const resolverClassificacao = async (name: string): Promise<{ certification: string | null; daTmdb: boolean }> => {
+        const cached = await getCachedItem(name);
+        if (cached) return { certification: cached.certification, daTmdb: false };
+
+        const ano = yearOf({ name });
+        const tmdbResult = await searchTmdb(name, ano === null ? undefined : String(ano));
+        if (!tmdbResult) return { certification: null, daTmdb: false };
+
+        const certification = tmdbResult.certification || null;
+        await setCachedItem(name, certification, tmdbResult.genres?.map(g => g.name) || []);
+        return { certification, daTmdb: true };
+    };
 
     // Load hidden items from IndexedDB on mount (for Kids profile)
     useEffect(() => {
@@ -186,26 +206,14 @@ export function useContentFiltering<T>({
 
             // Background caching for cross-profile benefit
             (async () => {
-                const cached = await getCachedItem(name);
-                if (!cached) {
-                    const yearMatch = name.match(/\((\d{4})\)/);
-                    const year = yearMatch ? yearMatch[1] : undefined;
-                    const tmdbResult = await searchTmdb(name, year);
-                    if (tmdbResult) {
-                        await setCachedItem(
-                            name,
-                            tmdbResult.certification || null,
-                            tmdbResult.genres?.map(g => g.name) || []
-                        );
-                        // Esconder é PERMANENTE e global (não há tela para
-                        // revisar por perfil), então só vale quando a TMDB de
-                        // fato classificou o título. Sem certificação — chave
-                        // vazia, título desconhecido, API fora — o item pode
-                        // ser bloqueado na hora, nunca apagado para sempre.
-                        if (tmdbResult.certification && !isKidsFriendly(tmdbResult.certification)) {
-                            await indexedDBCache.hideItem(contentType, name);
-                        }
-                    }
+                const { certification, daTmdb } = await resolverClassificacao(name);
+                // Esconder é PERMANENTE e global (não há tela para
+                // revisar por perfil), então só vale quando a TMDB de
+                // fato classificou o título. Sem certificação — chave
+                // vazia, título desconhecido, API fora — o item pode
+                // ser bloqueado na hora, nunca apagado para sempre.
+                if (daTmdb && certification && !isKidsFriendly(certification)) {
+                    await indexedDBCache.hideItem(contentType, name);
                 }
             })();
             return;
@@ -215,27 +223,9 @@ export function useContentFiltering<T>({
         setCheckingItem(name);
 
         try {
-            const cached = await getCachedItem(name);
-            let certification: string | null = null;
-
-            if (cached) {
-                certification = cached.certification;
-            } else {
-                const yearMatch = name.match(/\((\d{4})\)/);
-                const year = yearMatch ? yearMatch[1] : undefined;
-                const tmdbResult = await searchTmdb(name, year);
-
-                if (tmdbResult) {
-                    certification = tmdbResult.certification || null;
-                    await setCachedItem(
-                        name,
-                        certification,
-                        tmdbResult.genres?.map(g => g.name) || []
-                    );
-                    // Update local cache for immediate filtering
-                    setCachedRatings(prev => new Map(prev).set(normalizedName, certification));
-                }
-            }
+            const { certification, daTmdb } = await resolverClassificacao(name);
+            // Update local cache for immediate filtering
+            if (daTmdb) setCachedRatings(prev => new Map(prev).set(normalizedName, certification));
 
             // Check Kids profile restriction
             if (isKidsProfile) {
