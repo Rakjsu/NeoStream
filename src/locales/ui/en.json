@@ -513,7 +513,7 @@
     "groupVersions": "Group movie versions",
     "groupVersionsDesc": "One card per movie (4K/FHD/HD/subtitled together) with a version picker in the details",
     "versionAudio": "Preferred movie version",
-    "versionAudioDesc": "Applies to movies with more than one version, and only when \"Group movie versions\" is on: the card and the click open the version with that audio. With no preference, list order applies. A movie you already started keeps opening the version in progress.",
+    "versionAudioDesc": "Which version to open when a movie has more than one. Requires \"Group movie versions\" to be on. A movie you already started stays on the version in progress.",
     "versionAudioNone": "No preference",
     "versionAudioDubbed": "Dubbed",
     "versionAudioSubtitled": "Subtitled",
