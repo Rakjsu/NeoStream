@@ -142,7 +142,6 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
             const nextIndex = currentQualityIndex + 1;
             if (nextIndex < liveQualityVariants.length && onSwitchVersion) {
                 const nextVariant = liveQualityVariants[nextIndex];
-                console.log(`[Fallback] Switching from index ${currentQualityIndex} to ${nextIndex}: ${nextVariant.label}`);
                 setStreamErrorToast(`${t('player', 'streamFallback')} ${nextVariant.label}...`);
                 setTimeout(() => setStreamErrorToast(null), 3000);
                 onSwitchVersion(nextVariant.channel, 0);

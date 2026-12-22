@@ -165,7 +165,6 @@ class EpgTestService {
     // Start test
     async startTest(mode: TestMode = 'full') {
         if (this._status === 'running') {
-            console.log('[EPG Test] Test already running');
             return;
         }
 
@@ -216,10 +215,8 @@ class EpgTestService {
                     scannedChannels = this._results.scannedChannels || [];
                     const failedChannelNames = this._results.notWorking.map(c => c.channel.toLowerCase());
                     channelsToTest = allChannels.filter(c => failedChannelNames.includes(c.name.toLowerCase()));
-                    console.log(`[EPG Test] Retry mode: ${this._results.notWorking.length} failed channels, ${channelsToTest.length} found to retest`);
                     notWorking = []; // Clear only if we have channels to test
                 } else {
-                    console.log('[EPG Test] No failed channels to retry');
                     this._status = 'idle';
                     this.notifyListeners();
                     return;
