@@ -49,7 +49,7 @@ function recortarClique(): string {
 }
 
 const DEPENDENCIAS = [
-    'isKidsProfile', 'hiddenItems', 'setBlockMessage', 't', 'indexedDBCache', 'normalizeContentName',
+    'isKidsProfile', 'hiddenItems', 'avisarBloqueio', 't', 'indexedDBCache', 'normalizeContentName',
     'isKidsFriendly', 'searchMovieByName', 'searchSeriesByName', 'setHiddenItems', 'setSelectedContent',
     'parentalService', 'isContentGateOff', 'infantilPodeAbrir', 'console',
 ] as const
@@ -83,7 +83,7 @@ function montar(c: Cenario = {}) {
     const deps = {
         isKidsProfile: c.kids ?? false,
         hiddenItems: new Set<string>(),
-        setBlockMessage: vi.fn(),
+        avisarBloqueio: vi.fn(),
         t: (_ns: string, chave: string) => chave,
         indexedDBCache: {
             isItemHidden: vi.fn(async () => false),
@@ -136,7 +136,7 @@ describe('clique num card da Home (#D173)', () => {
         await vi.waitFor(() => expect(deps.indexedDBCache.hideItem).toHaveBeenCalledWith('movie', 'Filme X'))
         expect(deps.indexedDBCache.setCacheMovie).toHaveBeenCalledWith('Filme X', '16', ['Ação'])
         expect(deps.setSelectedContent).toHaveBeenCalledTimes(1)
-        expect(deps.setBlockMessage).not.toHaveBeenCalled()
+        expect(deps.avisarBloqueio).not.toHaveBeenCalled()
     })
 
     it('série no mesmo caso: abre na hora e aquece pela busca de séries', async () => {
@@ -195,7 +195,7 @@ describe('clique num card da Home (#D173)', () => {
         tmdb.resolver({ certification: '16', genres: [] })
         await fim
         expect(deps.setSelectedContent).not.toHaveBeenCalled()
-        expect(deps.setBlockMessage).toHaveBeenCalledWith('"Filme X" notSuitableForKids')
+        expect(deps.avisarBloqueio).toHaveBeenCalledWith('"Filme X" notSuitableForKids')
         expect(deps.indexedDBCache.hideItem).toHaveBeenCalledWith('movie', 'Filme X')
         expect(deps.indexedDBCache.setCacheMovie).toHaveBeenCalledWith('Filme X', '16', [])
     })
@@ -210,7 +210,7 @@ describe('clique num card da Home (#D173)', () => {
         tmdb.resolver({ certification: 'L', genres: [] })
         await fim
         expect(deps.setSelectedContent).toHaveBeenCalledTimes(1)
-        expect(deps.setBlockMessage).not.toHaveBeenCalled()
+        expect(deps.avisarBloqueio).not.toHaveBeenCalled()
         expect(deps.indexedDBCache.hideItem).not.toHaveBeenCalled()
     })
 

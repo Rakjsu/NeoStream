@@ -11,10 +11,12 @@ interface MovieDetailModalProps {
     movie: DownloadItem;
     setMovieModal: Dispatch<SetStateAction<MovieModalState>>;
     handlePlayOfflineMovie: (movie: DownloadItem) => Promise<void>;
+    /** Falha ao abrir o arquivo no player do sistema (o modal fica aberto). */
+    avisoDeArquivo?: string | null;
 }
 
 /** Modal de detalhe do filme baixado. */
-export function MovieDetailModal({ t, movie, setMovieModal, handlePlayOfflineMovie }: MovieDetailModalProps) {
+export function MovieDetailModal({ t, movie, setMovieModal, handlePlayOfflineMovie, avisoDeArquivo }: MovieDetailModalProps) {
     return (
             <>
                 <div className="delete-modal-overlay" onClick={() => setMovieModal({ isOpen: false, movie: null })} />
@@ -96,6 +98,10 @@ export function MovieDetailModal({ t, movie, setMovieModal, handlePlayOfflineMov
                             <p style={{ color: 'rgba(255,255,255,0.7)', fontSize: 14, marginBottom: 20, lineHeight: 1.6 }}>
                                 {movie.plot.slice(0, 300)}{movie.plot.length > 300 ? '...' : ''}
                             </p>
+                        )}
+
+                        {avisoDeArquivo && (
+                            <p role="alert" style={{ color: '#fca5a5', fontSize: 13, margin: '0 0 12px', textAlign: 'center' }}>{avisoDeArquivo}</p>
                         )}
 
                         {/* Action buttons */}

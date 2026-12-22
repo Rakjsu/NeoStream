@@ -14,10 +14,12 @@ interface SeriesDetailModalProps {
     setSeriesModal: Dispatch<SetStateAction<SeriesModalState>>;
     handlePlayOfflineEpisode: (episode: DownloadItem) => Promise<void>;
     handleResumeDownload: (item: DownloadItem) => Promise<void>;
+    /** Falha ao abrir o arquivo no player do sistema (o modal fica aberto). */
+    avisoDeArquivo?: string | null;
 }
 
 /** Modal de detalhe da série baixada (temporadas + episódios). */
-export function SeriesDetailModal({ t, series, selectedSeason, selectedEpisode, setSeriesModal, handlePlayOfflineEpisode, handleResumeDownload }: SeriesDetailModalProps) {
+export function SeriesDetailModal({ t, series, selectedSeason, selectedEpisode, setSeriesModal, handlePlayOfflineEpisode, handleResumeDownload, avisoDeArquivo }: SeriesDetailModalProps) {
     return (
             <>
                 <div className="delete-modal-overlay" onClick={() => setSeriesModal({ isOpen: false, series: null, selectedSeason: 1, selectedEpisode: 1 })} />
@@ -220,6 +222,10 @@ export function SeriesDetailModal({ t, series, selectedSeason, selectedEpisode, 
                                     );
                                 })}
                         </div>
+
+                        {avisoDeArquivo && (
+                            <p role="alert" style={{ color: '#fca5a5', fontSize: 13, margin: '0 0 12px', textAlign: 'center' }}>{avisoDeArquivo}</p>
+                        )}
 
                         {/* Ação do episódio selecionado — um ramo por estado (D180).
                             Antes tudo que não era 'completed' caía no mesmo ramo: com o

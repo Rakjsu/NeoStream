@@ -22,8 +22,8 @@ interface LiveTvSelectedPanelProps {
     replayablePrograms: EPGProgram[];
     favoriteChannelIds: Set<string>;
     setFavoriteChannelIds: Dispatch<SetStateAction<Set<string>>>;
-    sendMobileMsg: string;
-    setSendMobileMsg: Dispatch<SetStateAction<string>>;
+    sendMobileMsg: string | null;
+    avisarEnvioAoCelular: (msg: string) => void;
     setSelectedChannel: Dispatch<SetStateAction<LiveStream | null>>;
     setPlayingChannel: Dispatch<SetStateAction<LiveStream | null>>;
     setReplayPlayback: Dispatch<SetStateAction<{ channel: LiveStream; program: EPGProgram } | null>>;
@@ -32,7 +32,7 @@ interface LiveTvSelectedPanelProps {
 /** Painel do canal escolhido: prévia, botões de ação e a programação (agora, a seguir e replay). */
 export function LiveTvSelectedPanel({
     t, selectedChannel, qualityVariants, previewVideoRef, currentProgram, upcomingPrograms, progressTick,
-    replayablePrograms, favoriteChannelIds, setFavoriteChannelIds, sendMobileMsg, setSendMobileMsg,
+    replayablePrograms, favoriteChannelIds, setFavoriteChannelIds, sendMobileMsg, avisarEnvioAoCelular,
     setSelectedChannel, setPlayingChannel, setReplayPlayback,
 }: LiveTvSelectedPanelProps) {
     return (
@@ -278,8 +278,7 @@ export function LiveTvSelectedPanel({
                                     streamId: selectedChannel.stream_id,
                                     name: selectedChannel.name
                                 }).then((result: { success?: boolean; delivered?: number; status?: string }) => {
-                                    setSendMobileMsg(t('common', mobilePushMessageKey(result)));
-                                    setTimeout(() => setSendMobileMsg(''), 4000);
+                                    avisarEnvioAoCelular(t('common', mobilePushMessageKey(result)));
                                 }).catch(() => undefined);
                             }}
                             title={t('liveTV', 'sendToPhone')}

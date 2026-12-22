@@ -30,6 +30,8 @@ import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { categoriaLembradaExiste, chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
 interface Series {
     num: number;
     name: string;
@@ -73,7 +75,6 @@ export function Series() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
-    const [sortBy, setSortBy] = useState<CatalogSort>('recent');
     // 🔎 Filtros de década e gênero — aplicados antes da ordenação.
     const [decade, setDecade] = useState<number | null>(null);
     const [genreFilter, setGenreFilter] = useState<string | null>(null);
@@ -81,7 +82,6 @@ export function Series() {
     // quando a ficha fecha — marcar na ficha reflete aqui sem trocar de tela.
     const [tagFilter, setTagFilter] = useState<string | null>(null);
     const [tagsTick, setTagsTick] = useState(0);
-    const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
     const [selectedSeries, setSelectedSeries] = useState<Series | null>(null);
     const [playingSeries, setPlayingSeries] = useState<Series | null>(null);
     // Caminho do episodio baixado, quando a ficha resolveu um (ver handlePlaySeries).
@@ -102,7 +102,12 @@ export function Series() {
         duration: number;
     } | null>(null);
 
-    const isKidsProfile = profileService.getActiveProfile()?.isKids || false;
+    const perfilAtivo = profileService.getActiveProfile();
+    const isKidsProfile = perfilAtivo?.isKids || false;
+    // Ordenacao e categoria voltam como a pessoa deixou (por tela e por perfil).
+    const [sortBy, setSortBy] = usePersistedState<CatalogSort>(chaveDaGrade('series', 'sort', perfilAtivo?.id), 'recent', validarOrdenacao);
+    const [selectedCategory, setSelectedCategory] = usePersistedState<string>(
+        chaveDaGrade('series', 'category', perfilAtivo?.id), '', v => validarCategoria(v, isKidsProfile));
     const { t } = useLanguage();
     // Congelado por sessão da página (regra de pureza) — base do selo NOVO.
     const [nowMs] = useState(() => Date.now());
@@ -147,6 +152,20 @@ export function Series() {
             setSelectedSeries(s);
         }
     });
+
+    // Categoria lembrada que ficou bloqueada (controle dos pais, infantil) nao reabre.
+    useEffect(() => {
+        if (selectedCategory && blockedCategoryIds.has(selectedCategory)) setSelectedCategory('');
+    }, [selectedCategory, blockedCategoryIds, setSelectedCategory]);
+
+    // Categoria lembrada de outra lista (id que nao existe neste catalogo):
+    // conferida UMA vez, quando o catalogo chega; depois a escolha e da pessoa.
+    const categoriaConferida = useRef(false);
+    useEffect(() => {
+        if (loading || categoriaConferida.current) return;
+        categoriaConferida.current = true;
+        if (!categoriaLembradaExiste(selectedCategory, series)) setSelectedCategory('');
+    }, [loading, series, selectedCategory, setSelectedCategory]);
 
     // Close any open previews when this page mounts
     useEffect(() => {

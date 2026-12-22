@@ -1,4 +1,5 @@
 import type { MutableRefObject } from 'react';
+import { formatRemaining } from '../../utils/formatRemaining';
 import type { ContinueWatchingItem, MovieData, SeriesData, Traduzir } from './types';
 
 export interface ContextoDoCard {
@@ -14,15 +15,6 @@ export interface ContextoDoCard {
         cover: string,
         rating?: string
     ) => Promise<void>;
-}
-
-function formatProgress(t: Traduzir, currentTime: number, duration: number) {
-    const remaining = Math.max(0, duration - currentTime);
-    const minutes = Math.floor(remaining / 60);
-    if (minutes < 60) return `${minutes} ${t('home', 'minRemaining')}`;
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    return `${hours}h ${mins}min ${t('home', 'hRemaining').replace('h ', '')}`;
 }
 
 /**
@@ -233,7 +225,7 @@ export function renderContentCard(ctx: ContextoDoCard, { item, type, showProgres
                                     fontWeight: 600,
                                     color: 'white'
                                 }}>
-                                    {formatProgress(t, continueItem.movieProgress.currentTime, continueItem.movieProgress.duration)}
+                                    {formatRemaining(t, continueItem.movieProgress.currentTime, continueItem.movieProgress.duration)}
                                 </div>
                             )}
                         </div>

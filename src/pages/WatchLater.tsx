@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { watchLaterService, type WatchLaterItem } from '../services/watchLater';
 import { fetchTraktWatchlist } from '../services/traktService';
@@ -12,6 +12,8 @@ import { ConfirmClear } from '../components/ConfirmClear';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
+import { formatRemaining } from '../utils/formatRemaining';
+import { useFlashMessage } from '../hooks/useFlashMessage';
 
 export function WatchLater() {
     const [items, setItems] = useState<WatchLaterItem[]>(() => watchLaterService.getAll());
@@ -78,26 +80,29 @@ export function WatchLater() {
         setItems(watchLaterService.getAll());
     }, []);
 
+    // O item sai do servico NA HORA (se a pessoa sair da tela no meio, nada
+    // fica pela metade); o atraso e so a animacao do card sumindo. Os timers
+    // ficam numa ref e sao limpos ao sair da tela.
+    const timersDeRemocao = useRef(new Set<ReturnType<typeof setTimeout>>());
+    useEffect(() => {
+        const timers = timersDeRemocao.current;
+        return () => { timers.forEach(clearTimeout); timers.clear(); };
+    }, []);
+
     const removeItem = useCallback((id: string, type: 'series' | 'movie') => {
-        setRemovingId(`${type}-${id}`);
-        setTimeout(() => {
-            watchLaterService.remove(id, type);
+        const chave = `${type}-${id}`;
+        watchLaterService.remove(id, type);
+        setRemovingId(chave);
+        const timer = setTimeout(() => {
+            timersDeRemocao.current.delete(timer);
             loadItems();
-            setRemovingId(null);
+            setRemovingId(atual => (atual === chave ? null : atual));
         }, 300);
+        timersDeRemocao.current.add(timer);
     }, [loadItems]);
 
     const getMovieProgress = (movieId: string) => {
         return movieProgressService.getMoviePositionById(movieId);
-    };
-
-    const formatRemainingTime = (currentTime: number, duration: number) => {
-        const remaining = Math.max(0, duration - currentTime);
-        const minutes = Math.floor(remaining / 60);
-        if (minutes < 60) return `${minutes} ${t('home', 'minRemaining')}`;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}h ${mins}min ${t('home', 'hRemaining').replace('h ', '')}`;
     };
 
     const handleItemClick = (item: WatchLaterItem) => {
@@ -123,10 +128,13 @@ export function WatchLater() {
     // Cast the movie queue to the first Chromecast found (QUEUE_LOAD). Each
     // movie's play URL is resolved via IPC (works for Xtream, M3U, Stalker).
     const [castingQueue, setCastingQueue] = useState(false);
-    const [castMessage, setCastMessage] = useState<string | null>(null);
+    const { message: castMessage, show: avisarCast } = useFlashMessage(6000);
     const castQueue = useCallback(async () => {
         setCastingQueue(true);
-        setCastMessage(t('watchLater', 'castResolving'));
+        const resolvendo = t('watchLater', 'castResolving');
+        // Texto que fica na tela quando o fluxo termina (ou quebra no meio).
+        let aviso = resolvendo;
+        avisarCast(resolvendo, 0);
         try {
             // Best-effort subtitle per movie (few items here) so the cast queue
             // carries legendas, same as the single-item cast. Failures skip.
@@ -146,16 +154,16 @@ export function WatchLater() {
             }
 
             const result = await castResolvedQueue(queue);
-            if (result.status === 'no-device') setCastMessage(t('watchLater', 'castNoDevice'));
-            else if (result.status === 'empty') setCastMessage(t('watchLater', 'castNoUrls'));
-            else if (result.status === 'ok') setCastMessage(
-                t('watchLater', 'castQueued').replace('{n}', String(result.count)).replace('{device}', result.deviceName));
-            else setCastMessage(t('watchLater', 'castError'));
+            if (result.status === 'no-device') aviso = t('watchLater', 'castNoDevice');
+            else if (result.status === 'empty') aviso = t('watchLater', 'castNoUrls');
+            else if (result.status === 'ok') aviso =
+                t('watchLater', 'castQueued').replace('{n}', String(result.count)).replace('{device}', result.deviceName);
+            else aviso = t('watchLater', 'castError');
         } finally {
             setCastingQueue(false);
-            setTimeout(() => setCastMessage(null), 6000);
+            avisarCast(aviso);
         }
-    }, [movies, t]);
+    }, [movies, t, avisarCast]);
 
     const displayItems = activeTab === 'all' ? items :
         activeTab === 'movies' ? movies : series;
@@ -354,7 +362,7 @@ export function WatchLater() {
                                             {/* Remaining Time Badge (shown on hover) */}
                                             {movieProgress && movieProgress.currentTime > 0 && progressPercent < 95 && (
                                                 <div className="remaining-time-badge">
-                                                    {formatRemainingTime(movieProgress.currentTime, movieProgress.duration)}
+                                                    {formatRemaining(t, movieProgress.currentTime, movieProgress.duration)}
                                                 </div>
                                             )}
 

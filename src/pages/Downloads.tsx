@@ -15,6 +15,7 @@ import { SeriesDetailModal } from './downloads/SeriesDetailModal';
 import type { SeriesModalState } from './downloads/SeriesDetailModal';
 import { MovieDetailModal } from './downloads/MovieDetailModal';
 import type { MovieModalState } from './downloads/MovieDetailModal';
+import { useFlashMessage } from '../hooks/useFlashMessage';
 
 // DVR auto-sweep runs at most once per app session — e só com o painel de
 // Gravações ABERTO (D182): é lá que mora o botão que liga e explica a regra,
@@ -71,7 +72,8 @@ export function Downloads() {
     const [renameValue, setRenameValue] = useState('');
     // 🎞️/📤 conversão e exportação + 🖼️ thumbnails cacheadas por path.
     const [convertingPath, setConvertingPath] = useState<string | null>(null);
-    const [dvrMsg, setDvrMsg] = useState('');
+    const { message: dvrMsg, show: avisarDvr } = useFlashMessage(6000);
+    const { message: avisoDeArquivo, show: avisarArquivo, clear: limparAvisoDeArquivo } = useFlashMessage(6000);
     // 🧹 D182: a faxina apagava arquivos do disco sem dizer uma palavra — nem
     // quantos saíram, nem quais falharam. Fica na tela até sair da página:
     // roda uma vez por sessão, então é o único registro de que aconteceu.
@@ -189,8 +191,7 @@ export function Downloads() {
         // O main sabe o porquê ("já existe uma gravação com esse nome",
         // "arquivo fora da pasta") e esse texto morria aqui: a linha sumia da
         // tela e voltava com o nome velho, sem uma palavra.
-        setDvrMsg(result?.error || t('downloads', 'renameFail'));
-        setTimeout(() => setDvrMsg(''), 6000);
+        avisarDvr(result?.error || t('downloads', 'renameFail'));
     };
 
     // As listas saem da memória do serviço: de graça, pode correr a cada
@@ -314,15 +315,29 @@ export function Downloads() {
         });
     };
 
-    const handlePlayOfflineEpisode = async (episode: DownloadItem) => {
-        if (!episode.filePath) return;
-        // Open file in default system player (VLC, Windows Media Player, etc.)
+    // Abre o arquivo no player do sistema (VLC, Media Player...). O main devolve
+    // { success: false } quando nao acha o arquivo ou o sistema recusa: antes isso
+    // nem era lido e o modal fechava como se tivesse dado certo.
+    const abrirNoPlayerDoSistema = async (caminho: string): Promise<boolean> => {
         try {
-            await window.ipcRenderer.invoke('download:open-file', episode.filePath);
-            setSeriesModal({ isOpen: false, series: null, selectedSeason: 1, selectedEpisode: 1 });
+            const r = await window.ipcRenderer.invoke('download:open-file', caminho) as { success?: boolean } | undefined;
+            if (r?.success === false) {
+                avisarArquivo(t('downloads', 'openFileFail'));
+                return false;
+            }
+            return true;
         } catch (e) {
             console.error('Failed to open file:', e);
+            avisarArquivo(t('downloads', 'openFileFail'));
+            return false;
         }
+    };
+
+    const handlePlayOfflineEpisode = async (episode: DownloadItem) => {
+        if (!episode.filePath) return;
+        if (!(await abrirNoPlayerDoSistema(episode.filePath))) return;
+        limparAvisoDeArquivo();
+        setSeriesModal({ isOpen: false, series: null, selectedSeason: 1, selectedEpisode: 1 });
     };
 
     const handleOpenFolder = async () => {
@@ -340,12 +355,9 @@ export function Downloads() {
     // Play movie in system default player
     const handlePlayOfflineMovie = async (movie: DownloadItem) => {
         if (!movie.filePath) return;
-        try {
-            await window.ipcRenderer.invoke('download:open-file', movie.filePath);
-            setMovieModal({ isOpen: false, movie: null });
-        } catch (e) {
-            console.error('Failed to open movie:', e);
-        }
+        if (!(await abrirNoPlayerDoSistema(movie.filePath))) return;
+        limparAvisoDeArquivo();
+        setMovieModal({ isOpen: false, movie: null });
     };
 
 
@@ -492,7 +504,7 @@ export function Downloads() {
 
                 {/* Recordings (live TV DVR files) */}
                 {showRecordings && (
-                    <RecordingsPanel t={t} recordings={recordings} setPlayingRecording={setPlayingRecording} protectedRecs={protectedRecs} setProtectedRecs={setProtectedRecs} activeRecs={activeRecs} setActiveRecs={setActiveRecs} recTick={recTick} renamingPath={renamingPath} setRenamingPath={setRenamingPath} renameValue={renameValue} setRenameValue={setRenameValue} convertingPath={convertingPath} setConvertingPath={setConvertingPath} dvrMsg={dvrMsg} setDvrMsg={setDvrMsg} faxina={faxina} thumbs={thumbs} loadRecordings={loadRecordings} confirmRename={confirmRename} />
+                    <RecordingsPanel t={t} recordings={recordings} setPlayingRecording={setPlayingRecording} protectedRecs={protectedRecs} setProtectedRecs={setProtectedRecs} activeRecs={activeRecs} setActiveRecs={setActiveRecs} recTick={recTick} renamingPath={renamingPath} setRenamingPath={setRenamingPath} renameValue={renameValue} setRenameValue={setRenameValue} convertingPath={convertingPath} setConvertingPath={setConvertingPath} dvrMsg={dvrMsg} avisarDvr={avisarDvr} faxina={faxina} thumbs={thumbs} loadRecordings={loadRecordings} confirmRename={confirmRename} />
                 )}
 
                 {/* ⚙️ Fila de downloads: limite simultâneo + modo madrugada */}
@@ -701,12 +713,12 @@ export function Downloads() {
 
             {/* Series Detail Modal */}
             {seriesModal.isOpen && seriesModal.series && (
-                <SeriesDetailModal t={t} series={seriesModal.series} selectedSeason={seriesModal.selectedSeason} selectedEpisode={seriesModal.selectedEpisode} setSeriesModal={setSeriesModal} handlePlayOfflineEpisode={handlePlayOfflineEpisode} handleResumeDownload={handleResumeDownload} />
+                <SeriesDetailModal t={t} series={seriesModal.series} selectedSeason={seriesModal.selectedSeason} selectedEpisode={seriesModal.selectedEpisode} setSeriesModal={setSeriesModal} handlePlayOfflineEpisode={handlePlayOfflineEpisode} handleResumeDownload={handleResumeDownload} avisoDeArquivo={avisoDeArquivo} />
             )}
 
             {/* Movie Detail Modal */}
             {movieModal.isOpen && movieModal.movie && (
-                <MovieDetailModal t={t} movie={movieModal.movie} setMovieModal={setMovieModal} handlePlayOfflineMovie={handlePlayOfflineMovie} />
+                <MovieDetailModal t={t} movie={movieModal.movie} setMovieModal={setMovieModal} handlePlayOfflineMovie={handlePlayOfflineMovie} avisoDeArquivo={avisoDeArquivo} />
             )}
 
             {/* Recording playback (local .ts file via file:// URL, same scheme
