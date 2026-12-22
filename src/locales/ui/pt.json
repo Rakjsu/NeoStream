@@ -613,7 +613,7 @@
     "groupVersions": "Agrupar versões de filme",
     "groupVersionsDesc": "Um card por filme (4K/FHD/HD/legendado juntos) com seletor de versão na ficha",
     "versionAudio": "Versão preferida do filme",
-    "versionAudioDesc": "Vale para filmes com mais de uma versão e só quando \"Agrupar versões de filme\" está ligado: o card e o clique abrem a versão com esse áudio. Sem preferência, vale a ordem da lista. Um filme que você já começou a ver continua na versão em andamento.",
+    "versionAudioDesc": "Qual versão abrir quando o filme tem mais de uma. Precisa de \"Agrupar versões de filme\" ligado. Um filme já começado continua na versão em andamento.",
     "versionAudioNone": "Sem preferência",
     "versionAudioDubbed": "Dublado",
     "versionAudioSubtitled": "Legendado",

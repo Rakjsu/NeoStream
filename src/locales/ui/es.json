@@ -513,7 +513,7 @@
     "groupVersions": "Agrupar versiones de película",
     "groupVersionsDesc": "Una tarjeta por película (4K/FHD/HD/subtitulada juntas) con selector de versión en la ficha",
     "versionAudio": "Versión preferida de la película",
-    "versionAudioDesc": "Vale para películas con más de una versión y solo con \"Agrupar versiones de película\" activado: la tarjeta y el clic abren la versión con ese audio. Sin preferencia, rige el orden de la lista. Una película que ya empezaste sigue abriendo la versión en curso.",
+    "versionAudioDesc": "Qué versión abrir cuando la película tiene más de una. Requiere \"Agrupar versiones de película\" activado. Una película ya empezada sigue en la versión en curso.",
     "versionAudioNone": "Sin preferencia",
     "versionAudioDubbed": "Doblado",
     "versionAudioSubtitled": "Subtitulado",
