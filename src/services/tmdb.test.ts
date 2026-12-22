@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { getBackdropUrl, isKidsFriendly, resolveMovieDetails, resolveSeriesDetails } from './tmdb'
+import { getBackdropUrl, isKidsFriendly, resolveMovieDetails, resolveSeriesDetails, fetchMovieTrailer } from './tmdb'
 
 describe('tmdb.getBackdropUrl', () => {
     it('returns null when no path is provided', () => {
@@ -78,6 +78,20 @@ describe('tmdb.resolveMovieDetails / resolveSeriesDetails', () => {
     afterEach(() => {
         vi.unstubAllGlobals();
         localStorage.clear();
+    });
+
+    it('trailer depois da ficha do mesmo titulo reaproveita a busca por nome (1 busca so)', async () => {
+        responderCom({
+            '/search/movie': { results: [{ id: 777 }] },
+            '/movie/777/videos': { results: [{ type: 'Trailer', site: 'YouTube', key: 'abc123' }] },
+            '/movie/777': { id: 777, title: 'Titulo Unico Do Teste' },
+        });
+
+        await resolveMovieDetails(undefined, 'Titulo Unico Do Teste', '2010');
+        const trailer = await fetchMovieTrailer('Titulo Unico Do Teste', '2010');
+
+        expect(trailer).toBe('https://www.youtube.com/watch?v=abc123');
+        expect(urls.filter(u => u.includes('/search/movie'))).toHaveLength(1);
     });
 
     it('com tmdb_id, pede o filme por id e nem encosta na busca por nome', async () => {

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
     collectBackup, applyBackup, BACKUP_VERSION, BACKUP_APP,
     encodePlaylistPassword, decodePlaylistPassword, sanitizeBackupPlaylists,
@@ -65,6 +65,27 @@ describe('backupService', () => {
             const backup = collectBackup();
 
             expect(Object.keys(backup.data)).toEqual(['neostream_profiles']);
+        });
+    });
+
+    describe('disco cheio na restauracao', () => {
+        it('uma chave recusada vira falha relatada e as outras seguem gravando', () => {
+            const original = Storage.prototype.setItem;
+            const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, k: string, v: string) {
+                if (k === 'neostream_profiles') throw new DOMException('cheio', 'QuotaExceededError');
+                return original.call(this, k, v);
+            });
+            try {
+                const report = applyBackup({
+                    app: 'neostream', version: 1,
+                    data: { neostream_profiles: '{}', neostream_language: 'es' },
+                });
+                expect(report.failed).toEqual(['neostream_profiles']);
+                expect(report.applied).toBe(1);
+                expect(localStorage.getItem('neostream_language')).toBe('es');
+            } finally {
+                spy.mockRestore();
+            }
         });
     });
 
@@ -215,6 +236,47 @@ describe('backup com senha (AES-GCM)', () => {
         expect(packed).not.toContain('neostream');
         expect(await decryptBackup(packed, 'segredo123')).toBe(json);
         expect(await decryptBackup(packed, 'errada')).toBeNull();
+    });
+
+    it('grava no formato NEOENC3 com 600 mil iteracoes no cabecalho', async () => {
+        const { encryptBackup } = await import('./backupService');
+        const packed = await encryptBackup('{"a":1}', 'segredo123');
+        expect(packed.startsWith('NEOENC3:600000:')).toBe(true);
+    });
+
+    it('backup NEOENC2 antigo (100 mil iteracoes) continua abrindo', async () => {
+        const { decryptBackup } = await import('./backupService');
+        // Monta um arquivo no formato antigo: salt 16 + iv 12 + cifra, PBKDF2 de 100 mil.
+        const salt = new Uint8Array(16).fill(7);
+        const iv = new Uint8Array(12).fill(9);
+        const material = await crypto.subtle.importKey('raw', new TextEncoder().encode('senha-velha'), 'PBKDF2', false, ['deriveKey']);
+        const key = await crypto.subtle.deriveKey(
+            { name: 'PBKDF2', salt, iterations: 100_000, hash: 'SHA-256' },
+            material, { name: 'AES-GCM', length: 256 }, false, ['encrypt']
+        );
+        const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode('{"velho":true}')));
+        const packed = new Uint8Array(28 + cipher.length);
+        packed.set(salt, 0); packed.set(iv, 16); packed.set(cipher, 28);
+        const arquivo = 'NEOENC2:' + btoa(String.fromCharCode(...packed));
+
+        expect(await decryptBackup(arquivo, 'senha-velha')).toBe('{"velho":true}');
+        expect(await decryptBackup(arquivo, 'errada')).toBeNull();
+    });
+
+    it('cabecalho NEOENC3 com iteracoes absurdas ou lixo da null sem travar', async () => {
+        const { decryptBackup } = await import('./backupService');
+        expect(await decryptBackup('NEOENC3:999999999999:AAAA', 'x')).toBeNull();
+        expect(await decryptBackup('NEOENC3:semdoispontos', 'x')).toBeNull();
+        // Teto e piso do cabecalho: fora da faixa nem chega a derivar a chave.
+        const derivar = vi.spyOn(crypto.subtle, 'deriveKey');
+        try {
+            expect(await decryptBackup('NEOENC3:5000001:AAAA', 'x')).toBeNull();
+            expect(await decryptBackup('NEOENC3:99999:AAAA', 'x')).toBeNull();
+            expect(await decryptBackup('NEOENC3:0:AAAA', 'x')).toBeNull();
+            expect(derivar).not.toHaveBeenCalled();
+        } finally {
+            derivar.mockRestore();
+        }
     });
 
     it('texto sem prefixo passa direto (backup antigo sem senha)', async () => {

@@ -82,8 +82,15 @@ class MovieProgressService {
     }
 
     // Save movie progress for the active profile
-    private saveProgress(progress: MovieProgress[]): void {
-        localStorage.setItem(this.getStorageKey(), JSON.stringify(progress));
+    // Disco cheio (QuotaExceeded) nao pode estourar no player nem deixar o resto do fluxo pela metade.
+    private saveProgress(progress: MovieProgress[]): boolean {
+        try {
+            localStorage.setItem(this.getStorageKey(), JSON.stringify(progress));
+            return true;
+        } catch (error) {
+            console.warn('[movieProgress] falha ao gravar o progresso:', error);
+            return false;
+        }
     }
 
     /** Todas as entradas do perfil/playlist ativos (pro backfill do Trakt). */

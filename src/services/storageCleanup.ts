@@ -5,8 +5,7 @@
  *   - `series_episode_data_<profile>` — one entry per series ever checked for
  *     new episodes, never pruned automatically.
  *   - `epg_test_results` — a lingering stale snapshot of the last EPG test.
- *   - `tmdb_cache_movies` / `tmdb_cache_series` — one entry per VOD title seen,
- *     compacted only on read, never swept from storage.
+ *   - `tmdb_cache_movies` / `tmdb_cache_series` — legado; removidos do storage a cada sweep.
  *
  * `runStorageCleanup()` calls each owning service's prune (each guarded so one
  * failure can't block the others) and is cheap + idempotent. It self-throttles
@@ -83,11 +82,12 @@ export async function runStorageCleanup(
         console.error('[StorageCleanup] epg pruneOldResults failed:', e);
     }
 
+    // Caches antigos do TMDB (tmdb_cache_*): o servico foi removido; apaga a sobra uma vez.
     try {
-        const { tmdbCacheService } = await import('./tmdbCacheService');
-        tmdbCacheService.pruneExpired(now);
+        localStorage.removeItem('tmdb_cache_movies');
+        localStorage.removeItem('tmdb_cache_series');
     } catch (e) {
-        console.error('[StorageCleanup] tmdb pruneExpired failed:', e);
+        console.error('[StorageCleanup] tmdb legacy cache removal failed:', e);
     }
 
     return true;

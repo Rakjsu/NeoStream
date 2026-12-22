@@ -4,6 +4,7 @@ import { logParentalEvent } from './parentalLogService';
 import { parentalService } from './parentalService';
 import { readJson } from './storageJsonCache';
 import { randomSaltHex, hashPinSalgado, hashPinLegado } from './pinCrypto';
+import { bloqueioRestanteMs, registrarFalhaPin, registrarAcertoPin, escopoPinPerfil } from './pinTentativas';
 
 const STORAGE_KEY = 'neostream_profiles';
 const MAX_PROFILES = 5;
@@ -392,6 +393,10 @@ export const profileService = {
         // No PIN set
         if (!profile.pin) return true;
 
+        // Muitas tentativas erradas: nem confere o hash enquanto durar o bloqueio.
+        const escopo = escopoPinPerfil(profileId);
+        if (bloqueioRestanteMs(escopo) > 0) return false;
+
         // O critério é "o hash salgado bateu?", NÃO "existe pinSalt?". Um perfil
         // pode chegar aqui com sal presente e hash no formato antigo: ele nasce
         // migrado numa máquina, viaja inteiro pelo sync, e uma build antiga na
@@ -408,6 +413,7 @@ export const profileService = {
             await ressalgar(profileId, pin);
         }
 
+        if (ok) registrarAcertoPin(escopo); else registrarFalhaPin(escopo);
         logParentalEvent(ok ? 'pin_ok' : 'pin_fail', `PIN do perfil ${profile.name}`);
         return ok;
     },
