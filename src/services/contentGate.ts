@@ -116,6 +116,15 @@ export function isItemVisibleUnderGate(input: ItemVisibilityInput): boolean {
 }
 
 /**
+ * nome → chaves de título, entre um filtro e outro. A conta (acentos + regex)
+ * só depende do nome, e com filtro valendo o catálogo inteiro passa por ela a
+ * cada ficha aberta e a cada classificação nova. Só enche com portão ligado;
+ * o teto solta a memória se o provedor trocar de catálogo muitas vezes.
+ */
+const chavesPorNome = new Map<string, string[]>();
+const TETO_DE_CHAVES = 150_000;
+
+/**
  * Mesma regra de `isItemVisibleUnderGate`, pronta para rodar item a item numa
  * grade: o que não depende do item (parental valendo?) é decidido UMA vez aqui,
  * e a normalização do nome — regex + dois replaces — é memorizada por nome
@@ -128,12 +137,12 @@ export function criarFiltroDeItens(
     const parentalValendo = isParentalActive(base.state);
     const infantil = base.state.isKidsProfile;
     const bloqueadas = base.blockedCategoryIds;
-    const nomesNormalizados = new Map<string, string[]>();
     const normalizar = (nome: string): string[] => {
-        let n = nomesNormalizados.get(nome);
+        let n = chavesPorNome.get(nome);
         if (n === undefined) {
             n = contentKeysOf(nome);
-            nomesNormalizados.set(nome, n);
+            if (chavesPorNome.size >= TETO_DE_CHAVES) chavesPorNome.clear();
+            chavesPorNome.set(nome, n);
         }
         return n;
     };

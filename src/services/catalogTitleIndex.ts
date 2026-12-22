@@ -51,6 +51,8 @@ interface LinhaDoCatalogo {
     series_id?: number | string;
     name?: string;
     category_id?: string | string[] | null;
+    /** Título normalizado, já calculado (só nas linhas guardadas para o filtrado). */
+    chave?: string;
 }
 interface LinhasDoCatalogo { vod: LinhaDoCatalogo[]; series: LinhaDoCatalogo[]; }
 
@@ -59,7 +61,7 @@ function montarIndice(linhas: LinhaDoCatalogo[] | undefined, campo: 'stream_id' 
     for (const linha of linhas ?? []) {
         const id = linha[campo];
         if (id === undefined || !linha.name) continue;
-        const chave = normalizarTituloDoProvedor(linha.name);
+        const chave = linha.chave ?? normalizarTituloDoProvedor(linha.name);
         // Provedor repete o mesmo filme com sufixos ([DUB], 4K…): o primeiro id
         // vence, que é o que a ficha já fazia.
         if (chave && !index.has(chave)) index.set(chave, String(id));
@@ -117,10 +119,13 @@ export async function getCatalogTitleIndexFiltrado(filtro: FiltroDoCatalogo): Pr
                 window.ipcRenderer.invoke('streams:get-vod').catch(() => null),
                 window.ipcRenderer.invoke('streams:get-series').catch(() => null),
             ]) as [{ data?: LinhaDoCatalogo[] } | null, { data?: LinhaDoCatalogo[] } | null];
-            // Só os quatro campos que o índice usa: a linha do provedor inteira
-            // ficaria na memória até o próximo refresh.
+            // Só o que o índice usa: a linha do provedor inteira ficaria na
+            // memória até o próximo refresh. O título já sai normalizado: são
+            // ~10 regex por linha, e o índice filtrado é montado a cada ficha.
             const enxugar = (linhas: LinhaDoCatalogo[] | undefined): LinhaDoCatalogo[] =>
-                (linhas ?? []).map(({ stream_id, series_id, name, category_id }) => ({ stream_id, series_id, name, category_id }));
+                (linhas ?? []).map(({ stream_id, series_id, name, category_id }) => ({
+                    stream_id, series_id, name, category_id, chave: name ? normalizarTituloDoProvedor(name) : '',
+                }));
             return { vod: enxugar(vodRes?.data), series: enxugar(seriesRes?.data) };
         })();
         linhasDaSessao = busca;
