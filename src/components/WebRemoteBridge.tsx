@@ -222,13 +222,6 @@ export function WebRemoteBridge() {
     // Last fetched episodes (across a series' seasons), for castEpisode. Carries
     // the series/season/episode so a cast started here can write watch progress.
     const episodesRef = useRef<Map<string, { id: number | string; container: string; name: string; seriesId?: string; season?: number; episode?: number }>>(new Map());
-    // What the phone is currently casting, so a poll can write "continue watching"
-    // progress back to the local history (the loop the app records when it plays).
-    const castingRef = useRef<
-        | { kind: 'movie'; id: string; name: string }
-        | { kind: 'episode'; seriesId: string; season: number; episode: number }
-        | null
-    >(null);
     // Last discovered cast targets, so a target id from the phone resolves a name.
     const devicesRef = useRef<Map<string, { name: string; type: CastTargetType }>>(new Map());
     // Resume positions (seconds) for "continue watching" items, keyed by
@@ -459,7 +452,7 @@ export function WebRemoteBridge() {
                         ok = !!r?.success;
                     } else {
                         const r = await window.ipcRenderer.invoke('cast:play', {
-                            deviceId: target.deviceId, url: first.url, title: first.title, live: false,
+                            deviceId: target.deviceId, url: first.url, title: first.title, live: false, meta: first.meta,
                         }).catch(() => null) as { success: boolean } | null;
                         ok = !!r?.success;
                     }
@@ -492,7 +485,7 @@ export function WebRemoteBridge() {
                 ok = !!r?.success;
             } else {
                 const r = await window.ipcRenderer.invoke('cast:play', {
-                    deviceId, url: first.url, title: first.title, live: false,
+                    deviceId, url: first.url, title: first.title, live: false, meta: first.meta,
                 }).catch(() => null) as { success: boolean } | null;
                 ok = !!r?.success;
             }
@@ -508,8 +501,14 @@ export function WebRemoteBridge() {
                 streamId: movie.stream_id,
                 container: movie.container_extension || 'mp4',
             }).catch(() => null) as { success: boolean; url?: string } | null;
-            const pollable = await startCast([{ url: urlRes?.url ?? '', title: movie.name }], target, resumeRef.current.get('movie:' + movieId) ?? 0);
-            castingRef.current = pollable ? { kind: 'movie', id: movieId, name: movie.name } : null;
+            // O progresso do cast tem UM dono: o GlobalCastIndicator, que lê o
+            // `meta` que o main devolve no status (N109). Sem meta aqui, o
+            // filme lançado pelo celular não entraria no "continuar assistindo".
+            await startCast(
+                [{ url: urlRes?.url ?? '', title: movie.name, meta: { contentId: movieId, contentType: 'movie', title: movie.name } }],
+                target,
+                resumeRef.current.get('movie:' + movieId) ?? 0,
+            );
         };
 
         const castMovieQueue = async (movieIds: string[], target?: CastTarget) => {
@@ -525,8 +524,7 @@ export function WebRemoteBridge() {
                 }).catch(() => null) as { success: boolean; url?: string } | null;
                 if (urlRes?.success && urlRes.url) queue.push({ url: urlRes.url, title: movie.name });
             }
-            await startCast(queue, target);
-            castingRef.current = null; // queues aren't single-item progress-tracked
+            await startCast(queue, target); // filas nao levam meta: nao entram no historico
         };
 
         const pushSeries = async (query = '') => {
@@ -683,10 +681,12 @@ export function WebRemoteBridge() {
             const urlRes = await window.ipcRenderer.invoke('streams:get-series-url', {
                 streamId: ep.id, container: ep.container,
             }).catch(() => null) as { success: boolean; url?: string } | null;
-            const pollable = await startCast([{ url: urlRes?.url ?? '', title: ep.name }], target, resumeRef.current.get('ep:' + episodeId) ?? 0);
-            castingRef.current = pollable && ep.seriesId && ep.season != null && ep.episode != null
-                ? { kind: 'episode', seriesId: ep.seriesId, season: ep.season, episode: ep.episode }
-                : null;
+            // Meta de série só quando temos série, temporada e episódio (N109):
+            // é com ela que o GlobalCastIndicator grava no histórico.
+            const meta = ep.seriesId && ep.season != null && ep.episode != null
+                ? { contentId: ep.seriesId, contentType: 'series' as const, season: ep.season, episode: ep.episode, title: ep.name }
+                : undefined;
+            await startCast([{ url: urlRes?.url ?? '', title: ep.name, meta }], target, resumeRef.current.get('ep:' + episodeId) ?? 0);
         };
 
         // REC from the phone's guide: resolve the live URL and start the DVR
@@ -983,27 +983,9 @@ export function WebRemoteBridge() {
         };
         window.ipcRenderer.on('media:control', handler);
 
-        // While the phone is casting a movie/episode, mirror the Chromecast's
-        // position into the local watch history every ~5s, so "continuar
-        // assistindo" reflects what was watched on the TV. Clears when it stops.
-        const historyPoll = setInterval(() => {
-            const casting = castingRef.current;
-            if (!casting) return;
-            void (async () => {
-                const st = await window.ipcRenderer.invoke('cast:get-status').catch(() => null) as
-                    { success: boolean; active?: boolean; currentTime?: number | null; duration?: number | null } | null;
-                if (!st?.success || !st.active) { castingRef.current = null; return; }
-                const cur = st.currentTime ?? 0, dur = st.duration ?? 0;
-                if (dur <= 0 || cur <= 0) return;
-                if (casting.kind === 'movie') movieProgressService.saveMovieTime(casting.id, casting.name, cur, dur);
-                else watchProgressService.saveVideoTime(casting.seriesId, casting.season, casting.episode, cur, dur);
-            })();
-        }, 5000);
-
         return () => {
             window.ipcRenderer.off('media:control', handler);
             window.removeEventListener('progress:sample', onLocalProgressSample);
-            clearInterval(historyPoll);
             window.removeEventListener(CATALOG_REFRESH_EVENT, esquecerTodasAsListas);
             esquecerTodasAsListas();
         };
