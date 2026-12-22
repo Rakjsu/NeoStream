@@ -132,9 +132,12 @@ describe('cache do catálogo na tela de Armazenamento (#D048)', () => {
         setupStorageManager()
     })
 
-    afterEach(() => {
+    afterEach(async () => {
         closeCatalogStore()
-        fs.rmSync(state.userData, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 })
+        // Assíncrono: as tentativas do rmSync travam o event loop, então uma
+        // gravação write-behind ainda em voo nesta pasta não anda enquanto ele
+        // espera. No CI do Windows isso já terminou em EBUSY no rmdir.
+        await fs.promises.rm(state.userData, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 })
     })
 
     describe('backend SQLite (o caminho normal)', () => {
@@ -297,6 +300,15 @@ describe('cache do catálogo na tela de Armazenamento (#D048)', () => {
             return arquivo
         }
 
+        /** A última busca do caso também grava em segundo plano: só termina quando ela chegou ao disco. */
+        const esperarGravacao = (arquivo: string, streamId: number) => esperar(() => {
+            try {
+                return fs.readFileSync(arquivo, 'utf-8').includes(`"stream_id":${streamId}}`)
+            } catch {
+                return false
+            }
+        }, `a gravação final (stream ${streamId}) chegar ao disco`)
+
         it('mede e limpa a pasta catalog-cache, e a memória vai junto', async () => {
             const playlist = novaPlaylist()
             const arquivo = await semearJson(playlist)
@@ -310,11 +322,12 @@ describe('cache do catálogo na tela de Armazenamento (#D048)', () => {
             const provedor = vi.fn(async () => [{ stream_id: 1 }])
             await cachedCatalogFetch(playlist, 'live', provedor)
             expect(provedor, 'o main seguiu servindo o catálogo "limpo" da memória').toHaveBeenCalledTimes(1)
+            await esperarGravacao(arquivo, 1)
         })
 
         it('uma leitura no meio da limpeza não devolve a lista velha pra memória', async () => {
             const playlist = novaPlaylist()
-            await semearJson(playlist)
+            const arquivo = await semearJson(playlist)
 
             // O clique em Limpar e uma busca de catálogo no mesmo instante: a
             // busca roda enquanto o arquivo ainda está no disco.
@@ -326,6 +339,7 @@ describe('cache do catálogo na tela de Armazenamento (#D048)', () => {
             await cachedCatalogFetch(playlist, 'live', provedor)
             expect(provedor, 'a lista velha voltou pra memória durante a limpeza e sobreviveu a ela')
                 .toHaveBeenCalledTimes(1)
+            await esperarGravacao(arquivo, 2)
         })
     })
 
