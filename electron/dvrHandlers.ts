@@ -36,8 +36,8 @@ const active = new Map<string, ActiveRecording>()
 const EXIT_CLOSE_GRACE_MS = 8000
 
 // ffmpeg de curta duração (clipe, MP4, miniatura): ver runFfmpeg.ts.
-/** Remux de gravação de horas demora de verdade: só é falha se o ffmpeg ficar mudo. */
-const CONVERT_STALL_MS = 2 * 60_000
+/** Remux de gravação de horas demora de verdade (e o passe final do +faststart reescreve o arquivo sem emitir progresso): só é falha se o ffmpeg ficar mudo por bastante tempo. */
+const CONVERT_STALL_MS = 10 * 60_000
 const CLIP_TOTAL_MS = 5 * 60_000
 const THUMBNAIL_TOTAL_MS = 30_000
 /** Pede ao ffmpeg avisos de progresso em stdout (o runFfmpeg usa como sinal de vida). */
