@@ -1,8 +1,9 @@
 // DLNA/UPnP IPC Handlers - Auto Discovery + Manual Entry
 // Enhanced DLNA casting with SSDP discovery
 
-import { ipcMain } from 'electron';
-import { createRequire } from 'module';
+import { app, ipcMain } from 'electron';
+import fs from 'fs';
+import path from 'path';
 import { spawn, type ChildProcess } from 'child_process';
 import dgram from 'dgram';
 import http from 'http';
@@ -56,8 +57,6 @@ import {
 import { getCertificateSettings } from './certificatePolicy';
 import { resolveFfmpegPath } from './ffmpegPath'
 import { PROVIDER_USER_AGENT } from './httpHeaders'
-
-const require = createRequire(import.meta.url);
 
 interface DlnaDevice {
     id: string
@@ -636,9 +635,6 @@ async function ensureProxyServer(): Promise<number> {
 // Load saved devices from disk
 function loadSavedDevices(): void {
     try {
-        const fs = require('fs');
-        const path = require('path');
-        const { app } = require('electron');
         const savePath = path.join(app.getPath('userData'), 'dlna-devices.json');
 
         if (fs.existsSync(savePath)) {
@@ -654,12 +650,13 @@ function loadSavedDevices(): void {
 // Save devices to disk
 function saveDevices(): void {
     try {
-        const fs = require('fs');
-        const path = require('path');
-        const { app } = require('electron');
         const savePath = path.join(app.getPath('userData'), 'dlna-devices.json');
 
-        fs.writeFileSync(savePath, JSON.stringify(manualDevices, null, 2));
+        // tmp + rename: queda de energia no meio da escrita nao deixa o
+        // arquivo de aparelhos pela metade (o que o EPG ja faz).
+        const tmpPath = `${savePath}.tmp`;
+        fs.writeFileSync(tmpPath, JSON.stringify(manualDevices, null, 2));
+        fs.renameSync(tmpPath, savePath);
         log.info('[DLNA] Saved', manualDevices.length, 'devices');
     } catch (error) {
         log.error('[DLNA] Error saving devices:', error);
