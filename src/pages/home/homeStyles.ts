@@ -143,7 +143,7 @@ export const HOME_STYLES = `
                     gap: 12px;
                     font-weight: 600;
                     box-shadow: 0 8px 32px rgba(239, 68, 68, 0.4);
-                    z-index: 10000;
+                    z-index: 100000; /* acima do player (.player-backdrop, 99999) */
                     animation: toastSlideUp 0.3s ease, toastFadeOut 0.5s ease 2.5s forwards;
                 }
                 @keyframes toastSlideUp {

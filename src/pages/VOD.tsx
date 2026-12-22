@@ -310,6 +310,44 @@ export function VOD() {
         if (!groupVersions) return null;
         return groupByBaseName(sortedStreams);
     }, [groupVersions, sortedStreams]);
+    // 🔒 O que ESTE perfil pode ver (infantil + parental), antes de busca e
+    // categoria. A grade já filtrava, mas a ficha, o contador 🎞️ e o player
+    // montavam as versões pela lista crua: a versão escondida da grade
+    // aparecia — e abria — no seletor do filme que tinha passado.
+    // Nada escondido devolve a MESMA lista: quem não usa filtro não reagrupa.
+    const streamsVisiveis = useMemo(() => {
+        const visiveis = sortedStreams.filter(criarFiltroDeVisibilidade());
+        return visiveis.length === sortedStreams.length ? sortedStreams : visiveis;
+    // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
+    // depois da lista: entram nas deps pra grade refiltrar quando chegam. Trocar de
+    // perfil/parental remonta a página, então o resto do gate não precisa de dep.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o gate de perfil/parental remonta a página; o resto não precisa de dep
+    }, [sortedStreams, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
+    // As versões que a tela mostra e deixa escolher. `versionsByBase` (todas)
+    // fica só para o "ocultar assistidos", que olha o filme e não o que aparece.
+    const versoesVisiveis = useMemo(() => {
+        if (!versionsByBase || streamsVisiveis === sortedStreams) return versionsByBase;
+        return groupByBaseName(streamsVisiveis);
+    }, [versionsByBase, streamsVisiveis, sortedStreams]);
+    // Catálogo do menu de versões do player: sem os filtros da grade (década,
+    // gênero, marcador), mas DENTRO do portão. Só é montado com filme tocando.
+    const temFilmeTocando = playingMovie !== null;
+    const filmesDoPlayer = useMemo(
+        () => (temFilmeTocando ? streams.filter(criarFiltroDeVisibilidade()) : undefined),
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- mesmas deps do gate de streamsVisiveis; perfil/parental remonta a página
+        [temFilmeTocando, streams, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]
+    );
+    // O que está aberto AGORA, para a troca de versão conferir depois da
+    // checagem (que pode esperar a TMDB) se ainda é o mesmo filme na tela.
+    const tocandoRef = useRef<VODStream | null>(null);
+    const fichaRef = useRef<VODStream | null>(null);
+    // Duas trocas pedidas durante a checagem: vale a ÚLTIMA, não a que
+    // responder primeiro.
+    const ultimaTroca = useRef(0);
+    useEffect(() => {
+        tocandoRef.current = playingMovie;
+        fichaRef.current = selectedMovie;
+    });
     // Preferência dublado/legendado (Configurações → Reprodução): qual versão
     // representa o card. Lida uma vez, como o agrupamento; trocar na tela de
     // Configurações remonta esta página.
@@ -332,19 +370,12 @@ export function VOD() {
         const watchedMovies = selectedCategory === 'WATCHED'
             ? new Set(movieProgressService.getWatchedMovies())
             : null;
-        // Config parental + sessionStorage lidos uma vez por passada, não por card.
-        const visivel = criarFiltroDeVisibilidade();
-        return sortedStreams.filter(stream => {
+        return streamsVisiveis.filter(stream => {
             const matchesSearch = fuzzyIncludes(stream.name, searchQuery);
             if (hideWatched && selectedCategory !== 'WATCHED' && traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizarTituloDoProvedor(stream.name))) {
                 return false;
             }
             if (hideWatched && selectedCategory !== 'WATCHED' && watchedIds.has(stream.stream_id.toString())) {
-                return false;
-            }
-
-            // Kids profile + Parental Control gating (categories, cached ratings, hidden items)
-            if (!visivel(stream)) {
                 return false;
             }
 
@@ -359,11 +390,7 @@ export function VOD() {
             const matchesCategory = !selectedCategory || selectedCategory === '' || selectedCategory === 'all' || stream.category_id === selectedCategory;
             return matchesSearch && matchesCategory;
         });
-    // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
-    // depois da lista: entram nas deps pra grade refiltrar quando chegam. Trocar de
-    // perfil/parental remonta a página, então o resto do gate não precisa de dep.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- o gate de perfil/parental remonta a página; o resto não precisa de dep
-    }, [sortedStreams, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
+    }, [streamsVisiveis, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles]);
 
     // Windowed rendering: only ~3 screens of cards stay mounted while the
     // scrollbar reflects the full list (spacer rows keep the geometry).
@@ -590,7 +617,7 @@ export function VOD() {
                                     <div data-spacer="true" aria-hidden="true" style={{ gridColumn: '1 / -1', height: gridWindow.topSpacer }} />
                                 )}
                                 {displayStreams.slice(windowStart, windowEnd).map((stream, index) => {
-                                    const groupList = versionsByBase?.get(getMovieBaseName(stream.name));
+                                    const groupList = versoesVisiveis?.get(getMovieBaseName(stream.name));
                                     const versionCount = groupList?.length ?? 1;
                                     // Progresso do grupo: a versão mais avançada representa o card.
                                     const progress = groupList && groupList.length > 1
@@ -736,11 +763,19 @@ export function VOD() {
                     // verdadeiro durante um segundo INTEIRO — ~4 gravações por
                     // janela de 5 s, cada uma reescrevendo o array de progresso
                     // no localStorage e mandando IPC pro celular pareado.
-                    allMovies={streams}
+                    // 🔒 Só as versões que o perfil pode ver, e a troca passa
+                    // pela mesma checagem do clique no card.
+                    allMovies={filmesDoPlayer}
                     onSwitchVersion={(newMovie, currentTime) => {
-                        // Switch to new movie version while maintaining playback time
-                        setPipResumeTime(currentTime);
-                        setPlayingMovie(newMovie);
+                        const pedido = ++ultimaTroca.current;
+                        void handleMovieClick(newMovie, liberado => {
+                            // A checagem pode ir à TMDB: se o player fechou (ou
+                            // mudou de filme) nesse meio-tempo, não reabre nada.
+                            if (pedido !== ultimaTroca.current || tocandoRef.current !== playingMovie) return;
+                            // Switch to new movie version while maintaining playback time
+                            setPipResumeTime(currentTime);
+                            setPlayingMovie(liberado);
+                        });
                     }}
                 />
             )}
@@ -761,14 +796,22 @@ export function VOD() {
                         // resolvia a sinopse por busca de nome e podia abrir outro filme.
                         tmdb_id: selectedMovie.tmdb_id
                     }}
-                    versions={versionsByBase
-                        ? (versionsByBase.get(getMovieBaseName(selectedMovie.name)) ?? [])
+                    versions={versoesVisiveis
+                        ? (versoesVisiveis.get(getMovieBaseName(selectedMovie.name)) ?? [])
                             .map(v => ({ id: String(v.stream_id), label: getVersionTag(v.name) }))
                         : undefined}
                     activeVersionId={String(selectedMovie.stream_id)}
                     onSelectVersion={(id) => {
-                        const version = sortedStreams.find(v => String(v.stream_id) === id);
-                        if (version) setSelectedMovie(version);
+                        const version = streamsVisiveis.find(v => String(v.stream_id) === id);
+                        if (!version) return;
+                        // Mesmo portão do card: a versão pode ser um título que
+                        // ninguém classificou ainda, e o seletor não é atalho.
+                        const pedido = ++ultimaTroca.current;
+                        void handleMovieClick(version, liberada => {
+                            // Ficha fechada durante a checagem não reabre.
+                            if (pedido !== ultimaTroca.current || fichaRef.current !== selectedMovie) return;
+                            setSelectedMovie(liberada);
+                        });
                     }}
                     onPlay={(_season, _episode, offlineUrl) => {
                         // Set offline URL if available

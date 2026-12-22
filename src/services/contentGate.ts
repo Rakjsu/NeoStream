@@ -197,3 +197,29 @@ export function isLiveChannelVisible(canal: CanalDoPortao, gate: PortaoDeCanais)
     if (porCanal && porCanal.size > 0 && !porCanal.has(canal.streamId)) return false;
     return true;
 }
+
+/**
+ * Whitelist por canal (👶) valendo para as VARIANTES de qualidade do card.
+ *
+ * O responsável marca o CARD, e o card grava só o id do representante (a
+ * melhor qualidade). Julgar "Canal HD" pela lista crua tiraria da criança as
+ * outras qualidades do canal que o responsável liberou — inclusive a troca
+ * automática quando a melhor cai. Então: marcado um do grupo, o grupo todo
+ * conta como marcado. Só a marca 👶 se espalha; a CATEGORIA continua julgada
+ * variante a variante por `isLiveChannelVisible`.
+ *
+ * `gruposDeVariantes` são os grupos que a tela mostra como um card só. Com o
+ * agrupamento desligado não há grupo, e cada canal responde por si.
+ */
+export function marcadosComVariantes(
+    marcados: ReadonlySet<string>,
+    gruposDeVariantes: Iterable<readonly { stream_id: string | number }[]>,
+): ReadonlySet<string> {
+    if (marcados.size === 0) return marcados;
+    const todos = new Set(marcados);
+    for (const grupo of gruposDeVariantes) {
+        if (!grupo.some(canal => marcados.has(String(canal.stream_id)))) continue;
+        for (const canal of grupo) todos.add(String(canal.stream_id));
+    }
+    return todos;
+}

@@ -81,7 +81,7 @@ const CASOS = [
         nome: 'Filmes',
         pagina: 'VOD.tsx',
         memo: 'const filteredStreams = useMemo(',
-        laco: 'sortedStreams.filter(',
+        laco: 'streamsVisiveis.filter(',
         chamadas: [
             'movieProgressService.getMoviesInProgress(',
             'movieProgressService.getWatchedMovies('

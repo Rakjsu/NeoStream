@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { usageStatsService } from '../services/usageStatsService';
-import { isLiveChannelVisible, shouldBlockAdultCategories } from '../services/contentGate';
+import { isLiveChannelVisible, marcadosComVariantes, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
 import { groupChannelVariants } from '../services/channelVariantsService';
 import { fuzzyIncludes } from '../utils/catalogFilter';
 import { compareCatalogItems, type CatalogSort } from '../utils/catalogSort';
@@ -300,6 +300,43 @@ export function LiveTV() {
         [sortedStreams, groupVariants]
     );
 
+    // 🔒 Parental (blacklist de categoria) + perfil infantil (whitelist de
+    // categoria e whitelist por canal) — as três regras no contentGate.
+    const portaoDosCanais = useMemo<PortaoDeCanais>(() => ({
+        blockedCategoryIds,
+        allowedCategoryIds: isKidsProfile ? allowedCategoryIds : null,
+        kidsAllowedChannelIds: isKidsProfile ? kidsAllowedChannelIds : null
+    }), [blockedCategoryIds, isKidsProfile, allowedCategoryIds, kidsAllowedChannelIds]);
+    const canalVisivel = useCallback((stream: LiveStream) => isLiveChannelVisible(
+        { streamId: String(stream.stream_id), categoryId: stream.category_id },
+        portaoDosCanais
+    ), [portaoDosCanais]);
+    // 🔒 Os canais que podem aparecer como OUTRA QUALIDADE: botões da ficha,
+    // menu do player e a troca automática quando um canal cai. A grade só
+    // confere o representante do card; as variantes saíam da lista crua, então
+    // a versão de uma categoria escondida aparecia — e tocava — por ali.
+    const variantesLiberadas = useMemo(() => {
+        const portao: PortaoDeCanais = {
+            ...portaoDosCanais,
+            kidsAllowedChannelIds: portaoDosCanais.kidsAllowedChannelIds
+                && marcadosComVariantes(portaoDosCanais.kidsAllowedChannelIds, variantsResult.variantsOf.values())
+        };
+        return streams.filter(stream => isLiveChannelVisible(
+            { streamId: String(stream.stream_id), categoryId: stream.category_id },
+            portao
+        ));
+    }, [streams, portaoDosCanais, variantsResult]);
+    const idsLiberados = useMemo(
+        () => new Set(variantesLiberadas.map(stream => String(stream.stream_id))),
+        [variantesLiberadas]
+    );
+    /** Botões de qualidade da ficha; sobrando uma só, não há o que escolher. */
+    const qualidadesDaFicha = (channel: LiveStream): LiveStream[] => {
+        const liberadas = (variantsResult.variantsOf.get(String(channel.stream_id)) ?? [])
+            .filter(v => idsLiberados.has(String(v.stream_id)));
+        return liberadas.length > 1 ? liberadas : [];
+    };
+
     // Em erro a página não publica lista NENHUMA. O `return` da tela de erro
     // esconde a grade, mas hook não para em return: o efeito do guia continua
     // rodando e mandando esta lista pro celular, que resolve o canal só contra
@@ -323,20 +360,10 @@ export function LiveTV() {
             ? favoriteChannelIds.has(String(stream.stream_id))
             : (!selectedCategory || selectedCategory === 'all' || stream.category_id === selectedCategory);
 
-        // Parental (blacklist de categoria) + perfil infantil (whitelist de
-        // categoria e whitelist por canal) — as três no contentGate.
-        const visivel = isLiveChannelVisible(
-            { streamId: String(stream.stream_id), categoryId: stream.category_id },
-            {
-                blockedCategoryIds,
-                allowedCategoryIds: isKidsProfile ? allowedCategoryIds : null,
-                kidsAllowedChannelIds: isKidsProfile ? kidsAllowedChannelIds : null
-            }
-        );
-        if (!visivel) return false;
+        if (!canalVisivel(stream)) return false;
 
         return matchesSearch && matchesCategory;
-    })), [error, variantsResult, searchQuery, selectedCategory, favoriteChannelIds, blockedCategoryIds, isKidsProfile, allowedCategoryIds, kidsAllowedChannelIds, onlyWithEpg, hiddenIds, showHidden]);
+    })), [error, variantsResult, searchQuery, selectedCategory, favoriteChannelIds, canalVisivel, onlyWithEpg, hiddenIds, showHidden]);
 
     // Keep the zap ref current for the media:control handler (written in an
     // effect — refs must not be mutated during render).
@@ -433,7 +460,7 @@ export function LiveTV() {
 
     // 🧬 Índice de variantes de qualidade (Globo SP ↔ Globo [4K]): o custo das
     // regex é pago UMA vez por lista, não a cada render da página.
-    const qualityIndex = useMemo(() => buildChannelVariantIndex(streams), [streams]);
+    const qualityIndex = useMemo(() => buildChannelVariantIndex(variantesLiberadas), [variantesLiberadas]);
     const getChannelQualityVariants = useCallback(
         (channel: LiveStream) => findQualityVariants(channel, qualityIndex),
         [qualityIndex]
@@ -615,7 +642,7 @@ export function LiveTV() {
                     <LiveTvSelectedPanel
                         t={t}
                         selectedChannel={selectedChannel}
-                        qualityVariants={variantsResult.variantsOf.get(String(selectedChannel.stream_id)) ?? []}
+                        qualityVariants={qualidadesDaFicha(selectedChannel)}
                         previewVideoRef={previewVideoRef}
                         currentProgram={currentProgram}
                         upcomingPrograms={upcomingPrograms}
@@ -726,7 +753,7 @@ export function LiveTV() {
             {/* 🧩 Item 33: mosaico de miniaturas dos favoritos */}
             {showFavMosaic && (
                 <FavoritesMosaic
-                    channels={pickMosaicChannels(variantsResult.groups, favoriteChannelIds)}
+                    channels={pickMosaicChannels(variantsResult.groups.filter(canalVisivel), favoriteChannelIds)}
                     buildStreamUrl={buildLiveStreamUrl}
                     onTune={(channel) => {
                         setShowFavMosaic(false);
