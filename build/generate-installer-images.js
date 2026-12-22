@@ -66,7 +66,7 @@ function createBMPBuffer(width, height, pixels) {
     buffer.writeInt32LE(2835, offset); offset += 4;
     buffer.writeInt32LE(2835, offset); offset += 4;
     buffer.writeUInt32LE(0, offset); offset += 4;
-    buffer.writeUInt32LE(0, offset); offset += 4;
+    buffer.writeUInt32LE(0, offset); // ultimo campo do cabecalho: sem avancar o offset
 
     // Pixel data (bottom-up, BGR format)
     for (let y = height - 1; y >= 0; y--) {

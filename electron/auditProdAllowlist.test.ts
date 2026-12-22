@@ -43,6 +43,9 @@ function relatorio(vulnerabilities: Record<string, unknown>) {
 const avisoDeObsoleta = (ghsa: string, motivo: string) =>
     `::warning title=Allowlist do audit::${ghsa} não apareceu no audit (motivo registrado: "${motivo}") — exceção obsoleta, remova de scripts/audit-prod.mjs.`
 
+const avisoDeModerada = (ghsa: string, pacote: string) =>
+    `::warning title=Vulnerabilidade moderada em produção::${ghsa} (${pacote}): titulo ${ghsa}`
+
 const OK = '✅ Audit de produção OK (nenhuma HIGH+ fora da allowlist).'
 
 describe('avaliarGate — exceções obsoletas da allowlist (D147)', () => {
@@ -75,7 +78,21 @@ describe('avaliarGate — exceções obsoletas da allowlist (D147)', () => {
             relatorio({ pacote: { severity: 'moderate', via: [advisory(VIVA, 'moderate')] } }),
             { [VIVA]: 'motivo' },
         )
-        expect(r.log).toEqual([avisoDeObsoleta(VIVA, 'motivo'), OK])
+        expect(r.log).toEqual([avisoDeObsoleta(VIVA, 'motivo'), avisoDeModerada(VIVA, 'pacote'), OK])
+        expect(r.codigo).toBe(0)
+    })
+
+    it('moderada de producao vira aviso (::warning::), uma por advisory, e nunca muda o codigo (N116)', () => {
+        const r = avaliarGate(
+            relatorio({
+                semver: { severity: 'moderate', via: [advisory(NOVA, 'moderate', 'semver')] },
+                // o dependente cita a mesma advisory so como texto: nao duplica
+                'electron-updater': { severity: 'moderate', via: ['semver'] },
+            }),
+            {},
+        )
+        expect(r.log).toEqual([avisoDeModerada(NOVA, 'semver'), OK])
+        expect(r.erro).toEqual([])
         expect(r.codigo).toBe(0)
     })
 
@@ -84,7 +101,7 @@ describe('avaliarGate — exceções obsoletas da allowlist (D147)', () => {
             relatorio({ pacote: { severity: 'high', via: [advisory(VIVA, 'moderate')] } }),
             { [VIVA]: 'motivo' },
         )
-        expect(r.log).toEqual([avisoDeObsoleta(VIVA, 'motivo'), OK])
+        expect(r.log).toEqual([avisoDeObsoleta(VIVA, 'motivo'), avisoDeModerada(VIVA, 'pacote'), OK])
     })
 
     it('obsoleta NÃO bloqueia: só HIGH+ fora da lista derruba o gate', () => {

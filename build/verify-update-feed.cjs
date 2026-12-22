@@ -52,35 +52,21 @@ function parseFeedVersion(text) {
 }
 
 /**
- * A tag, o package.json e o feed falam da MESMA versão?
+ * O feed e o package.json falam da MESMA versao?
  *
- * O bump da versão é um commit manual separado ("chore(release): prepare
- * v4.49.0"). Se a tag `v4.50.0` for empurrada de um commit ainda em 4.49.0, o
- * electron-builder gera os três `latest*.yml` com `version: 4.49.0` — e o
- * updater de quem já está em 4.49.0 compara, conclui "já estou atualizado" e
- * NUNCA oferece a nova versão. Para 100% dos usuários a release simplesmente
- * não existe.
- *
- * Não é invisível de todo: os artefatos saem com o número velho no nome
- * (`NeoStream-IPTV-4.49.0-arm64.dmg` sob a tag v4.50.0), então a divergência
- * fica na página da release para quem olhar. O que falta é alguém olhar — e
- * esse alguém é este script, que já roda nos três sistemas.
+ * Feed gerado antes do bump (build velho na pasta release/) faria o updater
+ * achar que ja esta atualizado. A conferencia tag x package.json NAO mora mais
+ * aqui: ela roda no job `verificar` (scripts/check-tag-version.cjs), antes de
+ * gastar os tres sistemas de build (N118).
  *
  * Devolve a mensagem do problema, ou null.
  */
-function conferirVersao(feedVersion, pkgVersion, refName) {
+function conferirVersao(feedVersion, pkgVersion) {
     if (!feedVersion) {
         return 'o feed não declara `version:` — o updater não tem o que comparar.'
     }
     if (feedVersion !== pkgVersion) {
         return `versão do feed (${feedVersion}) difere da do package.json (${pkgVersion}).`
-    }
-    // Fora do CI não há tag; localmente basta o par feed↔package.json.
-    const tag = String(refName || '').replace(/^v/, '')
-    if (tag && tag !== pkgVersion) {
-        return `a tag (${refName}) não bate com a versão publicada (${pkgVersion}). `
-            + 'O bump do package.json é um commit separado: a tag saiu de um commit velho, '
-            + 'e o updater de quem já está nessa versão nunca vai oferecer a nova.'
     }
     return null
 }
@@ -148,7 +134,7 @@ function main() {
     let problems = 0
     for (const feed of feeds) {
         const texto = fs.readFileSync(path.join(RELEASE_DIR, feed), 'utf-8')
-        const versaoRuim = conferirVersao(parseFeedVersion(texto), pkgVersion, process.env.GITHUB_REF_NAME)
+        const versaoRuim = conferirVersao(parseFeedVersion(texto), pkgVersion)
         if (versaoRuim) {
             console.error(`[verify-update-feed] ${feed}: ${versaoRuim}`)
             problems++

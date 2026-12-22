@@ -21,8 +21,32 @@ export default defineConfig([
     ],
     languageOptions: {
       ecmaVersion: 2020,
-      globals: globals.browser,
     },
+  },
+  // Globais por ambiente (N120): o renderer (src/) roda no navegador; o resto
+  // (main, preload, e2e, configs) roda no Node — o tsconfig.electron.json ja
+  // tira a lib DOM do main (e é ele que barra `document` em .ts do main: o no-undef do ESLint fica desligado para TS). Nos .js/.cjs/.mjs o no-undef vale e já barra navegador fora do src/.
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    languageOptions: { globals: globals.browser },
+  },
+  {
+    files: ['electron/**/*.ts', 'e2e/**/*.ts', '*.ts'],
+    languageOptions: { globals: globals.node },
+  },
+  // Scripts de release, build e configs em JS (N119): antes ficavam sem lint.
+  {
+    files: ['**/*.{js,cjs,mjs}'],
+    extends: [js.configs.recommended],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['**/*.cjs'],
+    languageOptions: { sourceType: 'commonjs' },
   },
   // Regras que enxergam tipos, só no processo principal (electron/, sem testes;
   // mesmo recorte do tsconfig.electron.json). Promessa solta no main some em
@@ -63,7 +87,6 @@ export default defineConfig([
       '@typescript-eslint/no-for-in-array': 'warn',
       '@typescript-eslint/no-array-delete': 'warn',
       '@typescript-eslint/no-unsafe-unary-minus': 'warn',
-      '@typescript-eslint/no-unnecessary-type-assertion': 'warn',
       '@typescript-eslint/no-misused-spread': 'warn',
       '@typescript-eslint/no-unsafe-function-type': 'warn',
     },

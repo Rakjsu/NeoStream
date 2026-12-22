@@ -10,8 +10,10 @@ on:
     tags:
       - 'v*.*.*'
 
+# Leitura por padrao: so o job `release` precisa escrever (anexar os artefatos).
+# O job `verificar` roda npm/testes/scripts do repo e nao deve ter token de escrita.
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   # 🚦 Portão antes de qualquer artefato subir.
@@ -35,6 +37,11 @@ jobs:
         with:
           node-version: 22
           cache: npm
+
+      # A tag tem que bater com o package.json ANTES de gastar o build dos tres
+      # sistemas (antes a conferencia so acontecia no fim, no verify-update-feed).
+      - name: Tag bate com o package.json
+        run: node scripts/check-tag-version.cjs
 
       - name: Install dependencies
         run: npm ci || (sleep 15 && npm ci) || (sleep 60 && npm ci)
@@ -63,6 +70,8 @@ jobs:
     needs: verificar
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    permissions:
+      contents: write
 
     strategy:
       matrix:

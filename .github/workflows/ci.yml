@@ -66,10 +66,14 @@ jobs:
         run: npx tsc -b
 
       - name: Lint
-        run: npx eslint src electron
+        run: npm run lint
 
+      # Cobertura so no Linux e so como relatorio (resumo no log; sem piso, nao
+      # reprova). Liga por env dentro do MESMO vitest run: nao dobra o tempo.
       - name: Unit tests
         run: npx vitest run
+        env:
+          COVERAGE: ${{ runner.os == 'Linux' && '1' || '0' }}
 
       - name: Renderer + main build
         run: npx vite build
