@@ -65,6 +65,7 @@
     "connectionErrorDetails": "Check: Server URL, server online, your connection",
     "authError": "Incorrect username or password",
     "accessRefusedError": "The server did not accept the login. Check the username, password and address. If they are all correct, the subscription may have expired.",
+    "dnsError": "This device could not find the server address. Check that it is spelled correctly. If it is, the problem is the internet connection or the DNS of this network, not the username or password.",
     "timeoutError": "Timeout. Server took too long to respond.",
     "unexpectedError": "Unexpected error. Check settings.",
     "notAuthenticated": "Not authenticated. Please login again.",

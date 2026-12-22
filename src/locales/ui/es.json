@@ -65,6 +65,7 @@
     "connectionErrorDetails": "Verifica: URL del servidor, servidor en línea, tu conexión",
     "authError": "Usuario o contraseña incorrectos",
     "accessRefusedError": "El servidor no aceptó el acceso. Revisa el usuario, la contraseña y la dirección. Si todo está bien, la suscripción puede haber vencido.",
+    "dnsError": "Este dispositivo no encontró la dirección del servidor. Revisa que esté bien escrita. Si lo está, el problema es la conexión a internet o el DNS de esta red, no el usuario ni la contraseña.",
     "timeoutError": "Tiempo agotado. El servidor tardó mucho en responder.",
     "unexpectedError": "Error inesperado. Verifica la configuración.",
     "notAuthenticated": "No autenticado. Inicia sesión de nuevo.",

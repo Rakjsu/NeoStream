@@ -115,7 +115,10 @@ export function textoDoErroDeLogin(mensagem: string, t: Traduzir, reserva: strin
             return t('login', 'accessRefusedError')
         case 'timeout':
             return t('login', 'timeoutError')
+        // O nome do servidor não existe para a rede deste aparelho: o pedido nem
+        // saiu. É endereço digitado errado ou o DNS da rede, nunca a senha.
         case 'dns':
+            return t('login', 'dnsError')
         case 'refused':
         case 'offline':
             return t('login', 'connectionError')

@@ -11,7 +11,7 @@ afterEach(() => vi.restoreAllMocks())
 
 describe('textoDoErroDeLista', () => {
     it('DNS cru vira a frase de conexão, não o texto do Node', () => {
-        expect(textoDoErroDeLista('getaddrinfo ENOTFOUND servidor.exemplo', t)).toBe('login.connectionError')
+        expect(textoDoErroDeLista('getaddrinfo ENOTFOUND servidor.exemplo', t)).toBe('login.dnsError')
     })
     it('recusa, timeout e auth têm frase própria', () => {
         expect(textoDoErroDeLista('connect ECONNREFUSED 1.2.3.4:80', t)).toBe('login.connectionError')

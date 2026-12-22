@@ -4,6 +4,7 @@ import { Tv, Plus, Settings, Sparkles, X, Globe, Link2, Archive, ArrowLeft, Fold
 import { useLanguage, languageService } from '../services/languageService';
 import { playlistService } from '../services/playlistService';
 import { ehSoEnderecoDeServidor } from '../utils/enderecoDeServidor';
+import { textoDoErroDeLogin } from '../services/xtreamLoginError';
 import { applyBackup, toPlaylistImport } from '../services/backupService';
 import { remapLocalStoragePlaylistScope } from '../services/playlistIdRemap';
 
@@ -39,6 +40,10 @@ export function Welcome() {
         { code: 'es', name: 'Español', flag: '🇪🇸' }
     ];
 
+    // Aparecia o erro cru da rede ("getaddrinfo ENOTFOUND …").
+    const textoDaFalha = (erro: string | undefined, reserva: string) =>
+        (erro ? textoDoErroDeLogin(erro, t, erro) : reserva);
+
     const handleAddM3u = async (e: React.FormEvent) => {
         e.preventDefault();
         setError('');
@@ -53,7 +58,7 @@ export function Welcome() {
             } else {
                 setError(ehSoEnderecoDeServidor(m3uUrl)
                     ? t('welcome', 'm3uIsServer').replace('{option}', () => t('welcome', 'addPlaylist'))
-                    : result.error || t('welcome', 'm3uError'));
+                    : textoDaFalha(result.error, t('welcome', 'm3uError')));
             }
         } catch {
             setError(t('welcome', 'm3uError'));
@@ -98,7 +103,7 @@ export function Welcome() {
             if (result.success) {
                 playlistService.reloadIntoDashboard(true);
             } else {
-                setError(result.error || t('welcome', 'stalkerError'));
+                setError(textoDaFalha(result.error, t('welcome', 'stalkerError')));
             }
         } catch {
             setError(t('welcome', 'stalkerError'));

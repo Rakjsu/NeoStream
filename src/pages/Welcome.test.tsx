@@ -103,6 +103,35 @@ describe('Welcome — primeiro uso', () => {
         expect((cartaoComTexto('Restore backup') as HTMLButtonElement).disabled).toBe(false)
     })
 
+    /** Cola o link em "M3U playlist", envia e devolve o texto da tela. */
+    async function textoAoAdicionarM3u(link: string, erro: string): Promise<string> {
+        mockIpc(async () => ({ success: false }))
+        ;(window.ipcRenderer.invoke as unknown as ReturnType<typeof vi.fn>).mockImplementation((canal: string) =>
+            Promise.resolve({ success: false, error: canal === 'playlists:add-m3u' ? erro : undefined }))
+        await montar()
+        await irParaOMenu()
+        await clicar(cartaoComTexto(languageService.t('welcome', 'connectM3u')))
+        const campo = container!.querySelectorAll<HTMLInputElement>('.welcome-m3u-form input')[1]
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(campo, link)
+            campo.dispatchEvent(new Event('input', { bubbles: true }))
+        })
+        await act(async () => { container!.querySelector('.welcome-m3u-form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true })) })
+        return container!.textContent ?? ''
+    }
+
+    it('lista M3U: rede que não acha o servidor vira frase, não "getaddrinfo ENOTFOUND"', async () => {
+        const texto = await textoAoAdicionarM3u('http://provedor.example/get.php?x=1', 'getaddrinfo ENOTFOUND provedor.example')
+        expect(texto).toContain('could not find the server address')
+        expect(texto).not.toContain('ENOTFOUND')
+    })
+
+    it('lista M3U: só o endereço do servidor aponta a opção certa', async () => {
+        const texto = await textoAoAdicionarM3u('http://provedor.example/', 'A URL não devolveu uma lista M3U válida')
+        expect(texto).toContain('This is the server address')
+        expect(texto).toContain(languageService.t('welcome', 'addPlaylist'))
+    })
+
     it('falha do próprio IPC do backup também mostra o erro', async () => {
         const reload = vi.spyOn(playlistService, 'reloadIntoDashboard').mockImplementation(() => undefined)
         mockIpc(() => Promise.resolve({ success: false }))

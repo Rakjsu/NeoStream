@@ -280,11 +280,10 @@ export function PlaylistsSection() {
     const podeEditar = (playlist: PlaylistSummary) =>
         playlist.type !== 'm3u' || /^https?:\/\//i.test(playlist.url);
 
-    // Lista Xtream recusada: a mesma frase da tela de login, no idioma do app.
-    // Aparecia o erro cru do pedido ("HTTP 404: Not Found").
-    const textoDaFalha = (erro: string | undefined, reserva: string) => (addType === 'xtream' && erro
-        ? textoDoErroDeLogin(erro, t, erro)
-        : erro || reserva);
+    // A mesma frase da tela de login, no idioma do app. Aparecia o erro cru do
+    // pedido ("HTTP 404: Not Found", "getaddrinfo ENOTFOUND …").
+    const textoDaFalha = (erro: string | undefined, reserva: string) =>
+        (erro ? textoDoErroDeLogin(erro, t, erro) : reserva);
 
     const handleEdit = async (id: string) => {
         setError('');
@@ -333,7 +332,7 @@ export function PlaylistsSection() {
                 } else {
                     setError(ehSoEnderecoDeServidor(form.url)
                         ? t('welcome', 'm3uIsServer').replace('{option}', () => 'Xtream Codes')
-                        : m3uResult.error || t('playlists', 'addError'));
+                        : textoDaFalha(m3uResult.error, t('playlists', 'addError')));
                 }
                 return;
             }
@@ -346,7 +345,7 @@ export function PlaylistsSection() {
                 if (stalkerResult.success) {
                     playlistService.reloadIntoDashboard(true);
                 } else {
-                    setError(stalkerResult.error || t('playlists', 'addError'));
+                    setError(textoDaFalha(stalkerResult.error, t('playlists', 'addError')));
                 }
                 return;
             }
