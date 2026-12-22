@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import { KidsBlockToast } from '../components/KidsBlockToast';
 import { LIMIAR_EPISODIO_VISTO, MINIMO_PARA_RETOMAR } from '../hooks/usePlayFlow';
 import { SortSelect } from '../components/SortSelect';
 import { CatalogFilters } from '../components/CatalogFilters';
@@ -749,12 +750,7 @@ export function Series() {
             </div>
 
             {/* Kids Block Message Toast */}
-            {blockMessage && (
-                <div className="kids-block-toast">
-                    <span className="toast-icon">🔒</span>
-                    <span className="toast-message">{blockMessage}</span>
-                </div>
-            )}
+            {blockMessage && <KidsBlockToast message={blockMessage} />}
 
             {/* Video Player */}
             {playingSeries && (
@@ -1025,50 +1021,5 @@ const seriesStyles = `
 @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
-}
-
-/* Kids Block Toast */
-.kids-block-toast {
-    position: fixed;
-    bottom: 30px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.95) 0%, rgba(185, 28, 28, 0.95) 100%);
-    color: white;
-    padding: 16px 32px;
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 600;
-    box-shadow: 0 8px 32px rgba(239, 68, 68, 0.4);
-    z-index: 10000;
-    animation: toastSlideUp 0.3s ease, toastFadeOut 0.5s ease 2.5s forwards;
-}
-
-.kids-block-toast .toast-icon {
-    font-size: 24px;
-}
-
-.kids-block-toast .toast-message {
-    font-size: 15px;
-}
-
-@keyframes toastSlideUp {
-    from {
-        opacity: 0;
-        transform: translateX(-50%) translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0);
-    }
-}
-
-@keyframes toastFadeOut {
-    to {
-        opacity: 0;
-        transform: translateX(-50%) translateY(20px);
-    }
 }
 `;
