@@ -34,9 +34,11 @@ describe('runFfmpeg', () => {
     })
 
     it('conversão LONGA que segue avisando progresso NÃO é morta', async () => {
-        // ~1,2 s no total com stallMs de 500: só sobrevive se o progresso zera o relógio.
-        const script = 'let n=0; const i=setInterval(()=>{ console.log("out_time_ms="+(++n)); if(n===12){clearInterval(i)} }, 100)'
-        await expect(runFfmpeg(node, js(script), { stallMs: 500 })).resolves.toBeUndefined()
+        // ~3 s no total com stallMs de 2,5 s: só sobrevive se o progresso zera o
+        // relógio. A folga é do PRIMEIRO aviso, que inclui o node abrir: com 500 ms
+        // e a máquina cheia, o relógio estourava antes de o script começar.
+        const script = 'let n=0; const i=setInterval(()=>{ console.log("out_time_ms="+(++n)); if(n===12){clearInterval(i)} }, 250)'
+        await expect(runFfmpeg(node, js(script), { stallMs: 2500 })).resolves.toBeUndefined()
     })
 
     it('totalMs corta quem passou do teto', async () => {
