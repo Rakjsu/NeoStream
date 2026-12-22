@@ -5,7 +5,7 @@ import type { Readable, Writable } from 'stream'
 import path from 'path'
 import fs from 'fs'
 import log from './logger'
-import { recordingFilename, buildRecordingArgs, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, buildClipArgs, isHttpStreamUrl, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
 import { resolveFfmpegPath } from './ffmpegPath'
 import { getErrorMessage } from './errorMessage'
 import { isInside } from './downloadPaths'
@@ -125,6 +125,7 @@ export function setupDvrHandlers() {
         try {
             const ffmpeg = resolveFfmpegPath()
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
+            if (!isHttpStreamUrl(data?.url)) return { success: false, error: 'URL inválida (só http/https)' }
             if (!data?.url || typeof data.start !== 'number' || typeof data.end !== 'number' || data.end <= data.start) {
                 return { success: false, error: 'intervalo inválido' }
             }
@@ -133,7 +134,7 @@ export function setupDvrHandlers() {
             const base = (data.title || 'clipe').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 40) || 'clipe'
             const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)
             const file = path.join(dir, `${base}-clip-${stamp}.mp4`)
-            const args = ['-ss', String(data.start), '-to', String(data.end), '-i', data.url, '-c', 'copy', '-movflags', '+faststart', '-y', file]
+            const args = buildClipArgs(data.url, data.start, data.end, file)
             await new Promise<void>((resolve, reject) => {
                 const proc = spawn(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
                 let errTail = ''
@@ -158,6 +159,7 @@ export function setupDvrHandlers() {
             const ffmpeg = resolveFfmpegPath()
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
             if (!data?.url) return { success: false, error: 'URL do stream ausente' }
+            if (!isHttpStreamUrl(data.url)) return { success: false, error: 'URL do stream inválida (só http/https)' }
 
             const dir = recordingsDir()
             fs.mkdirSync(dir, { recursive: true })

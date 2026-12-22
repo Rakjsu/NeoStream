@@ -315,3 +315,32 @@ describe('dvrHandlers — ciclo de vida da gravação', () => {
         expect(avisosDeFim()).toHaveLength(0)
     })
 })
+
+describe('dvrHandlers — só http/https vai pro ffmpeg (#N066)', () => {
+    beforeEach(() => {
+        state.handlers.clear()
+        state.sends = []
+        state.procs = []
+        state.videosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-dvr-'))
+        setupDvrHandlers()
+    })
+    afterEach(() => {
+        fs.rmSync(state.videosDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })
+    })
+
+    it.each(['file:///C:/Windows/win.ini', 'concat:a.ts|b.ts', 'rtmp://host/app', ''])(
+        'dvr:start recusa %s sem abrir o ffmpeg',
+        async (url) => {
+            const r = await invoke('dvr:start', { url, channelName: 'X' }) as StartResult
+            expect(r.success).toBe(false)
+            expect(state.procs).toHaveLength(0)
+            expect(activeRecordingCount()).toBe(0)
+        },
+    )
+
+    it('clip:export recusa file: sem abrir o ffmpeg', async () => {
+        const r = await invoke('clip:export', { url: 'file:///C:/Windows/win.ini', start: 0, end: 10 }) as SimpleResult
+        expect(r.success).toBe(false)
+        expect(state.procs).toHaveLength(0)
+    })
+})
