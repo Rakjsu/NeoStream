@@ -11,6 +11,8 @@ import { updateInstallDecision } from './updateInstallPolicy';
 import { hasMediaOpen } from './trayMode';
 import { activeRecordingCount } from './dvrHandlers';
 import { isCastSessionActive } from './castHandlers';
+import { hasDetachedPlaybackWindow } from './pipHandlers';
+import { isMpvRunning } from './mpvPlayer';
 import { filtrarConfigDeAtualizacao } from './configFilters';
 
 interface UpdateConfig {
@@ -209,7 +211,10 @@ export function initializeAutoUpdater(janelaOuGetter: BrowserWindow | (() => Bro
                 const decisao = updateInstallDecision({
                     hasMedia: hasMediaOpen(),
                     activeRecordings: activeRecordingCount(),
-                    castActive: isCastSessionActive()
+                    castActive: isCastSessionActive(),
+                    // PiP, multi-view destacado e mpv não passam por media:state
+                    // (ou passam tarde): o main pergunta direto a quem sabe.
+                    externalPlayback: hasDetachedPlaybackWindow() || isMpvRunning()
                 });
                 if (decisao === 'defer') {
                     log.info('[update] instalação automática adiada: reprodução, gravação ou cast em andamento');

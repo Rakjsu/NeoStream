@@ -18,6 +18,10 @@ describe('updateInstallDecision', () => {
     it('adia com cast ativo', () => {
         expect(updateInstallDecision({ ...livre, castActive: true })).toBe('defer')
     })
+    it('adia com PiP, multi-view destacado ou mpv vivo (o main enxerga sem media:state)', () => {
+        expect(updateInstallDecision({ ...livre, externalPlayback: true })).toBe('defer')
+        expect(updateInstallDecision({ ...livre, externalPlayback: false })).toBe('install')
+    })
 })
 
 describe('autoUpdater consulta a política antes de reiniciar', () => {
@@ -35,6 +39,7 @@ describe('autoUpdater consulta a política antes de reiniciar', () => {
         expect(src).toMatch(/hasMedia:\s*hasMediaOpen\(\)/)
         expect(src).toMatch(/activeRecordings:\s*activeRecordingCount\(\)/)
         expect(src).toMatch(/castActive:\s*isCastSessionActive\(\)/)
+        expect(src).toMatch(/externalPlayback:\s*hasDetachedPlaybackWindow\(\)\s*\|\|\s*isMpvRunning\(\)/)
         const tray = fs.readFileSync(path.join(__dirname, 'trayMode.ts'), 'utf-8')
         expect(tray).toMatch(/hasMediaOpen\(\)[^{]*\{\s*return mediaState\.hasMedia/)
     })

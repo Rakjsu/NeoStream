@@ -55,6 +55,8 @@ vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.
 vi.mock('./trayMode', () => ({ hasMediaOpen: () => false }))
 vi.mock('./dvrHandlers', () => ({ activeRecordingCount: () => 0 }))
 vi.mock('./castHandlers', () => ({ isCastSessionActive: () => false }))
+vi.mock('./pipHandlers', () => ({ hasDetachedPlaybackWindow: () => false }))
+vi.mock('./mpvPlayer', () => ({ isMpvRunning: () => false }))
 
 import { initializeAutoUpdater } from './autoUpdater'
 
