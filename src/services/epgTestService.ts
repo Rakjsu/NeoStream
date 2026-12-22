@@ -175,8 +175,7 @@ class EpgTestService {
         this.notifyListeners();
 
         try {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const ipcRenderer = (window as any).ipcRenderer;
+            const ipcRenderer = window.ipcRenderer;
             const result = await ipcRenderer.invoke('streams:get-live');
 
             if (!result.success || !result.data || result.data.length === 0) {

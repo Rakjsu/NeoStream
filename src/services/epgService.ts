@@ -144,8 +144,7 @@ export const epgService = {
         opts: { epgChannelId?: string; channelName?: string },
     ): Promise<EPGProgram[]> {
         try {
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const ipcRenderer = (window as any).ipcRenderer;
+            const ipcRenderer = window.ipcRenderer;
             if (!ipcRenderer?.invoke) return [];
             const pedido = { grupo, arquivos, ...opts };
             let result = await ipcRenderer.invoke('epg:channel-programs', pedido);
@@ -266,8 +265,7 @@ export const epgService = {
     async fetchFromProvider(epgChannelId: string, streamId?: number, channelName?: string): Promise<EPGProgram[]> {
         try {
             if (!epgChannelId && streamId === undefined && !channelName) return [];
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const ipcRenderer = (window as any).ipcRenderer;
+            const ipcRenderer = window.ipcRenderer;
             if (!ipcRenderer?.invoke) return [];
 
             const result = await ipcRenderer.invoke('epg:provider-channel', {
@@ -469,8 +467,7 @@ export const epgService = {
     async fetchFromMiTV(channelName: string): Promise<EPGProgram[]> {
         try {
             const slug = this.getMiTVSlug(channelName);
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const ipcRenderer = (window as any).ipcRenderer;
+            const ipcRenderer = window.ipcRenderer;
             if (!ipcRenderer?.invoke) return [];
 
             const result = await ipcRenderer.invoke('epg:fetch-mitv', slug);
@@ -488,8 +485,7 @@ export const epgService = {
         try {
             const slug = this.getMeuGuiaSlug(channelName);
             if (!slug) return [];
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            const ipcRenderer = (window as any).ipcRenderer;
+            const ipcRenderer = window.ipcRenderer;
             if (!ipcRenderer?.invoke) return [];
 
             const result = await ipcRenderer.invoke('epg:fetch-meuguia', slug);
