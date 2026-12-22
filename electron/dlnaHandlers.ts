@@ -489,15 +489,24 @@ async function ensureProxyServer(): Promise<number> {
                 ffmpeg.stderr.on('data', (chunk: Buffer) => {
                     log.warn('[DLNA] ffmpeg:', chunk.toString().trim())
                 })
+                // Roda uma vez so: 'close' da resposta, 'error' do spawn e o
+                // 'close' do ffmpeg podem todos disparar para o mesmo remux.
+                let limpo = false
                 const cleanup = () => {
+                    if (limpo) return
+                    limpo = true
                     activeTranscodes.delete(ffmpeg)
                     endStream(entry)
                     try { ffmpeg.kill('SIGKILL') } catch { /* already dead */ }
                 }
                 response.on('close', cleanup)
-                ffmpeg.on('exit', () => {
+                // 'close' (e nao 'exit'): o 'exit' vem antes de o stdout
+                // esvaziar, e fechar a resposta ali cortava o final do filme.
+                // O pipe ja encerra a resposta quando o stdout acaba; isto so
+                // garante o fim se o pipe nao o fez.
+                ffmpeg.on('close', () => {
                     activeTranscodes.delete(ffmpeg)
-                    response.end()
+                    if (!response.writableEnded) response.end()
                 })
                 // 🧯 'error' do ChildProcess é ASSÍNCRONO e não tem nada a ver
                 // com o try/catch daqui: ele avisa que o spawn em si falhou
