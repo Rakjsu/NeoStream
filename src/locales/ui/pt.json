@@ -1177,6 +1177,8 @@
     "rulesPattern": "Regex do título (ex.: ^Jornal)",
     "rulesChannel": "Canal (opcional)",
     "rulesEmpty": "Nenhuma regra ainda — os programas futuros que casarem serão agendados sozinhos.",
+    "rulesRefused": "Regra não criada: ela já existe, passa de {max} caracteres ou o padrão é inválido.",
+    "rulesIgnored": "Esta regra não está gravando: o padrão é inválido. Apague e crie outra mais simples.",
     "replay": "Replay",
     "replayBadge": "Replay disponível ({days} dias)",
     "replayOf": "Assistir replay de {title}",

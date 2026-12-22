@@ -35,7 +35,7 @@ import type { ProgramSearchResult } from '../utils/epgGuide';
 import { getTimeshiftUrl } from '../services/timeshiftService';
 import { reminderService, reminderId } from '../services/reminderService';
 import { scheduledRecordingService, scheduleId } from '../services/scheduledRecordingService';
-import { recordingRuleService } from '../services/recordingRuleService';
+import { MAX_PADRAO_REGRA, recordingRuleService, regraIgnorada } from '../services/recordingRuleService';
 import { epgEmCache, loadChannelEpg, snapshotEpgCache } from '../services/guiaEpgCache';
 import { aplicarRegrasDeGravacao, dispararVarreduraEpg, filtrarCanaisPermitidos } from '../services/epgVarreduraRegras';
 
@@ -121,6 +121,7 @@ export function EpgGuide() {
     const [rulesVersion, setRulesVersion] = useState(0);
     const [rulePattern, setRulePattern] = useState('');
     const [ruleChannel, setRuleChannel] = useState('');
+    const [ruleRefused, setRuleRefused] = useState(false);
     const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
     // "Now" line updates every minute
@@ -572,7 +573,7 @@ export function EpgGuide() {
                         ▶
                     </button>
                     <button
-                        onClick={() => setShowRules(true)}
+                        onClick={() => { setRuleRefused(false); setShowRules(true); }}
                         title={t('guide', 'rulesButton')}
                         style={{ padding: '8px 12px', borderRadius: 10, border: '1px solid rgba(255,255,255,0.2)', background: 'transparent', color: 'white', fontSize: 14, cursor: 'pointer' }}
                     >
@@ -593,13 +594,13 @@ export function EpgGuide() {
                                 <div style={{ display: 'flex', gap: 8, marginBottom: 14 }}>
                                     <input
                                         value={rulePattern}
-                                        onChange={(e) => setRulePattern(e.target.value)}
+                                        onChange={(e) => { setRulePattern(e.target.value); setRuleRefused(false); }}
                                         placeholder={t('guide', 'rulesPattern')}
                                         style={{ flex: 2, padding: '9px 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 13, outline: 'none' }}
                                     />
                                     <input
                                         value={ruleChannel}
-                                        onChange={(e) => setRuleChannel(e.target.value)}
+                                        onChange={(e) => { setRuleChannel(e.target.value); setRuleRefused(false); }}
                                         placeholder={t('guide', 'rulesChannel')}
                                         style={{ flex: 1, padding: '9px 10px', borderRadius: 8, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 13, outline: 'none' }}
                                     />
@@ -608,10 +609,13 @@ export function EpgGuide() {
                                             if (recordingRuleService.add(rulePattern, ruleChannel || undefined)) {
                                                 setRulePattern('');
                                                 setRuleChannel('');
+                                                setRuleRefused(false);
                                                 setRulesVersion(v => v + 1);
                                                 // A grade só cobre as linhas carregadas; a
                                                 // varredura cobre o resto dos canais.
                                                 void dispararVarreduraEpg();
+                                            } else {
+                                                setRuleRefused(rulePattern.trim() !== '');
                                             }
                                         }}
                                         style={{ padding: '9px 14px', borderRadius: 8, border: '1px solid rgba(var(--ns-accent-rgb), 0.5)', background: 'rgba(var(--ns-accent-rgb), 0.2)', color: 'white', fontSize: 14, cursor: 'pointer' }}
@@ -619,17 +623,29 @@ export function EpgGuide() {
                                         ＋
                                     </button>
                                 </div>
+                                {ruleRefused && (
+                                    <div role="alert" style={{ color: '#fbbf24', fontSize: 12, margin: '-6px 0 12px' }}>
+                                        {t('guide', 'rulesRefused').replace('{max}', String(MAX_PADRAO_REGRA))}
+                                    </div>
+                                )}
                                 {recordingRuleService.list().length === 0 && (
                                     <div style={{ color: 'rgba(255,255,255,0.5)', fontSize: 13 }}>{t('guide', 'rulesEmpty')}</div>
                                 )}
                                 {recordingRuleService.list().map(rule => (
                                     <div key={rule.id} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '7px 4px', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
-                                        <span style={{ flex: 1, color: 'white', fontSize: 13, fontFamily: 'monospace' }}>/{rule.pattern}/i</span>
+                                        <span style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere', color: 'white', fontSize: 13, fontFamily: 'monospace' }}>
+                                            /{rule.pattern}/i
+                                            {regraIgnorada(rule) && (
+                                                <span style={{ display: 'block', color: '#fbbf24', fontSize: 12, fontFamily: 'inherit', marginTop: 3 }}>
+                                                    ⚠️ {t('guide', 'rulesIgnored')}
+                                                </span>
+                                            )}
+                                        </span>
                                         {rule.channelName && (
                                             <span style={{ color: 'rgba(148,163,184,0.9)', fontSize: 12 }}>📡 {rule.channelName}</span>
                                         )}
                                         <button
-                                            onClick={() => { recordingRuleService.remove(rule.id); setRulesVersion(v => v + 1); }}
+                                            onClick={() => { recordingRuleService.remove(rule.id); setRuleRefused(false); setRulesVersion(v => v + 1); }}
                                             style={{ border: 'none', background: 'transparent', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 13 }}
                                         >
                                             ✕

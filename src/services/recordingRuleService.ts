@@ -24,16 +24,31 @@ function readAll(): RecordingRule[] {
     }
 }
 
-/** Tamanho maximo de um padrao aceito (regex maior costuma ser colado errado ou perigoso). */
+/** Tamanho maximo de um padrao NOVO (regex maior costuma ser colado errado). */
 export const MAX_PADRAO_REGRA = 100;
 
 /**
- * true quando o padrao e grande demais ou tem grupo com repeticao dentro de
- * outra repeticao, como (a+)+ : esse tipo trava o regex em texto longo.
+ * true quando ha grupo com repeticao dentro de outra repeticao, como (a+)+ :
+ * esse tipo trava o regex em texto longo. O tamanho nao entra aqui: uma lista
+ * comprida de programas (Jornal|Novela|Filme|...) e longa e inofensiva.
  */
 export function padraoPerigoso(pattern: string): boolean {
-    if (pattern.length > MAX_PADRAO_REGRA) return true;
     return /\([^)]*[+*][^)]*\)\s*[+*{]/.test(pattern);
+}
+
+/** O regex da regra, ou null quando ela nao pode valer (invalida ou perigosa). */
+function compilarPadrao(pattern: string): RegExp | null {
+    if (padraoPerigoso(pattern)) return null;
+    try {
+        return new RegExp(pattern, 'i');
+    } catch {
+        return null;
+    }
+}
+
+/** Regra salva que a varredura ignora: a lista avisa, em vez de so nao gravar. */
+export function regraIgnorada(rule: RecordingRule): boolean {
+    return compilarPadrao(rule.pattern) === null;
 }
 
 export interface RegraPreparada {
@@ -45,18 +60,12 @@ export interface RegraPreparada {
 export function prepararRegras(rules: RecordingRule[]): RegraPreparada[] {
     const prontas: RegraPreparada[] = [];
     for (const rule of rules) {
-        if (padraoPerigoso(rule.pattern)) {
-            console.warn('[recordingRules] regra ignorada na varredura (padrao longo ou com repeticao aninhada):', rule.id);
-            continue;
-        }
-        try {
-            prontas.push({
-                regex: new RegExp(rule.pattern, 'i'),
-                canal: rule.channelName ? rule.channelName.toLowerCase() : undefined
-            });
-        } catch {
+        const regex = compilarPadrao(rule.pattern);
+        if (!regex) {
+            console.warn('[recordingRules] regra ignorada na varredura (padrao invalido ou com repeticao aninhada):', rule.id);
             continue; // regra corrompida nao derruba o matching
         }
+        prontas.push({ regex, canal: rule.channelName ? rule.channelName.toLowerCase() : undefined });
     }
     return prontas;
 }
@@ -91,16 +100,11 @@ export const recordingRuleService = {
         return readAll();
     },
 
-    /** Valida o regex e deduplica; false quando inválido ou repetido. */
+    /** Valida o regex e deduplica; false quando inválido, longo demais ou repetido. */
     add(pattern: string, channelName?: string): boolean {
         const trimmed = pattern.trim();
         if (!trimmed) return false;
-        if (padraoPerigoso(trimmed)) return false;
-        try {
-            new RegExp(trimmed, 'i');
-        } catch {
-            return false;
-        }
+        if (trimmed.length > MAX_PADRAO_REGRA || !compilarPadrao(trimmed)) return false;
         const channel = channelName?.trim() || undefined;
         const all = readAll();
         if (all.some(r => r.pattern === trimmed && (r.channelName ?? '') === (channel ?? ''))) return false;

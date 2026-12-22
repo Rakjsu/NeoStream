@@ -1177,6 +1177,8 @@
     "rulesPattern": "Regex del título (ej.: ^Noticias)",
     "rulesChannel": "Canal (opcional)",
     "rulesEmpty": "Sin reglas aún — los programas futuros que coincidan se agendan solos.",
+    "rulesRefused": "Regla no creada: ya existe, supera los {max} caracteres o el patrón no es válido.",
+    "rulesIgnored": "Esta regla no está grabando: el patrón no es válido. Bórrala y crea otra más simple.",
     "replay": "Replay",
     "replayBadge": "Replay disponible ({days} días)",
     "replayOf": "Ver replay de {title}",
