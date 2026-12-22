@@ -43,4 +43,13 @@ describe('matchEpgKeywords', () => {
         const [match] = matchEpgKeywords(entries, ['flamengo'], NOW);
         expect(alertKey(match)).toBe(`ESPN|Flamengo x Fluminense|${future}`);
     });
+
+    it('/termo/g nao pula programas seguidos (sem lastIndex preso)', () => {
+        const dois: [string, { title: string; start: string }[]][] = [
+            ['A', [{ title: 'Final da Copa', start: future }, { title: 'Final do Estadual', start: future }]],
+        ];
+        expect(matchEpgKeywords(dois, ['/final/g'], NOW)).toHaveLength(2);
+        expect(compileKeyword('/final/gy')?.flags).toBe('i');
+        expect(compileKeyword('/final/im')?.flags).toBe('im');
+    });
 });
