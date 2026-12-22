@@ -24,7 +24,7 @@ import { watchProgressService } from '../services/watchProgressService';
 import { useLanguage } from '../services/languageService';
 import { profileService } from '../services/profileService';
 import { usageStatsService } from '../services/usageStatsService';
-import { trackPrefKey, trackLang, choosePreferredTracks, lerTrackPref, gravarTrackPref, type TrackPref } from '../utils/mpvTrackPrefs';
+import { trackPrefKey, trackPrefsStorageKey, trackLang, choosePreferredTracks, lerTrackPref, gravarTrackPref, type TrackPref } from '../utils/mpvTrackPrefs';
 import { subtitleSyncPrefs, subtitleSyncKey } from '../utils/subtitleSyncPrefs';
 import { autoFetchSubtitle, cleanupSubtitleUrl, motivoDeNaoTerLegenda, openSubtitleFileFromDisk, SUBTITLE_LANGUAGE_OPTIONS } from '../services/subtitleService';
 import { chaveDaMensagem } from '../services/motivoDeLegenda';
@@ -402,7 +402,7 @@ export function MpvPlayerView({
 
     // Track choice remembered per content (movie/series), per profile — keyed
     // by LANGUAGE so it carries across episodes of the same series.
-    const prefsStorageKey = () => `neostream_mpv_tracks_${profileService.getActiveProfile()?.id ?? 'default'}`;
+    const prefsStorageKey = () => trackPrefsStorageKey(profileService.getActiveProfile()?.id);
     const contentKey = trackPrefKey(movieId, seriesId);
 
     const savePref = useCallback((patch: Partial<TrackPref>) => {
