@@ -20,8 +20,15 @@ export function avaliarGate(report, allowlist) {
 
     const bloqueantes = new Map(); // ghsa -> { title, package }
     const vistas = new Set();
+    const moderadas = new Map(); // ghsa -> { title, package } (so aviso, nunca bloqueia)
 
     for (const [pkg, info] of Object.entries(temRelatorio ? vulns : {})) {
+        // Moderadas somem do gate (so HIGH+ bloqueia): registra para avisar.
+        for (const via of info?.via || []) {
+            if (typeof via !== 'object' || via === null || via.severity !== 'moderate') continue;
+            const m = /GHSA-[a-z0-9-]+/i.exec(via.url || '');
+            if (m) moderadas.set(m[0], { title: via.title, package: via.name || pkg });
+        }
         if (!SEVERIDADE_QUE_BLOQUEIA.has(info?.severity)) continue;
         for (const via of info.via || []) {
             // Entradas string em `via` são pacotes transitivos; o objeto da
@@ -49,6 +56,12 @@ export function avaliarGate(report, allowlist) {
             if (vistas.has(ghsa)) continue;
             log.push(`::warning title=Allowlist do audit::${ghsa} não apareceu no audit (motivo registrado: "${allowlist[ghsa]}") — exceção obsoleta, remova de scripts/audit-prod.mjs.`);
         }
+    }
+
+    // Uma anotacao por advisory moderada de producao: aparece no resumo do job
+    // sem mudar o codigo de saida (so HIGH+ derruba o gate).
+    for (const [ghsa, v] of moderadas) {
+        log.push(`::warning title=Vulnerabilidade moderada em produção::${ghsa} (${v.package}): ${v.title}`);
     }
 
     if (bloqueantes.size === 0) {

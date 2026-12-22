@@ -88,7 +88,7 @@ describe('ci.yml: o PR também roda num Linux (D146)', () => {
 
     it('typecheck, lint, testes e build rodam nos dois sistemas', () => {
         // Os passos que decidem o veredito existem, cada um uma vez só.
-        for (const comando of ['npx tsc -b', 'npx eslint src electron', 'npx vitest run', 'npx vite build']) {
+        for (const comando of ['npx tsc -b', 'npm run lint', 'npx vitest run', 'npx vite build']) {
             passoQueRoda(check, comando)
         }
         // E nenhum passo fica preso a um sistema — um `if: matrix.os ==

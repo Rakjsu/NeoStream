@@ -56,3 +56,6 @@ out/
 # Claude Code (config local, fora do repo)
 CLAUDE.md
 .claude/
+
+# Relatorio de cobertura (vitest --coverage / COVERAGE=1)
+coverage

@@ -3,10 +3,13 @@ import { createRequire } from 'node:module'
 
 // The verifier is a dependency-free CJS build script; load it like helpers do.
 const require = createRequire(import.meta.url)
+const { conferirTag } = require('../scripts/check-tag-version.cjs') as {
+    conferirTag: (refName: string | undefined, pkgVersion: string) => string | null
+}
 const { parseFeed, parseFeedVersion, conferirVersao, normalizeName, resolveFileName } = require('../build/verify-update-feed.cjs') as {
     parseFeed: (text: string) => { url: string; sha512?: string; size?: number }[]
     parseFeedVersion: (text: string) => string | null
-    conferirVersao: (feedVersion: string | null, pkgVersion: string, refName?: string) => string | null
+    conferirVersao: (feedVersion: string | null, pkgVersion: string) => string | null
     normalizeName: (s: string) => string
     resolveFileName: (url: string, releaseFiles: string[]) => string | null
 }
@@ -72,34 +75,49 @@ describe('resolveFileName (quirk de nome do mac)', () => {
  * updater de quem já está em 4.49.0 compara, conclui "já estou atualizado" e
  * NUNCA oferece a nova versão. Para 100% dos usuários, a release não existe.
  */
-describe('conferirVersao (tag ↔ package.json ↔ feed)', () => {
+describe('conferirVersao (feed ↔ package.json)', () => {
     it('tudo igual: nada a reclamar', () => {
-        expect(conferirVersao('4.50.0', '4.50.0', 'v4.50.0')).toBeNull()
+        expect(conferirVersao('4.50.0', '4.50.0')).toBeNull()
+    })
+
+    it('feed gerado antes do bump (build velho na pasta release/)', () => {
+        expect(conferirVersao('4.49.0', '4.50.0')).toContain('difere da do package.json')
+    })
+
+    it('feed sem o campo version: não dá o que comparar', () => {
+        expect(conferirVersao(null, '4.50.0')).toContain('não declara')
+    })
+
+    it('a tag NAO e mais conferida aqui (N118): so o hash e o par feed/package.json', () => {
+        const orig = process.env.GITHUB_REF_NAME
+        process.env.GITHUB_REF_NAME = 'v9.9.9'
+        try {
+            expect(conferirVersao('4.50.0', '4.50.0')).toBeNull()
+        } finally {
+            if (orig === undefined) delete process.env.GITHUB_REF_NAME
+            else process.env.GITHUB_REF_NAME = orig
+        }
+    })
+})
+
+describe('conferirTag (tag ↔ package.json, job verificar)', () => {
+    it('tag igual a versao: nada a reclamar', () => {
+        expect(conferirTag('v4.50.0', '4.50.0')).toBeNull()
     })
 
     it('tag empurrada de um commit que ainda não tinha o bump', () => {
-        const problema = conferirVersao('4.49.0', '4.49.0', 'v4.50.0')
+        const problema = conferirTag('v4.50.0', '4.49.0')
         expect(problema).toContain('v4.50.0')
         expect(problema).toContain('4.49.0')
     })
 
-    it('feed gerado antes do bump (build velho na pasta release/)', () => {
-        expect(conferirVersao('4.49.0', '4.50.0', 'v4.50.0')).toContain('difere da do package.json')
-    })
-
-    it('feed sem o campo version: não dá o que comparar', () => {
-        expect(conferirVersao(null, '4.50.0', 'v4.50.0')).toContain('não declara')
-    })
-
-    it('fora do CI não há tag — o par feed↔package.json basta', () => {
-        // Rodar o verificador na mão, depois de um build local, não pode
-        // falhar por causa de uma variável de ambiente que só existe no CI.
-        expect(conferirVersao('4.50.0', '4.50.0', undefined)).toBeNull()
-        expect(conferirVersao('4.50.0', '4.50.0', '')).toBeNull()
+    it('fora do CI não há tag — nada a comparar', () => {
+        expect(conferirTag(undefined, '4.50.0')).toBeNull()
+        expect(conferirTag('', '4.50.0')).toBeNull()
     })
 
     it('a tag pode vir sem o "v"', () => {
-        expect(conferirVersao('4.50.0', '4.50.0', '4.50.0')).toBeNull()
+        expect(conferirTag('4.50.0', '4.50.0')).toBeNull()
     })
 })
 

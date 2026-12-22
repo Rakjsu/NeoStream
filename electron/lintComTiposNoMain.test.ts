@@ -41,3 +41,27 @@ describe('lint com tipos só no electron/ (N046)', () => {
         expect(regras).not.toContain('@typescript-eslint/no-floating-promises')
     })
 }, 120_000)
+
+// N119/N120: scripts de release em JS tinham zero lint, e o main era lintado
+// com globais de navegador (`window` passava sem erro).
+describe('lint de JS e globais por ambiente (N119, N120)', () => {
+    it('script .mjs/.cjs agora e lintado (variavel indefinida e erro)', async () => {
+        const mjs = await regrasQueDisparam('export const a = naoExiste + 1\n', path.join(RAIZ, 'scripts', 'x.mjs'))
+        expect(mjs).toContain('no-undef')
+        const cjs = await regrasQueDisparam('module.exports = naoExiste\n', path.join(RAIZ, 'build', 'x.cjs'))
+        expect(cjs).toContain('no-undef')
+    })
+
+    it('script usa globais do Node sem reclamar (process, require, module)', async () => {
+        const regras = await regrasQueDisparam(
+            "const fs = require('node:fs')\nmodule.exports = { fs, a: process.argv }\n",
+            path.join(RAIZ, 'build', 'x.cjs'),
+        )
+        expect(regras).not.toContain('no-undef')
+    })
+
+    it('JS fora do renderer nao ganha globais de navegador', async () => {
+        const regras = await regrasQueDisparam('export const a = window.location\n', path.join(RAIZ, 'scripts', 'x.mjs'))
+        expect(regras).toContain('no-undef')
+    })
+}, 120_000)
