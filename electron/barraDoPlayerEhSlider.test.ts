@@ -19,6 +19,11 @@ describe('N144 — barra de progresso acessivel', () => {
         const i = src.indexOf('const handleProgressKeyDown');
         expect(i).toBeGreaterThan(0);
         expect(src.slice(i, i + 700)).toContain('e.stopPropagation()');
+        const corpo = src.slice(i, i + 700);
+        expect(corpo).toContain('tempoPorTeclaNaBarra(e.key');
+        expect(corpo).toContain('e.preventDefault()');
+        expect(corpo).toContain('controls.seek(alvo)');
+        expect(src).toContain('onKeyDown: handleProgressKeyDown');
     });
 
     it('MpvPlayerView: rotulo traduzido e sem aria-label fixo', () => {
