@@ -16,24 +16,43 @@
  */
 import { normalizarTituloDoProvedor } from './personSearchHelpers';
 import { CATALOG_REFRESH_EVENT } from './catalogRefreshService';
+import type { FiltroDoCatalogo } from './portaoDoCatalogo';
 
-export interface CatalogTitleIndex { vod: Map<string, string>; series: Map<string, string>; }
+export interface CatalogTitleIndex {
+    vod: Map<string, string>;
+    series: Map<string, string>;
+    /**
+     * Só no índice FILTRADO pelo portão: o provedor tem filmes, mesmo que o
+     * perfil não possa ver nenhum. Sem isto, "tudo escondido" parecia "provedor
+     * fora do ar" e a franquia não marcava as partes como fora do catálogo.
+     */
+    vodConhecido?: boolean;
+}
 
 let sessionCache: CatalogTitleIndex | null = null;
 let sessionCachePromise: Promise<CatalogTitleIndex> | null = null;
 // Sobe a cada refresh/reset: uma busca que comecou antes nao grava o indice velho.
 let geracao = 0;
+// Linhas cruas (id, nome, categorias) para o índice FILTRADO. Só são guardadas
+// quando alguém pede o filtrado (portão ligado): quem não usa filtro não paga.
+let linhasDaSessao: Promise<LinhasDoCatalogo> | null = null;
 
 // Refresh periódico do catálogo (catalogRefreshService): larga o cache pra
 // próxima ficha remontar o índice.
 if (typeof window !== 'undefined') {
-    window.addEventListener(CATALOG_REFRESH_EVENT, () => { geracao++; sessionCache = null; sessionCachePromise = null; });
+    window.addEventListener(CATALOG_REFRESH_EVENT, () => { geracao++; sessionCache = null; sessionCachePromise = null; linhasDaSessao = null; });
 }
 
 /** Só pros testes: zera o cache de módulo entre casos. */
-export function resetCatalogTitleIndex(): void { geracao++; sessionCache = null; sessionCachePromise = null; }
+export function resetCatalogTitleIndex(): void { geracao++; sessionCache = null; sessionCachePromise = null; linhasDaSessao = null; }
 
-interface LinhaDoCatalogo { stream_id?: number | string; series_id?: number | string; name?: string; }
+interface LinhaDoCatalogo {
+    stream_id?: number | string;
+    series_id?: number | string;
+    name?: string;
+    category_id?: string | string[] | null;
+}
+interface LinhasDoCatalogo { vod: LinhaDoCatalogo[]; series: LinhaDoCatalogo[]; }
 
 function montarIndice(linhas: LinhaDoCatalogo[] | undefined, campo: 'stream_id' | 'series_id'): Map<string, string> {
     const index = new Map<string, string>();
@@ -78,4 +97,43 @@ export function getCatalogTitleIndex(): Promise<CatalogTitleIndex> {
         });
     }
     return sessionCachePromise;
+}
+
+/**
+ * 🔒 Índice só com o que o PORTÃO deixa este perfil ver (infantil/parental).
+ *
+ * O índice acima conhece título e id, não categoria: a ficha cruzava
+ * "Parecidos", filmografia e franquia com ele e desenhava capa e botão para um
+ * título que a grade esconde. Aqui o filtro (carregarPortaoDoCatalogo) corta
+ * as linhas ANTES de montar o Map, então um título escondido não ocupa a vaga
+ * de uma versão visível do mesmo nome. Vale só com portão ligado; sem ele use
+ * `getCatalogTitleIndex`, que não guarda linha nenhuma.
+ */
+export async function getCatalogTitleIndexFiltrado(filtro: FiltroDoCatalogo): Promise<CatalogTitleIndex> {
+    if (!linhasDaSessao) {
+        const minhaGeracao = geracao;
+        const busca: Promise<LinhasDoCatalogo> = (async () => {
+            const [vodRes, seriesRes] = await Promise.all([
+                window.ipcRenderer.invoke('streams:get-vod').catch(() => null),
+                window.ipcRenderer.invoke('streams:get-series').catch(() => null),
+            ]) as [{ data?: LinhaDoCatalogo[] } | null, { data?: LinhaDoCatalogo[] } | null];
+            return { vod: vodRes?.data ?? [], series: seriesRes?.data ?? [] };
+        })();
+        linhasDaSessao = busca;
+        // Falha (ou catálogo vazio) não vira cache: a próxima ficha tenta de novo.
+        void busca.then(l => {
+            if (l.vod.length === 0 && l.series.length === 0 && minhaGeracao === geracao && linhasDaSessao === busca) linhasDaSessao = null;
+        }, () => { if (linhasDaSessao === busca) linhasDaSessao = null; });
+    }
+    const linhas = await linhasDaSessao;
+    const so = (lista: LinhaDoCatalogo[], kind: 'movie' | 'series') => lista.filter(l => filtro({
+        kind,
+        name: l.name ?? '',
+        categoryIds: Array.isArray(l.category_id) ? l.category_id.map(String) : l.category_id == null ? [] : [String(l.category_id)],
+    }));
+    return {
+        vod: montarIndice(so(linhas.vod, 'movie'), 'stream_id'),
+        series: montarIndice(so(linhas.series, 'series'), 'series_id'),
+        vodConhecido: linhas.vod.length > 0,
+    };
 }

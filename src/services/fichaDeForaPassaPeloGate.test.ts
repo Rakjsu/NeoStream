@@ -130,7 +130,8 @@ function efeitoDaFichaPendente(fonte: string, dep: string): string {
     const texto = fonte.replace(/\r\n/g, '\n');
     const inicio = texto.indexOf('if (!pendingOpenId');
     expect(inicio).toBeGreaterThan(-1);
-    const fim = texto.indexOf(`}, [pendingOpenId, ${dep}]);`, inicio);
+    // As deps também carregam `filtroPronto` (o filtro chega depois da lista).
+    const fim = texto.indexOf(`}, [pendingOpenId, ${dep}`, inicio);
     expect(fim).toBeGreaterThan(inicio);
     return texto.slice(inicio, fim)
         .split('\n')

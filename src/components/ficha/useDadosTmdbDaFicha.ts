@@ -1,6 +1,10 @@
 import { useState, useEffect, useMemo } from 'react';
 import { resolveCatalogIds } from '../../services/personSearchHelpers';
-import { getCatalogTitleIndex, type CatalogTitleIndex } from '../../services/catalogTitleIndex';
+import { getCatalogTitleIndex, getCatalogTitleIndexFiltrado, type CatalogTitleIndex } from '../../services/catalogTitleIndex';
+import { profileService } from '../../services/profileService';
+import { estadoDoPortao } from '../../services/checagemDoClique';
+import { isContentGateOff } from '../../services/contentGate';
+import { carregarPortaoDoCatalogo } from '../../services/portaoDoCatalogo';
 import { resolveSeriesDetails, resolveMovieDetails, fetchMovieTrailer, fetchSeriesTrailer, fetchCollection, fetchSimilarByTmdbId, fetchCastByTmdbId, type TMDBSeriesDetails, type TMDBMovieDetails, type TMDBCollection, type TMDBSimilarItem, type TMDBCastMember } from '../../services/tmdb';
 import type { DadosDoConteudo } from './fichaCompartilhado';
 
@@ -31,7 +35,15 @@ export function useDadosTmdbDaFicha(contentType: 'series' | 'movie', contentData
         if (catalogIndex) return;
         if (similar.length === 0 && !filmography && !hasCollectionRail) return;
         let cancelled = false;
-        void getCatalogTitleIndex()
+        // 🔒 Com filtro valendo, o índice só conhece o que o portão deixa ver:
+        // título escondido não vira botão com capa em Parecidos, Filmografia ou
+        // Franquia. Se o portão não carrega, FECHA (sem índice, sem rail). Sem
+        // filtro, o caminho é o de sempre: nada a mais é lido nem esperado.
+        const estado = estadoDoPortao(profileService.getActiveProfile()?.isKids || false);
+        const pedido = isContentGateOff(estado)
+            ? getCatalogTitleIndex()
+            : carregarPortaoDoCatalogo(estado).then(getCatalogTitleIndexFiltrado);
+        void pedido
             .then(index => { if (!cancelled) setCatalogIndex(index); })
             .catch(() => { /* sem índice os rails TMDB só não ficam clicáveis */ });
         return () => { cancelled = true; };
@@ -74,7 +86,7 @@ export function useDadosTmdbDaFicha(contentType: 'series' | 'movie', contentData
     }, [catalogIndex, collection]);
     // Só dá pra dizer "não está no catálogo" com um índice de filmes de
     // verdade: provedor fora do ar devolve os Maps vazios (sem erro).
-    const collectionIndexKnown = !!catalogIndex && catalogIndex.vod.size > 0;
+    const collectionIndexKnown = !!catalogIndex && (catalogIndex.vod.size > 0 || !!catalogIndex.vodConhecido);
 
     // Fetch TMDB data for extra info
     useEffect(() => {

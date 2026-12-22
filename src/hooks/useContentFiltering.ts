@@ -56,6 +56,12 @@ export function useContentFiltering<T>({
     const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
     const [blockedCategoryIds, setBlockedCategoryIds] = useState<Set<string>>(new Set());
     const [categoriesFailed, setCategoriesFailed] = useState(false);
+    // O filtro chega aos pedaços (ocultos, notas em cache, categorias), todos
+    // depois da lista. Antes de o último chegar, o que será escondido ainda
+    // passa em `isItemVisible`: a tela usa `filtroPronto` para esperar.
+    const [ocultosCarregados, setOcultosCarregados] = useState(false);
+    const [notasCarregadas, setNotasCarregadas] = useState(false);
+    const [categoriasResolvidas, setCategoriasResolvidas] = useState(false);
     const [checkingItem, setCheckingItem] = useState<string | null>(null);
     const { message: blockMessage, show: avisarBloqueio } = useFlashMessage(3000);
     const [cachedRatings, setCachedRatings] = useState<Map<string, string | null>>(new Map());
@@ -70,8 +76,15 @@ export function useContentFiltering<T>({
         if (!isKidsProfile) return;
 
         const loadHiddenItems = async () => {
-            const hidden = await indexedDBCache.getHiddenItems(contentType);
-            setHiddenItems(new Set(hidden));
+            try {
+                const hidden = await indexedDBCache.getHiddenItems(contentType);
+                setHiddenItems(new Set(hidden));
+            } catch (erro) {
+                // Refinamento: a falta dele não libera categoria nem trava a tela.
+                console.error('Failed to load hidden items:', erro);
+            } finally {
+                setOcultosCarregados(true);
+            }
         };
         loadHiddenItems();
     }, [isKidsProfile, contentType]);
@@ -89,10 +102,16 @@ export function useContentFiltering<T>({
             // mapa: a classificação dele é o engano da TMDB, e o filtro de
             // classificação do parental o esconderia da grade mesmo liberado.
             const opcoes = { ignorarLiberados: isKidsProfile };
-            const ratings = contentType === 'series'
-                ? await indexedDBCache.getAllCachedSeries(opcoes)
-                : await indexedDBCache.getAllCachedMovies(opcoes);
-            if (!cancelado) setCachedRatings(ratings);
+            try {
+                const ratings = contentType === 'series'
+                    ? await indexedDBCache.getAllCachedSeries(opcoes)
+                    : await indexedDBCache.getAllCachedMovies(opcoes);
+                if (!cancelado) setCachedRatings(ratings);
+            } catch (erro) {
+                console.error('Failed to load cached ratings:', erro);
+            } finally {
+                if (!cancelado) setNotasCarregadas(true);
+            }
         };
         loadCachedRatings();
         return () => { cancelado = true; };
@@ -111,6 +130,7 @@ export function useContentFiltering<T>({
             if (!shouldBlockCategories) {
                 setBlockedCategoryIds(new Set());
                 setCategoriesFailed(false);
+                setCategoriasResolvidas(true);
                 return;
             }
             try {
@@ -121,6 +141,8 @@ export function useContentFiltering<T>({
                 // Nao saber quais categorias sao adultas NAO libera a grade:
                 // com filtro valendo, esconde tudo (como a Home ja faz).
                 setCategoriesFailed(true);
+            } finally {
+                setCategoriasResolvidas(true);
             }
         };
         fetchBlockedCategories();
@@ -144,6 +166,12 @@ export function useContentFiltering<T>({
             },
         };
     };
+
+    // Sem filtro valendo, pronto desde o primeiro render (nada a esperar, nada
+    // muda para quem não usa). Com filtro, só depois dos três pedaços — falha
+    // conta como chegada: a grade fica fechada (categoriesFailed), não girando.
+    const filtroPronto = isContentGateOff(estadoDoPortao(isKidsProfile))
+        || ((!isKidsProfile || ocultosCarregados) && notasCarregadas && categoriasResolvidas);
 
     // Sem saber quais categorias são adultas (falha no IPC) com o filtro
     // valendo, a grade fica fechada (N022) — nos dois caminhos.
@@ -219,6 +247,7 @@ export function useContentFiltering<T>({
         hiddenItems,
         blockedCategoryIds,
         categoriesFailed,
+        filtroPronto,
         cachedRatings,
         checkingItem,
         blockMessage,

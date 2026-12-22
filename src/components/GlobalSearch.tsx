@@ -4,8 +4,10 @@ import { LazyImage } from './LazyImage';
 import { debounce } from '../utils/debounce';
 import { useLanguage } from '../services/languageService';
 import { profileService } from '../services/profileService';
-import { parentalService } from '../services/parentalService';
-import { isCategoryNameBlocked } from '../hooks/useContentFiltering';
+import { estadoDoPortao } from '../services/checagemDoClique';
+import { carregarPortaoDoCatalogo, type FiltroDoCatalogo } from '../services/portaoDoCatalogo';
+import { carregarPortaoDeCanais } from '../services/portaoDeCanais';
+import { isContentGateOff, isLiveChannelVisible, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
 import {
     rankItems,
     normalizeForSearch,
@@ -174,62 +176,20 @@ async function fetchSearchData(): Promise<SearchData> {
     return sessionCachePromise;
 }
 
-// Same patterns LiveTV whitelists for Kids profiles
-const KIDS_ALLOWED_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
 // Name backstop: adult markers providers commonly embed in titles. Kept to
 // explicit adult terms (unlike category blocking, which also covers horror)
 // so regular titles aren't over-filtered by name.
 const ADULT_NAME_PATTERNS = ['xxx', '+18', '18+', 'adult', 'adulto', 'erotic', 'erótico', 'porn'];
 
-interface GateConfig {
-    isKids: boolean;
-    /** Hide items in adult-flagged categories (kids profile OR parental lock) */
-    blockAdult: boolean;
-    blockedIds: Record<SectionKind, Set<string>>;
-    /** Kids: live channels are whitelisted to kid categories (mirrors LiveTV) */
-    liveAllowedIds: Set<string>;
-}
-
-function computeGate(data: SearchData | null): GateConfig {
-    const isKids = profileService.getActiveProfile()?.isKids || false;
-    const parental = parentalService.getConfig();
-    const parentalActive = parental.enabled && parental.blockAdultCategories && !parentalService.isSessionUnlocked();
-    const blockAdult = isKids || parentalActive;
-
-    const blockedIds: Record<SectionKind, Set<string>> = {
-        live: new Set(), vod: new Set(), series: new Set()
-    };
-    const liveAllowedIds = new Set<string>();
-
-    if (data && blockAdult) {
-        for (const kind of ['live', 'vod', 'series'] as SectionKind[]) {
-            for (const cat of data.categories[kind]) {
-                if (isCategoryNameBlocked(cat.category_name)) {
-                    blockedIds[kind].add(cat.category_id);
-                }
-                if (kind === 'live' && isKids) {
-                    const lower = cat.category_name.toLowerCase();
-                    if (KIDS_ALLOWED_PATTERNS.some(p => lower.includes(p))) {
-                        liveAllowedIds.add(cat.category_id);
-                    }
-                }
-            }
-        }
-    }
-
-    return { isKids, blockAdult, blockedIds, liveAllowedIds };
-}
-
-function isItemAllowed(item: SearchItem, gate: GateConfig): boolean {
-    if (!gate.blockAdult) return true;
-    if (item.categoryIds.some(id => gate.blockedIds[item.kind].has(id))) return false;
-    // Kids: live channels are whitelist-only, like the LiveTV page
-    if (gate.isKids && item.kind === 'live' && !item.categoryIds.some(id => gate.liveAllowedIds.has(id))) {
-        return false;
-    }
-    const lowerName = item.name.toLowerCase();
-    if (ADULT_NAME_PATTERNS.some(p => lowerName.includes(p))) return false;
-    return true;
+/**
+ * 🔒 O portão da busca: as MESMAS regras das grades e da TV ao vivo (categoria
+ * adulta, ocultos, classificação em cache, marca 👶 por canal), carregadas a
+ * cada abertura. A busca tinha uma regra reduzida (só nome de categoria) e
+ * mostrava o que as telas escondem.
+ */
+interface PortaoDaBusca {
+    catalogo: FiltroDoCatalogo;
+    canais: PortaoDeCanais;
 }
 
 /**
@@ -256,10 +216,11 @@ interface ResultGroup {
  * Global search overlay (Ctrl+K / Cmd+K), Spotlight style, searching live
  * channels + movies + series at once.
  *
- * Kids/parental gating: results are pre-filtered with the same category
- * rules the section pages use (blocked adult categories, kids live-channel
- * whitelist) plus an adult-term name backstop. The destination pages still
- * apply their own TMDB-rating click-gating on top.
+ * Kids/parental gating: com filtro valendo, os resultados passam pelo MESMO
+ * portão das grades e da TV ao vivo (categorias, ocultos, classificações em
+ * cache, marca por canal) mais o freio por nome adulto. Enquanto o portão
+ * carrega, ou se ele falhar, nada é mostrado. As páginas de destino ainda
+ * aplicam a checagem de classificação do clique por cima.
  */
 export function GlobalSearch() {
     const navigate = useNavigate();
@@ -353,7 +314,44 @@ export function GlobalSearch() {
     // during the session is respected. The destination pages still apply
     // their own click-gating (TMDB rating checks) on top of this.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `open` forces recompute per open; parental unlock state lives outside React
-    const gate = useMemo<GateConfig>(() => computeGate(data), [data, open]);
+    const estado = useMemo(() => estadoDoPortao(profileService.getActiveProfile()?.isKids || false), [open]);
+    const portaoLigado = !isContentGateOff(estado);
+    // Freio extra por nome só onde já havia: perfil infantil ou parental com
+    // bloqueio de categoria adulta.
+    const freioPorNome = shouldBlockAdultCategories(estado);
+    // null = ainda carregando (ou fechada); 'falhou' = não deu para saber o que
+    // é adulto. Com filtro valendo, nenhum dos dois mostra resultado: FECHA.
+    const [portao, setPortao] = useState<PortaoDaBusca | 'falhou' | null>(null);
+    useEffect(() => {
+        // Fechada ou sem filtro: nada a carregar (nenhum IPC, nenhuma leitura) e
+        // o que sobrou da abertura anterior sai, para a próxima não piscar com ele.
+        if (!open || !portaoLigado) {
+            queueMicrotask(() => setPortao(null));
+            return;
+        }
+        let cancelado = false;
+        Promise.all([carregarPortaoDoCatalogo(estado), carregarPortaoDeCanais(estado)])
+            .then(([catalogo, canais]) => { if (!cancelado) setPortao({ catalogo, canais }); })
+            .catch(() => { if (!cancelado) setPortao('falhou'); });
+        return () => { cancelado = true; };
+    }, [open, portaoLigado, estado]);
+    const portaoPronto = !portaoLigado || (portao !== null && portao !== 'falhou');
+    const permitido = useCallback((item: SearchItem): boolean => {
+        if (!portaoLigado) return true;
+        if (portao === null || portao === 'falhou') return false;
+        if (freioPorNome) {
+            const lowerName = item.name.toLowerCase();
+            if (ADULT_NAME_PATTERNS.some(p => lowerName.includes(p))) return false;
+        }
+        if (item.kind === 'live') {
+            return isLiveChannelVisible({ streamId: String(item.id), categoryId: item.categoryIds[0] ?? '' }, portao.canais);
+        }
+        return portao.catalogo({
+            kind: item.kind === 'vod' ? 'movie' : 'series',
+            name: item.name,
+            categoryIds: item.categoryIds,
+        });
+    }, [portaoLigado, portao, freioPorNome]);
 
     // Search scope from Settings → Busca, re-read on each open.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `open` forces re-read; config lives outside React
@@ -368,7 +366,7 @@ export function GlobalSearch() {
 
     const groups = useMemo<ResultGroup[]>(() => {
         const trimmed = query.trim();
-        if (!data || !trimmed) return [];
+        if (!data || !trimmed || !portaoPronto) return [];
         const result: ResultGroup[] = [];
         let offset = 0;
         const sections: Array<{ kind: SectionKind; emoji: string; label: string; items: SearchItem[] }> = [
@@ -377,8 +375,8 @@ export function GlobalSearch() {
             { kind: 'series', emoji: '📺', label: t('nav', 'series'), items: searchConfig.series ? data.series : [] }
         ];
         for (const section of sections) {
-            const visible = gate.blockAdult
-                ? section.items.filter(item => isItemAllowed(item, gate))
+            const visible = portaoLigado
+                ? section.items.filter(permitido)
                 : section.items;
             const matched = matchItems(visible, trimmed);
             if (matched.length === 0) continue;
@@ -386,7 +384,7 @@ export function GlobalSearch() {
             offset += matched.length;
         }
         return result;
-    }, [data, query, t, gate, searchConfig]);
+    }, [data, query, t, portaoLigado, portaoPronto, permitido, searchConfig]);
 
     const flatResults = useMemo(() => groups.flatMap(g => g.items), [groups]);
 
@@ -407,7 +405,7 @@ export function GlobalSearch() {
 
     useEffect(() => {
         const trimmed = query.trim();
-        if (trimmed.length < 3 || !data || !searchConfig.epg) {
+        if (trimmed.length < 3 || !data || !searchConfig.epg || !portaoPronto) {
             queueMicrotask(() => setEpgHits([]));
             return;
         }
@@ -422,7 +420,7 @@ export function GlobalSearch() {
                 for (const program of result.programs) {
                     const channel = liveByEpgId.get(program.channel_id.toLowerCase());
                     if (!channel) continue; // program's channel isn't in this playlist
-                    if (gate.blockAdult && !isItemAllowed(channel, gate)) continue;
+                    if (!permitido(channel)) continue;
                     const startMs = Date.parse(program.start);
                     hits.push({
                         title: program.title,
@@ -437,11 +435,11 @@ export function GlobalSearch() {
             })
             .catch(() => { /* provider without xmltv — section simply absent */ });
         return () => { cancelled = true; };
-    }, [query, data, liveByEpgId, gate, searchConfig.epg]);
+    }, [query, data, liveByEpgId, permitido, portaoPronto, searchConfig.epg]);
 
     useEffect(() => {
         const trimmed = query.trim();
-        if (!trimmed.startsWith('@') || trimmed.length < 4 || !data) {
+        if (!trimmed.startsWith('@') || trimmed.length < 4 || !data || !portaoPronto) {
             queueMicrotask(() => setPersonHits(null));
             return;
         }
@@ -453,13 +451,13 @@ export function GlobalSearch() {
                     setPersonHits(null);
                     return;
                 }
-                const pool = [...data.vod, ...data.series].filter(item => !gate.blockAdult || isItemAllowed(item, gate));
+                const pool = [...data.vod, ...data.series].filter(permitido);
                 const items = matchCatalogByTitles(pool, credits.titles, 12);
                 setPersonHits(items.length > 0 ? { person: credits.personName, items } : null);
             })
             .catch(() => { if (!cancelled) setPersonHits(null); });
         return () => { cancelled = true; };
-    }, [query, data, gate]);
+    }, [query, data, permitido, portaoPronto]);
 
     // Keep the selected row in view while navigating with the keyboard
     useEffect(() => {
@@ -570,7 +568,7 @@ export function GlobalSearch() {
     if (!open) return null;
 
     const trimmedQuery = query.trim();
-    const showNoResults = !!data && !!trimmedQuery && flatResults.length === 0 && epgHits.length === 0 && !personHits;
+    const showNoResults = !!data && portaoPronto && !!trimmedQuery && flatResults.length === 0 && epgHits.length === 0 && !personHits;
     // Recents show only when the input is empty (keyed off the live value so it
     // hides the instant the user types) and we're not loading/erroring.
     const showRecents = !loading && !loadError && inputValue.trim() === '' && recent.length > 0;
@@ -605,14 +603,14 @@ export function GlobalSearch() {
                     </div>
 
                     <div className="gsearch-results" ref={listRef}>
-                        {loading && (
+                        {(loading || (portaoLigado && portao === null)) && (
                             <div className="gsearch-status">
                                 <div className="gsearch-spinner" />
                                 <span>{t('search', 'loading')}</span>
                             </div>
                         )}
 
-                        {loadError && !loading && (
+                        {loadError && !loading && portaoPronto && (
                             <div className="gsearch-status">
                                 <span>⚠️ {t('search', 'loadError')}</span>
                             </div>

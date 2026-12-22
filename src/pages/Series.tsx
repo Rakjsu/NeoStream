@@ -19,6 +19,8 @@ import { ResumeModal } from '../components/ResumeModal';
 import { ContentDetailModal } from '../components/ContentDetailModal';
 import { idsComTag } from '../services/personalMarksService';
 import { profileService } from '../services/profileService';
+import { isContentGateOff } from '../services/contentGate';
+import { estadoDoPortao } from '../services/checagemDoClique';
 import { useEpisodeTitle } from '../hooks/useEpisodeTitle';
 import { useContentFiltering } from '../hooks/useContentFiltering';
 import { useWindowedGrid } from '../hooks/useWindowedGrid';
@@ -105,6 +107,24 @@ export function Series() {
         t('player', 'episodeWord')
     );
 
+    // "New episodes" badge: followed series whose provider last_modified bumped
+    // since the user last opened them (efeito mais abaixo). Declarado aqui porque
+    // abrirFichaDaSerie, usado pelo hook de filtro, limpa a marca.
+    const [updatedSeriesIds, setUpdatedSeriesIds] = useState<Set<string>>(new Set());
+
+    const abrirFichaDaSerie = (s: Series) => {
+        // A ficha (ContentDetailModal) também marca, mas só aqui se conhece o
+        // last_modified: com o relógio do provedor adiantado, "agora" não basta.
+        newEpisodesService.markSeen(s.series_id, s.last_modified);
+        setUpdatedSeriesIds(prev => {
+            if (!prev.has(String(s.series_id))) return prev;
+            const next = new Set(prev);
+            next.delete(String(s.series_id));
+            return next;
+        });
+        setSelectedSeries(s);
+    };
+
     // Kids profile + Parental Control filtering and click-gating
     const {
         checkingItem,
@@ -114,6 +134,7 @@ export function Series() {
         hiddenItems,
         blockedCategoryIds,
         categoriesFailed,
+        filtroPronto,
         cachedRatings,
         handleItemClick: handleSeriesClick
     } = useContentFiltering<Series>({
@@ -122,18 +143,7 @@ export function Series() {
         items: series,
         getItemName: (s) => s.name,
         getItemCategoryIds: (s) => Array.isArray(s.category_id) ? s.category_id : [s.category_id],
-        onAllowed: (s) => {
-            // A ficha (ContentDetailModal) também marca, mas só aqui se conhece o
-            // last_modified: com o relógio do provedor adiantado, "agora" não basta.
-            newEpisodesService.markSeen(s.series_id, s.last_modified);
-            setUpdatedSeriesIds(prev => {
-                if (!prev.has(String(s.series_id))) return prev;
-                const next = new Set(prev);
-                next.delete(String(s.series_id));
-                return next;
-            });
-            setSelectedSeries(s);
-        }
+        onAllowed: abrirFichaDaSerie
     });
 
     // Categoria lembrada que ficou bloqueada (controle dos pais, infantil) nao reabre.
@@ -195,23 +205,50 @@ export function Series() {
     }, []);
 
     // Abre a ficha pendente quando a lista chega (a navegação pode vencer o fetch).
+    // Pedido de abertura em andamento: abrir outra ficha, tocar ou sair da
+    // página invalida o que ainda está checando.
+    const pedidoDeFicha = useRef(0);
+    useEffect(() => () => { pedidoDeFicha.current++; }, []);
+    // O que está aberto AGORA, para o pedido conferir depois da checagem (que
+    // pode esperar a TMDB) se ainda dá para abrir.
+    const fichaAbertaRef = useRef<Series | null>(null);
+    const tocandoRef = useRef<Series | null>(null);
+    useEffect(() => {
+        fichaAbertaRef.current = selectedSeries;
+        tocandoRef.current = playingSeries;
+    });
     useEffect(() => {
         if (!pendingOpenId || series.length === 0) return;
+        // Com filtro valendo, categorias/ocultos/notas chegam DEPOIS da lista:
+        // julgar antes disso libera o que seria barrado. Espera o filtro (falha
+        // dele conta como chegada e `isItemVisible` fecha).
+        if (!filtroPronto) return;
         // 🔒 O id vem de FORA da grade (busca global, "Parecidos" da ficha, o
         // aviso de novos episódios) e `series` é a lista CRUA: resolver e abrir
         // direto entregava a ficha de uma série que a grade esconde. Mesmo gate
         // da grade.
         const hit = fichaLiberada(pendingOpenId, series, s => s.series_id, isItemVisible);
+        // Sem filtro, abre na hora como sempre (sem consulta, sem TMDB). Com
+        // filtro, passa pela MESMA checagem do clique no card (classificação).
+        const semPortao = isContentGateOff(estadoDoPortao(isKidsProfile));
+        const pedido = ++pedidoDeFicha.current;
         queueMicrotask(() => {
             setPendingOpenId(null);
-            if (hit) setSelectedSeries(hit);
+            if (!hit) return;
+            if (semPortao) { setSelectedSeries(hit); return; }
+            void handleSeriesClick(hit, liberada => {
+                // A checagem pode ir à TMDB: se a pessoa abriu outra ficha, tocou
+                // algo ou saiu da página nesse meio-tempo, não abre nada por cima.
+                if (pedido !== pedidoDeFicha.current || fichaAbertaRef.current || tocandoRef.current) return;
+                abrirFichaDaSerie(liberada);
+            });
         });
     // isItemVisible é recriado a cada render e lê estado de parental/perfil que
     // só muda por troca de perfil ou ajuste — o que remonta esta página. Nas
     // deps ele reagendaria a abertura a cada render; mesmo recurso que o filtro
     // da grade usa.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isItemVisible é recriado a cada render; nas deps reagendaria a abertura (a página remonta ao trocar de perfil)
-    }, [pendingOpenId, series]);
+    }, [pendingOpenId, series, filtroPronto]);
 
     // Listen for mini player expand event to reopen full player
     useEffect(() => {
@@ -384,7 +421,6 @@ export function Series() {
 
     // Followed series (favorites/in progress) whose provider last_modified
     // bumped since the user last opened them → "new episodes" badge.
-    const [updatedSeriesIds, setUpdatedSeriesIds] = useState<Set<string>>(new Set());
     useEffect(() => {
         if (series.length === 0) return;
         queueMicrotask(() => {
@@ -482,7 +518,9 @@ export function Series() {
     }, [selectedSeries]);
 
     // Loading State
-    if (loading) return (
+    // Com filtro valendo, a grade espera o filtro chegar: antes disso ela mostra
+    // por instantes o que vai ser escondido (e sem filtro `filtroPronto` é sempre true).
+    if (loading || !filtroPronto) return (
         <div className="series-page">
             <style>{seriesStyles}</style>
             <div className="series-loading">
