@@ -3,6 +3,7 @@ import Hls from 'hls.js';
 import { playbackService } from '../services/playbackService';
 import { cargaDeFonteDireta } from './cargaDeFonteDireta';
 import { indicesParaRemover } from './codecPreferido';
+import { indiceDaFaixaHlsPreferida } from '../utils/mpvTrackPrefs';
 
 interface UseHlsOptions {
     src: string;
@@ -18,6 +19,15 @@ interface UseHlsOptions {
      * banda de uma miniatura definir o buffer da próxima reprodução de verdade.
      */
     reportBandwidth?: boolean;
+    /**
+     * Idioma de áudio lembrado para este conteúdo (lido no momento do evento,
+     * então vale também depois de a fonte ser recriada). Quando o manifesto traz
+     * as faixas, a que casa com ele vira a ativa; sem preferência ou sem faixa
+     * correspondente, o hls.js segue com a padrão.
+     */
+    audioLangPreferido?: () => string | null;
+    /** Avisa que as faixas de áudio mudaram (manifesto novo ou troca), para a UI reler. */
+    onAudioTracksChange?: () => void;
 }
 
 // Lock por ELEMENTO de vídeo (não por src) — evita o double-init do Strict
@@ -35,7 +45,7 @@ const retryAttempts = new Map<string, number>();
 const MAX_RETRY_ATTEMPTS = 2; // Reduced from 3 for faster fallback
 const STREAM_TIMEOUT_MS = 10000; // 10 seconds timeout
 
-export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBandwidth = false }: UseHlsOptions) {
+export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBandwidth = false, audioLangPreferido, onAudioTracksChange }: UseHlsOptions) {
     const hlsRef = useRef<Hls | null>(null);
     const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
     const hasStartedPlaying = useRef(false);
@@ -49,6 +59,15 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
     useEffect(() => {
         onStreamErrorRef.current = onStreamError;
     }, [onStreamError]);
+
+    // Mesmo arranjo do onStreamError: o efeito principal não pode re-rodar (e
+    // recriar o hls) só porque o pai trocou a função.
+    const audioLangRef = useRef(audioLangPreferido);
+    const onAudioTracksRef = useRef(onAudioTracksChange);
+    useEffect(() => {
+        audioLangRef.current = audioLangPreferido;
+        onAudioTracksRef.current = onAudioTracksChange;
+    }, [audioLangPreferido, onAudioTracksChange]);
 
     useEffect(() => {
         const video = videoRef.current;
@@ -157,6 +176,17 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
                     playbackService.reportMeasuredBandwidth(estimativa / 1_000_000);
                 });
             }
+
+            // 🔊 Idioma de áudio lembrado: o manifesto traz as faixas aqui, e
+            // este listener é do `hls` DESTA inicialização — fonte nova, retry
+            // e próximo episódio recriam o hls e ganham o listener de novo.
+            hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, () => {
+                const preferido = audioLangRef.current?.() ?? null;
+                const indice = indiceDaFaixaHlsPreferida(hls.audioTracks, preferido);
+                if (indice >= 0 && indice !== hls.audioTrack) hls.audioTrack = indice;
+                onAudioTracksRef.current?.();
+            });
+            hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, () => onAudioTracksRef.current?.());
 
             hls.on(Hls.Events.MANIFEST_PARSED, (_event, data) => {
 

@@ -16,6 +16,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 let pipWindow: BrowserWindow | null = null;
+// 🖥️ Multi-view destacável (janela própria). Fica no módulo, e não dentro de
+// setupPipHandlers, para `hasDetachedPlaybackWindow` enxergar a mesma janela.
+let multiViewWindow: BrowserWindow | null = null;
+
+/**
+ * Há uma janela de reprodução própria (PiP ou multi-view destacado) aberta?
+ * Elas rodam em outro renderer que nunca manda `media:state`; quem decide se
+ * dá para reiniciar o app (atualizador) precisa perguntar aqui.
+ */
+export function hasDetachedPlaybackWindow(): boolean {
+    return (pipWindow !== null && !pipWindow.isDestroyed())
+        || (multiViewWindow !== null && !multiViewWindow.isDestroyed());
+}
 let obterJanelaPrincipal: () => BrowserWindow | null = () => null;
 let currentPipContent: PipContent | null = null;
 let clickThroughMode = false;
@@ -124,7 +137,6 @@ export function setupPipHandlers(janelaOuGetter: BrowserWindow | (() => BrowserW
 
     // Open PiP window
     // 🖥️ Item 17: multi-view destacável em janela própria (mosaico independente).
-    let multiViewWindow: BrowserWindow | null = null;
     ipcMain.handle('multiview:open', (_event, raw: unknown) => {
         const { initialChannelId } = (raw ?? {}) as { initialChannelId?: string | number };
         if (multiViewWindow && !multiViewWindow.isDestroyed()) {
