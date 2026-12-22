@@ -269,7 +269,7 @@ function armSetupHandoff(): SetupHandoffWindow {
     return setupHandoff
 }
 
-/** Fresh 4-digit pairing PIN (regenerated each time the server starts). */
+/** Novo PIN de 4 digitos. So e sorteado quando nao ha PIN valido salvo (resolveSessionPin); revogar e manual (regen-pin). */
 function newPin(): string {
     // crypto.randomInt keeps it uniform; padded to 4 digits.
     return String(crypto.randomInt(0, 10000)).padStart(4, '0')
@@ -648,7 +648,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     if (!command) return
     // 🖥️ Trazer o app pra frente — não depende do renderer nem do cast.
     if (command.action === 'focusApp') {
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (appWin) {
             if (appWin.isMinimized()) appWin.restore()
             appWin.show()
@@ -659,7 +659,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     if (command.action === 'openMultiview') {
         // 🎛️ Traz o app, navega pra TV ao vivo (canal da bandeja) e pede o
         // multi-view com um pequeno atraso pra página já estar montada.
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (appWin) {
             if (appWin.isMinimized()) appWin.restore()
             appWin.show()
@@ -677,7 +677,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
         // dela). Antes o comando morria aí em silêncio, com o celular
         // afirmando sucesso: agora traz o app, navega e reenvia com atraso —
         // o mesmo caminho que o openMultiview já usava.
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (!appWin) return
         if ((guideState?.channels.length ?? 0) > 0) {
             appWin.webContents.send('media:control', 'playChannel', command.channelId, command.name)
@@ -694,7 +694,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     }
     if (command.action === 'screenshot') {
         // 📷 Captura a janela do app e devolve pra página (reduzida pra LAN).
-        const appWin = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+        const appWin = getMainWindow()
         if (!appWin) {
             broadcast(JSON.stringify({ type: 'screenshot', dataUrl: null }))
             return
@@ -726,7 +726,7 @@ function forwardCommand(command: ReturnType<typeof parseRemoteCommand>): void {
     // These two only make sense while a cast session is live; with none active
     // there is nothing for the renderer to do with them.
     if (command.action === 'setVolume' || command.action === 'setAudioTrack') return
-    const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+    const win = getMainWindow()
     if (!win) return
     // The renderer's media:control handler maps these to player actions.
     if (command.action === 'seek') {
@@ -807,7 +807,22 @@ let remoteAccent = (store.get('webRemoteAccent') as RemoteAccent | undefined) ||
 // do renderer. Some quando o app fecha, e o renderer reenvia no próximo boot.
 let tmdbKeyEspelhada: string | null = null
 
-export function setupWebRemote(): void {
+/**
+ * Janela principal registrada pelo main. Antes cada comando do celular pegava
+ * a primeira janela viva, que pode ser o PiP ou outra janela. Sem registro (testes),
+ * cai na primeira janela viva.
+ */
+let getRegisteredWindow: (() => BrowserWindow | null) | null = null
+
+function getMainWindow(): BrowserWindow | undefined {
+    const registered = getRegisteredWindow?.()
+    if (registered && !registered.isDestroyed()) return registered
+    if (getRegisteredWindow) return undefined
+    return BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+}
+
+export function setupWebRemote(getWin?: () => BrowserWindow | null): void {
+    getRegisteredWindow = getWin ?? null
     ipcMain.on('app:language', (_e, raw: unknown) => {
         const code = String(raw ?? '').slice(0, 2)
         if (code === 'pt' || code === 'en' || code === 'es') {
@@ -1399,7 +1414,7 @@ function start(): Promise<void> {
                 // se o renderer estiver recarregando — o arquivo virava órfão
                 // com o celular reportando sucesso. O bridge reconcilia ao montar.
                 recordReceivedTransfer(entry)
-                const win = BrowserWindow.getAllWindows().find(w => !w.isDestroyed())
+                const win = getMainWindow()
                 win?.webContents.send('transfer:received', entry)
                 res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end('ok')
