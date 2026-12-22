@@ -10,6 +10,7 @@ import { PlaybackSection } from './PlaybackSection'
 import { SearchSection } from './SearchSection'
 import { UpdatesSection } from './UpdatesSection'
 import { searchConfigService } from '../../services/searchConfigService'
+import { playbackService } from '../../services/playbackService'
 
 /**
  * D127 — os interruptores das Configuracoes.
@@ -328,5 +329,42 @@ describe('D127 — interruptores das Configuracoes', () => {
 
         await act(async () => { input.click() })
         expect(searchConfigService.getConfig().live).toBe(antes)
+    })
+})
+
+/**
+ * "Pular intro automaticamente" era um interruptor que nao fazia nada: nascia
+ * ligado (`defaultChecked`), sem `onChange`, sem estado e sem funcao por tras
+ * (nada no app pula abertura). Mostrava uma promessa falsa. Saiu.
+ */
+describe('Reproducao: sem interruptor inerte e com a versao preferida', () => {
+    it('nao ha mais o "Pular intro automaticamente" e todo interruptor e controlado', async () => {
+        const container = await montar(<PlaybackSection />)
+        expect(container.textContent).not.toMatch(/pular intro|pular abertura|skip intro/i)
+        for (const input of interruptores(container)) {
+            // um checkbox sem `checked` controlado e o `defaultChecked` solto de antes
+            const quem = nomeAcessivel(input)
+            const antes = input.checked
+            await act(async () => { if (!input.disabled) input.click() })
+            if (!input.disabled) expect(input.checked, `"${quem}" nao reage ao clique`).toBe(!antes)
+        }
+    })
+
+    it('a escolha dublado/legendado e salva no perfil e reaparece ao reabrir a secao', async () => {
+        const container = await montar(<PlaybackSection />)
+        const select = container.querySelector('#preferred-version-audio') as HTMLSelectElement
+        expect(select.value).toBe('none')
+        expect(Array.from(select.options).map(o => o.value)).toEqual(['none', 'dubbed', 'subtitled'])
+
+        await act(async () => {
+            const setter = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!
+            setter.call(select, 'subtitled')
+            select.dispatchEvent(new Event('change', { bubbles: true }))
+        })
+        expect(playbackService.getConfig().preferredVersionAudio).toBe('subtitled')
+
+        const outra = await montar(<PlaybackSection />)
+        expect((outra.querySelector('#preferred-version-audio') as HTMLSelectElement).value).toBe('subtitled')
+        playbackService.setConfig({ preferredVersionAudio: 'none' })
     })
 })

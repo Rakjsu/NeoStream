@@ -137,3 +137,38 @@ describe('apenasCamposConhecidos', () => {
         expect(apenasCamposConhecidos([1, 2, 3], padrao)).toEqual({});
     });
 });
+
+describe('playbackService: versão preferida do filme', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        vi.resetModules();
+    });
+
+    it('o padrão é "sem preferência"', async () => {
+        const { playbackService } = await import('./playbackService');
+        expect(playbackService.getConfig().preferredVersionAudio).toBe('none');
+    });
+
+    it('é guardada por perfil e sobrevive a reabrir o app', async () => {
+        localStorage.setItem('neostream_profiles', JSON.stringify({
+            activeProfileId: 'p1',
+            profiles: [{ id: 'p1', name: 'A', avatar: 'x', isKids: false, createdAt: 1 }],
+        }));
+        const { playbackService } = await import('./playbackService');
+        playbackService.setConfig({ preferredVersionAudio: 'subtitled' });
+        expect(JSON.parse(localStorage.getItem('playbackConfig_p1')!).preferredVersionAudio).toBe('subtitled');
+
+        vi.resetModules();
+        const reaberto = (await import('./playbackService')).playbackService;
+        expect(reaberto.getConfig().preferredVersionAudio).toBe('subtitled');
+    });
+
+    it('valor inválido salvo (ou restaurado de backup) cai no padrão', async () => {
+        localStorage.setItem('playbackConfig', JSON.stringify({ preferredVersionAudio: 'legendado', bufferSize: '10' }));
+        const { playbackService } = await import('./playbackService');
+        expect(playbackService.getConfig().preferredVersionAudio).toBe('none');
+        expect(playbackService.getConfig().bufferSize).toBe('10');
+        playbackService.setConfig({ preferredVersionAudio: 'qualquer' as never });
+        expect(playbackService.getConfig().preferredVersionAudio).toBe('none');
+    });
+});

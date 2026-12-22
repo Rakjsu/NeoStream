@@ -9,6 +9,9 @@ import {
     type MovieLike,
     getVersionTag,
     groupByBaseName,
+    escolherVersaoPreferida,
+    escolherRepresentantes,
+    normalizarPreferenciaDeAudio,
 } from './movieVersionService';
 
 describe('getVersionInfo / getVersionLabel', () => {
@@ -146,5 +149,93 @@ describe('groupByBaseName (item 45)', () => {
             { name: 'Velozes e Furiosos 8 4K', stream_id: 21 },
         ];
         expect(groupByBaseName(movies).size).toBe(2);
+    });
+});
+
+describe('marcador de legendado: getVersionInfo e getVersionTag concordam', () => {
+    // Todo marcador que getMovieBaseName tira do nome para AGRUPAR tem que ser
+    // reconhecido como legendado, senão a versão legendada passa por dublada.
+    it.each(['Filme [L]', 'Filme (LEG)', 'Filme - LEG', 'Filme [LEG]', 'Filme Legendado', 'Filme 4K leg'])(
+        '"%s" é legendado nas duas funções e agrupa com o dublado',
+        (nome) => {
+            expect(getVersionInfo(nome).audio).toBe('subtitled');
+            expect(getVersionTag(nome)).toMatch(/Legendado$/);
+            expect(getMovieBaseName(nome)).toBe(getMovieBaseName('Filme'));
+        }
+    );
+
+    it('nome sem marcador, ou com "legend" no título, é dublado', () => {
+        expect(getVersionInfo('Filme (2020)').audio).toBe('dubbed');
+        expect(getVersionInfo('Legend of Tarzan').audio).toBe('dubbed');
+        expect(getVersionTag('Filme Dublado')).toBe('Dublado');
+    });
+});
+
+describe('escolherVersaoPreferida', () => {
+    const grupo = [
+        { name: 'Matrix FHD', stream_id: 1 },
+        { name: 'Matrix FHD [L]', stream_id: 2 },
+        { name: 'Matrix 4K [L]', stream_id: 3 },
+        { name: 'Matrix 4K', stream_id: 4 },
+    ];
+    const nada = () => 0;
+
+    it('sem preferência é sempre o primeiro, mesmo com progresso', () => {
+        expect(escolherVersaoPreferida(grupo, 'none', nada).stream_id).toBe(1);
+        expect(escolherVersaoPreferida(grupo, 'none', m => (m.stream_id === 3 ? 40 : 0)).stream_id).toBe(1);
+    });
+
+    it('com áudio preferido fica com a PRIMEIRA daquele áudio, sem decidir qualidade', () => {
+        expect(escolherVersaoPreferida(grupo, 'subtitled', nada).stream_id).toBe(2);
+        expect(escolherVersaoPreferida(grupo, 'dubbed', nada).stream_id).toBe(1);
+        expect(escolherVersaoPreferida([grupo[1], grupo[3]], 'dubbed', nada).stream_id).toBe(4);
+    });
+
+    it('sem versão do áudio preferido cai na primeira do grupo', () => {
+        expect(escolherVersaoPreferida([grupo[0], grupo[3]], 'subtitled', nada).stream_id).toBe(1);
+    });
+
+    it('versão em andamento ganha; entre várias, a mais adiantada (empate: a primeira)', () => {
+        expect(escolherVersaoPreferida(grupo, 'dubbed', m => (m.stream_id === 3 ? 40 : 0)).stream_id).toBe(3);
+        expect(escolherVersaoPreferida(grupo, 'dubbed', m => ({ 2: 10, 3: 60, 4: 60 }[m.stream_id] ?? 0)).stream_id).toBe(3);
+    });
+});
+
+describe('escolherRepresentantes', () => {
+    it('devolve um representante por nome-base, só a partir do que foi passado', () => {
+        const filtrados = [
+            { name: 'Avatar [L]', stream_id: 1 },
+            { name: 'Duna', stream_id: 2 },
+            { name: 'Avatar 4K [L]', stream_id: 3 },
+        ];
+        const r = escolherRepresentantes(filtrados, 'dubbed', () => 0);
+        // não há Avatar dublado entre os passados: cai no primeiro, não inventa um
+        expect(r.get('avatar')?.stream_id).toBe(1);
+        expect(r.get('duna')?.stream_id).toBe(2);
+        expect(r.size).toBe(2);
+    });
+
+    it('custo com ~40 mil itens (~10 mil grupos de 4) cabe folgado num frame de memo', () => {
+        const itens = Array.from({ length: 40000 }, (_, i) => ({
+            name: `Filme ${Math.floor(i / 4)} ${['FHD', '4K [L]', 'HD', 'FHD [L] (2020)'][i % 4]}`,
+            stream_id: i,
+        }));
+        const t0 = performance.now();
+        const r = escolherRepresentantes(itens, 'subtitled', () => 0);
+        const ms = performance.now() - t0;
+        expect(r.size).toBe(10000);
+        expect(r.get('filme 7')?.stream_id).toBe(29); // 4K [L], a primeira legendada do grupo 7
+        expect(ms).toBeLessThan(1000);
+    });
+});
+
+describe('normalizarPreferenciaDeAudio', () => {
+    it('aceita os três valores e manda o resto para "none"', () => {
+        expect(normalizarPreferenciaDeAudio('dubbed')).toBe('dubbed');
+        expect(normalizarPreferenciaDeAudio('subtitled')).toBe('subtitled');
+        expect(normalizarPreferenciaDeAudio('none')).toBe('none');
+        for (const ruim of ['legendado', '', null, undefined, 3, {}]) {
+            expect(normalizarPreferenciaDeAudio(ruim)).toBe('none');
+        }
     });
 });
