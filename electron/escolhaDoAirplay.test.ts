@@ -30,7 +30,7 @@ const player = lerFonte('components', 'VideoPlayer', 'VideoPlayer.tsx')
 describe('escolha de aparelho AirPlay', () => {
     it('castToDevice devolve o sucesso ao chamador (igual ao do Chromecast)', () => {
         const corpo = hook.slice(hook.indexOf('const castToDevice'), hook.indexOf('const stopCasting'))
-        expect(corpo).toMatch(/castToDevice\s*=\s*async\s*\([^)]*\)\s*:\s*Promise<boolean>/)
+        expect(corpo).toMatch(/castToDevice\s*=\s*(?:useCallback\(\s*)?async\s*\([^)]*\)\s*:\s*Promise<boolean>/)
         expect(corpo).toMatch(/return\s+!!?result\.success/)
         expect(corpo).toMatch(/return\s+false/)
     })

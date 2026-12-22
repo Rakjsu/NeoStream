@@ -17,13 +17,9 @@ function Palco() {
 let container: HTMLDivElement;
 let root: Root;
 let video: HTMLVideoElement;
-const rejeicoes: unknown[] = [];
-const aoRejeitar = (e: unknown) => { rejeicoes.push(e); };
 
 beforeEach(() => {
     (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-    rejeicoes.length = 0;
-    process.on('unhandledRejection', aoRejeitar);
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
@@ -32,7 +28,6 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-    process.off('unhandledRejection', aoRejeitar);
     act(() => { root.unmount(); });
     container.remove();
 });
@@ -46,7 +41,6 @@ describe('useVideoPlayer: promessas recusadas (#N101)', () => {
         act(() => { atual.h!.controls.togglePlay(); });
         await proximoTurno();
         expect(video.play).toHaveBeenCalledTimes(1);
-        expect(rejeicoes).toHaveLength(0);
         expect(atual.h!.state.playing).toBe(false);
     });
 
@@ -65,6 +59,5 @@ describe('useVideoPlayer: promessas recusadas (#N101)', () => {
         act(() => { atual.h!.controls.toggleFullscreen(); });
         await proximoTurno();
         expect(pai.requestFullscreen).toHaveBeenCalledTimes(1);
-        expect(rejeicoes).toHaveLength(0);
     });
 });

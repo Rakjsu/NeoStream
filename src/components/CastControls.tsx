@@ -5,9 +5,8 @@
  */
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Pause, Square, Volume2, Tv, ListVideo, SkipBack, SkipForward, Subtitles, AudioLines } from 'lucide-react';
-import { castControls, type CastStatus } from '../hooks/useDLNA';
-import { chromecastControls } from '../hooks/useChromecast';
-import { airplayControls } from '../hooks/useAirPlay';
+import { castControls, chromecastControls, airplayControls } from '../services/castControls';
+import type { CastStatus } from '../types/cast';
 import { formatTime } from '../utils/videoHelpers';
 import { useLanguage } from '../services/languageService';
 
