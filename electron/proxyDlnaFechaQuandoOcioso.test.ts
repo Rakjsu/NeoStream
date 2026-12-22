@@ -2,6 +2,8 @@
  * O proxy de midia do DLNA (0.0.0.0) fecha quando nao ha mais cast (N134).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import fs from 'node:fs'
+import path from 'node:path'
 
 const estado = vi.hoisted(() => ({
     servidores: [] as { fechou: number }[],
@@ -64,5 +66,15 @@ describe('proxy DLNA ocioso', () => {
 
         await dlna.createLanProxyUrlFor('http://127.0.0.1:47000/c.m3u8', '192.168.0.42')
         expect(estado.servidores).toHaveLength(2)
+    })
+
+    it('so conta como ocioso sem sessao DLNA e sem remux ativo (guarda estrutural)', () => {
+        const fonte = fs.readFileSync(path.join(__dirname, 'dlnaHandlers.ts'), 'utf8')
+        const corpo = fonte.slice(fonte.indexOf('function proxyEstaOcioso')).split('\n}')[0]
+        expect(corpo).toContain('activeTranscodes.size === 0')
+        expect(corpo).toContain('castSession === null')
+        for (const mapa of ['proxyUrls', 'transcodeUrls', 'proxySubtitles', 'castSubtitles']) {
+            expect(corpo).toContain(mapa)
+        }
     })
 })
