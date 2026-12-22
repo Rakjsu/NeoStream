@@ -315,3 +315,132 @@ describe('dvrHandlers — ciclo de vida da gravação', () => {
         expect(avisosDeFim()).toHaveLength(0)
     })
 })
+
+describe('dvrHandlers — só http/https vai pro ffmpeg (#N066)', () => {
+    beforeEach(() => {
+        state.handlers.clear()
+        state.sends = []
+        state.procs = []
+        state.videosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-dvr-'))
+        setupDvrHandlers()
+    })
+    afterEach(() => {
+        fs.rmSync(state.videosDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })
+    })
+
+    it.each(['file:///C:/Windows/win.ini', 'concat:a.ts|b.ts', 'rtmp://host/app', ''])(
+        'dvr:start recusa %s sem abrir o ffmpeg',
+        async (url) => {
+            const r = await invoke('dvr:start', { url, channelName: 'X' }) as StartResult
+            expect(r.success).toBe(false)
+            expect(state.procs).toHaveLength(0)
+            expect(activeRecordingCount()).toBe(0)
+        },
+    )
+
+    it('clip:export recusa file: sem abrir o ffmpeg', async () => {
+        const r = await invoke('clip:export', { url: 'file:///C:/Windows/win.ini', start: 0, end: 10 }) as SimpleResult
+        expect(r.success).toBe(false)
+        expect(state.procs).toHaveLength(0)
+    })
+})
+
+describe('dvr:list-files — arquivo que some no meio (#N067)', () => {
+    beforeEach(() => {
+        state.handlers.clear()
+        state.videosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-dvr-'))
+        setupDvrHandlers()
+    })
+    afterEach(() => {
+        vi.restoreAllMocks()
+        fs.rmSync(state.videosDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })
+    })
+
+    it('um stat que falha tira só aquele arquivo da lista', async () => {
+        const pasta = path.join(state.videosDir, 'NeoStream', 'Gravacoes')
+        fs.mkdirSync(pasta, { recursive: true })
+        fs.writeFileSync(path.join(pasta, 'a.ts'), 'a')
+        fs.writeFileSync(path.join(pasta, 'sumiu.ts'), 'b')
+        fs.writeFileSync(path.join(pasta, 'c.mp4'), 'c')
+        const stat = fs.promises.stat.bind(fs.promises)
+        vi.spyOn(fs.promises, 'stat').mockImplementation(((p: fs.PathLike) => {
+            if (String(p).endsWith('sumiu.ts')) return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+            return stat(p)
+        }) as typeof fs.promises.stat)
+
+        const r = await invoke('dvr:list-files') as { success: boolean; files: { name: string }[] }
+        expect(r.success).toBe(true)
+        expect(r.files.map(f => f.name).sort()).toEqual(['a.ts', 'c.mp4'])
+    })
+})
+
+describe('dvr:convert-mp4 — duplo clique e falha (#N133)', () => {
+    let pasta = ''
+    beforeEach(() => {
+        state.handlers.clear()
+        state.sends = []
+        state.procs = []
+        state.videosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-dvr-'))
+        pasta = path.join(state.videosDir, 'NeoStream', 'Gravacoes')
+        fs.mkdirSync(pasta, { recursive: true })
+        setupDvrHandlers()
+    })
+    afterEach(() => {
+        fs.rmSync(state.videosDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })
+    })
+    const solta = () => new Promise(resolve => setImmediate(resolve))
+
+    it('2º clique durante a conversão não abre outro ffmpeg', async () => {
+        const ts = path.join(pasta, 'jogo.ts')
+        fs.writeFileSync(ts, 'video')
+        const primeira = invoke('dvr:convert-mp4', { path: ts }) as Promise<SimpleResult>
+        await solta()
+        expect(state.procs).toHaveLength(1)
+
+        const segunda = await invoke('dvr:convert-mp4', { path: ts }) as SimpleResult
+        expect(segunda.success).toBe(false)
+        expect(state.procs).toHaveLength(1)
+
+        state.procs[0].exitAndClose(0)
+        expect((await primeira).success).toBe(true)
+    })
+
+    it('falha apaga o .mp4 pela metade e mantém o .ts original', async () => {
+        const ts = path.join(pasta, 'jogo.ts')
+        const mp4 = path.join(pasta, 'jogo.mp4')
+        fs.writeFileSync(ts, 'video')
+        const r = invoke('dvr:convert-mp4', { path: ts }) as Promise<SimpleResult>
+        await solta()
+        fs.writeFileSync(mp4, 'pela metade')
+        state.procs[0].stderr.emit('data', Buffer.from('Invalid data found'))
+        state.procs[0].exitAndClose(1)
+
+        const res = await r
+        expect(res.success).toBe(false)
+        expect(res.error).toContain('Invalid data')
+        expect(fs.existsSync(mp4)).toBe(false)
+        expect(fs.readFileSync(ts, 'utf-8')).toBe('video')
+
+        // e a trava foi solta: dá pra tentar de novo
+        const outra = invoke('dvr:convert-mp4', { path: ts }) as Promise<SimpleResult>
+        await solta()
+        expect(state.procs).toHaveLength(2)
+        state.procs[1].exitAndClose(0)
+        expect((await outra).success).toBe(true)
+    })
+
+    it('ffmpeg que só emite exit (sem close) termina depois do grace', async () => {
+        const ts = path.join(pasta, 'jogo.ts')
+        fs.writeFileSync(ts, 'video')
+        vi.useFakeTimers()
+        try {
+            const r = invoke('dvr:convert-mp4', { path: ts }) as Promise<SimpleResult>
+            await vi.advanceTimersByTimeAsync(10)
+            state.procs[0].exitWithoutClose(0)
+            await vi.advanceTimersByTimeAsync(9_000)
+            expect((await r).success).toBe(true)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+})

@@ -5,8 +5,9 @@ import type { Readable, Writable } from 'stream'
 import path from 'path'
 import fs from 'fs'
 import log from './logger'
-import { recordingFilename, buildRecordingArgs, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, buildClipArgs, isHttpStreamUrl, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
 import { resolveFfmpegPath } from './ffmpegPath'
+import { runFfmpeg } from './runFfmpeg'
 import { getErrorMessage } from './errorMessage'
 import { isInside } from './downloadPaths'
 
@@ -33,6 +34,26 @@ const active = new Map<string, ActiveRecording>()
 // entrada ficaria "gravando" pra sempre. O grace dá esse tempo pro 'close'
 // chegar (o caminho normal) e finaliza de qualquer jeito se ele faltar.
 const EXIT_CLOSE_GRACE_MS = 8000
+
+// ffmpeg de curta duração (clipe, MP4, miniatura): ver runFfmpeg.ts.
+/** Remux de gravação de horas demora de verdade (e o passe final do +faststart reescreve o arquivo sem emitir progresso): só é falha se o ffmpeg ficar mudo por bastante tempo. */
+const CONVERT_STALL_MS = 10 * 60_000
+const CLIP_TOTAL_MS = 5 * 60_000
+const THUMBNAIL_TOTAL_MS = 30_000
+/** Pede ao ffmpeg avisos de progresso em stdout (o runFfmpeg usa como sinal de vida). */
+const FFMPEG_PROGRESS_ARGS = ['-progress', 'pipe:1', '-nostats']
+
+/** Arquivos que um ffmpeg curto está escrevendo agora (trava de duplo clique). */
+const outputsEmUso = new Set<string>()
+/** Miniaturas sendo geradas agora, por arquivo de saída. */
+const miniaturasEmCurso = new Map<string, Promise<void>>()
+/** Conversões em curso: o app fechando cancela todas. */
+const conversoes = new Set<AbortController>()
+
+/** Remove a saída parcial de um ffmpeg que falhou. NUNCA o arquivo de origem. */
+function apagarParcial(file: string) {
+    try { fs.rmSync(file, { force: true }) } catch { /* melhor esforço */ }
+}
 
 /**
  * Pede pro ffmpeg finalizar ('q' no stdin) sem derrubar o main process.
@@ -137,6 +158,7 @@ export function setupDvrHandlers() {
         try {
             const ffmpeg = resolveFfmpegPath()
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
+            if (!isHttpStreamUrl(data?.url)) return { success: false, error: 'URL inválida (só http/https)' }
             if (!data?.url || typeof data.start !== 'number' || typeof data.end !== 'number' || data.end <= data.start) {
                 return { success: false, error: 'intervalo inválido' }
             }
@@ -145,19 +167,17 @@ export function setupDvrHandlers() {
             const base = (data.title || 'clipe').replace(/[^\p{L}\p{N} _-]/gu, '').trim().slice(0, 40) || 'clipe'
             const stamp = new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19)
             const file = path.join(dir, `${base}-clip-${stamp}.mp4`)
-            const args = ['-ss', String(data.start), '-to', String(data.end), '-i', data.url, '-c', 'copy', '-movflags', '+faststart', '-y', file]
-            await new Promise<void>((resolve, reject) => {
-                const proc = spawn(ffmpeg, args, { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-                let errTail = ''
-                proc.stderr.on('data', (chunk: Buffer) => { errTail = (errTail + chunk.toString()).slice(-400) })
-                const timer = setTimeout(() => { proc.kill(); reject(new Error('timeout no corte do clipe')) }, 5 * 60_000)
-                proc.on('close', code => {
-                    clearTimeout(timer)
-                    if (code === 0) resolve()
-                    else reject(new Error(errTail.slice(-200) || `ffmpeg exit ${code}`))
-                })
-                proc.on('error', reject)
-            })
+            const args = buildClipArgs(data.url, data.start, data.end, file)
+            if (outputsEmUso.has(file)) return { success: false, error: 'corte já em andamento' }
+            outputsEmUso.add(file)
+            try {
+                await runFfmpeg(ffmpeg, [...FFMPEG_PROGRESS_ARGS, ...args], { totalMs: CLIP_TOTAL_MS })
+            } catch (erro) {
+                apagarParcial(file)
+                throw erro
+            } finally {
+                outputsEmUso.delete(file)
+            }
             log.info(`[DVR] Clip exported: ${file}`)
             return { success: true, file }
         } catch (error) {
@@ -170,6 +190,7 @@ export function setupDvrHandlers() {
             const ffmpeg = resolveFfmpegPath()
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
             if (!data?.url) return { success: false, error: 'URL do stream ausente' }
+            if (!isHttpStreamUrl(data.url)) return { success: false, error: 'URL do stream inválida (só http/https)' }
 
             const dir = recordingsDir()
             fs.mkdirSync(dir, { recursive: true })
@@ -306,13 +327,25 @@ export function setupDvrHandlers() {
             }
             const target = mp4PathFor(source)
             if (fs.existsSync(target)) return { success: false, error: 'já existe um .mp4 desta gravação' }
-            await new Promise<void>((resolve, reject) => {
-                const proc = spawn(ffmpeg, buildMp4RemuxArgs(source, target), { windowsHide: true, stdio: ['ignore', 'ignore', 'pipe'] })
-                let stderr = ''
-                proc.stderr?.on('data', (chunk: Buffer) => { stderr += chunk.toString() })
-                proc.on('close', code => code === 0 ? resolve() : reject(new Error(stderr.slice(0, 300) || `ffmpeg saiu com código ${code}`)))
-                proc.on('error', reject)
-            })
+            // Duplo clique em "converter": a 2ª chamada achava o .mp4 ainda inexistente,
+            // abria outro ffmpeg no MESMO destino e os dois se atropelavam.
+            if (outputsEmUso.has(target)) return { success: false, error: 'conversão já em andamento' }
+            outputsEmUso.add(target)
+            const cancelar = new AbortController()
+            conversoes.add(cancelar)
+            try {
+                await runFfmpeg(ffmpeg, [...FFMPEG_PROGRESS_ARGS, ...buildMp4RemuxArgs(source, target)], {
+                    stallMs: CONVERT_STALL_MS,
+                    signal: cancelar.signal,
+                })
+            } catch (erro) {
+                // O .ts original fica intacto; só o .mp4 pela metade sai.
+                apagarParcial(target)
+                throw erro
+            } finally {
+                outputsEmUso.delete(target)
+                conversoes.delete(cancelar)
+            }
             log.info(`[DVR] Remux concluído: ${target}`)
             return { success: true, path: target }
         } catch (err) {
@@ -332,11 +365,16 @@ export function setupDvrHandlers() {
             fs.mkdirSync(thumbsDir, { recursive: true })
             const thumb = path.join(thumbsDir, path.basename(source).replace(/\.(ts|mp4)$/i, '') + '.jpg')
             if (!fs.existsSync(thumb)) {
-                await new Promise<void>((resolve) => {
-                    const proc = spawn(ffmpeg, buildThumbnailArgs(source, thumb), { windowsHide: true, stdio: 'ignore' })
-                    proc.on('close', () => resolve())
-                    proc.on('error', () => resolve())
-                })
+                // Duas miniaturas do mesmo arquivo ao mesmo tempo gravariam no mesmo
+                // .jpg: a 2ª chamada espera a 1ª em vez de abrir outro ffmpeg.
+                let emCurso = miniaturasEmCurso.get(thumb)
+                if (!emCurso) {
+                    emCurso = runFfmpeg(ffmpeg, buildThumbnailArgs(source, thumb), { totalMs: THUMBNAIL_TOTAL_MS })
+                        .catch(() => apagarParcial(thumb)) // .jpg pela metade seria cacheado pra sempre
+                        .finally(() => { miniaturasEmCurso.delete(thumb) })
+                    miniaturasEmCurso.set(thumb, emCurso)
+                }
+                await emCurso
             }
             return fs.existsSync(thumb) ? { success: true, path: thumb } : { success: false }
         } catch {
@@ -419,11 +457,13 @@ export function setupDvrHandlers() {
             const dir = recordingsDir()
             fs.mkdirSync(dir, { recursive: true })
             const activeFiles = new Set(Array.from(active.values()).map(r => r.file))
-            const files = fs.readdirSync(dir)
-                .filter(name => /\.(ts|mp4)$/i.test(name))
-                .map(name => {
-                    const full = path.join(dir, name)
-                    const stat = fs.statSync(full)
+            // Um arquivo pode sumir entre o readdir e o stat (o usuário apagou, o
+            // antivírus levou): só ele fica de fora, a lista inteira não falha.
+            const nomes = (await fs.promises.readdir(dir)).filter(name => /\.(ts|mp4)$/i.test(name))
+            const itens = await Promise.all(nomes.map(async name => {
+                const full = path.join(dir, name)
+                try {
+                    const stat = await fs.promises.stat(full)
                     return {
                         name,
                         path: full,
@@ -431,7 +471,12 @@ export function setupDvrHandlers() {
                         mtimeMs: stat.mtimeMs,
                         recording: activeFiles.has(full),
                     }
-                })
+                } catch {
+                    return null
+                }
+            }))
+            const files = itens
+                .filter((f): f is NonNullable<typeof f> => f !== null)
                 .sort((a, b) => b.mtimeMs - a.mtimeMs)
             return { success: true, files }
         } catch (err) {
@@ -501,6 +546,11 @@ export function setupDvrHandlers() {
         for (const rec of pending) {
             rec.proc.once('close', () => { remaining -= 1; if (remaining === 0) resumeQuit() })
         }
+    })
+
+    // App fechando: conversões em curso são canceladas (o ffmpeg não vira órfão).
+    app.on('before-quit', () => {
+        for (const c of conversoes) c.abort()
     })
 
     log.info('[DVR] Handlers initialized')

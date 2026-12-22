@@ -15,6 +15,22 @@ export function recordingFilename(channelName: string, when: Date): string {
     return `${safe} - ${stamp}.ts`;
 }
 
+/**
+ * A URL que vai pro `-i` do ffmpeg é http(s)? O ffmpeg abre qualquer coisa que
+ * a URL disser (`file:`, `concat:`, `subfile:`...): uma URL vinda da lista ou do
+ * renderer podia ler um arquivo local e gravar o conteúdo na pasta de gravações.
+ */
+export function isHttpStreamUrl(url: unknown): url is string {
+    return typeof url === 'string' && /^https?:\/\//i.test(url.trim())
+}
+
+/**
+ * Protocolos que uma entrada de REDE pode usar (HLS dentro de http/https).
+ * Vai ANTES do `-i`: opção de entrada vale só pro `-i` que vem depois dela.
+ * Sem `file`, o playlist não consegue mandar o ffmpeg ler arquivo do disco.
+ */
+export const FFMPEG_NETWORK_INPUT_ARGS: readonly string[] = ['-protocol_whitelist', 'http,https,tcp,tls,crypto,hls']
+
 /** Timeout de leitura/escrita de rede do ffmpeg (µs). */
 export const RECORDING_RW_TIMEOUT_US = 30_000_000
 /** Sem avanço do relógio da gravação por tanto tempo = stream parado (ms). */
@@ -59,9 +75,24 @@ export function buildRecordingArgs(streamUrl: string, outFile: string): string[]
         // Conexão que fica aberta mas muda: sem isto o ffmpeg espera pra sempre.
         // Em microssegundos (30 s). Vale pra http/tcp de entrada.
         '-rw_timeout', String(RECORDING_RW_TIMEOUT_US),
+        ...FFMPEG_NETWORK_INPUT_ARGS,
         '-i', streamUrl,
         '-c', 'copy',
         '-f', 'mpegts',
+        '-y',
+        outFile,
+    ];
+}
+
+/** ffmpeg args do corte A-B de um VOD por cópia de stream (sem re-encode). */
+export function buildClipArgs(url: string, start: number, end: number, outFile: string): string[] {
+    return [
+        '-ss', String(start),
+        '-to', String(end),
+        ...FFMPEG_NETWORK_INPUT_ARGS,
+        '-i', url,
+        '-c', 'copy',
+        '-movflags', '+faststart',
         '-y',
         outFile,
     ];

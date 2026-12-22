@@ -25,9 +25,10 @@ import path from 'node:path'
 /** Quantos `spawn(` cada arquivo do main tem hoje, e por quê. */
 const SPAWNS: Record<string, number> = {
     'dlnaHandlers.ts': 1,  // remux pro cast (ffmpeg -c copy → mpegts)
-    'dvrHandlers.ts': 4,   // sonda, gravação, remux pra mp4, miniatura
+    'dvrHandlers.ts': 1,   // a gravação em si (clipe, remux e miniatura passam pelo runFfmpeg)
     'mpvDownloader.ts': 1, // tar -xf do pacote do mpv
     'mpvPlayer.ts': 2,     // `mpv --version` e o player em si
+    'runFfmpeg.ts': 1,     // ffmpeg curto: clipe, remux pra mp4, miniatura (com 'error' e windowsHide)
     'timeshiftHandlers.ts': 1, // buffer circular de 30 min
 }
 
