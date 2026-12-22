@@ -25,7 +25,7 @@ import {
     mergeCertAltNames,
     type StoredSelfSignedCert,
 } from './selfSignedCert'
-import { recordingsDir } from './dvrHandlers'
+import { recordingsDir, isRecordingFileActive } from './dvrHandlers'
 import { sanitizeGuide, buildGuideMessage, type GuideState } from './webRemoteGuide'
 import {
     buildHandshakeResponse,
@@ -86,7 +86,7 @@ import { dlnaStateFields } from './dlnaRemoteRouting'
 import { airplayRemoteControl, isAirplaySessionActive, getAirplayStatusSnapshot } from './airplayHandlers'
 import { airplayStateFields } from './airplayRemoteRouting'
 import { localRequestVerdict } from './localServerGuard'
-import { enviarArquivo } from './enviarArquivo'
+import { enviarArquivo, contentDispositionAnexo } from './enviarArquivo'
 
 interface WebRemoteConfig {
     enabled: boolean
@@ -1446,10 +1446,17 @@ function start(): Promise<void> {
                 res.end('not found')
                 return
             }
+            // Gravacao ainda em andamento: o ffmpeg escreve nela, entao o
+            // arquivo sairia truncado. 409 em vez de entregar um .ts quebrado.
+            if (isRecordingFileActive(file)) {
+                res.writeHead(409, { 'Content-Type': 'text/plain; charset=utf-8' })
+                res.end('recording in progress')
+                return
+            }
             enviarArquivo(file, res, {
                 'Content-Type': 'application/octet-stream',
                 'Content-Length': tamanho,
-                'Content-Disposition': `attachment; filename="${encodeURIComponent(name)}"`,
+                'Content-Disposition': contentDispositionAnexo(name),
                 'Cache-Control': 'no-store',
             })
             return

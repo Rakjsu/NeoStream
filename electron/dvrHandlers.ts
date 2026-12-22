@@ -77,6 +77,18 @@ function finalizeRecording(rec: ActiveRecording, code: number | null, extra?: { 
     broadcast('dvr:stopped', { id: rec.id, file: rec.file, seconds: rec.seconds, code, ...extra })
 }
 
+/**
+ * O arquivo e de uma gravacao em andamento? (o ffmpeg ainda escreve nele: servir
+ * seria entregar um .ts incompleto com Content-Length que cresce.)
+ */
+export function isRecordingFileActive(file: string): boolean {
+    const alvo = path.resolve(file)
+    for (const rec of active.values()) {
+        if (isSameRecordingFile(path.resolve(rec.file), alvo)) return true
+    }
+    return false
+}
+
 /** How many recordings are running right now (drives the tray hold-on-close). */
 export function activeRecordingCount(): number {
     return active.size
