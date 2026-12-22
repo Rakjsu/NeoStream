@@ -4,6 +4,7 @@ import { updateService } from '../services/updateService';
 import type { UpdateInfo, DownloadProgress } from '../types/update';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { useLanguage, languageService } from '../services/languageService';
+import './UpdateModal.css';
 
 interface UpdateModalProps {
     isOpen: boolean;
@@ -131,7 +132,7 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
                     boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
                     border: '1px solid rgba(255, 255, 255, 0.1)',
                     zIndex: 9999,
-                    animation: 'slideUp 0.3s ease'
+                    animation: 'updateModalSlideUp 0.3s ease'
                 }}
                 onClick={(e) => e.stopPropagation()}
             >
@@ -389,23 +390,6 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
                 </div>
             </div>
 
-            <style>{`
-                @keyframes fadeIn {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-
-                @keyframes slideUp {
-                    from {
-                        opacity: 0;
-                        transform: translate(-50%, -45%);
-                    }
-                    to {
-                        opacity: 1;
-                        transform: translate(-50%, -50%);
-                    }
-                }
-            `}</style>
         </>
     );
 }
