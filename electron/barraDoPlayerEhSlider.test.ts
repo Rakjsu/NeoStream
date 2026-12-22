@@ -24,6 +24,10 @@ describe('N144 — barra de progresso acessivel', () => {
         expect(corpo).toContain('e.preventDefault()');
         expect(corpo).toContain('controls.seek(alvo)');
         expect(src).toContain('onKeyDown: handleProgressKeyDown');
+        // Shift+seta (30 s) e do atalho global: a barra sai ANTES de segurar a tecla.
+        const saida = corpo.indexOf('if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;');
+        expect(saida).toBeGreaterThan(0);
+        expect(saida).toBeLessThan(corpo.indexOf('e.preventDefault()'));
     });
 
     it('MpvPlayerView: rotulo traduzido e sem aria-label fixo', () => {
