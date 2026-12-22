@@ -5,6 +5,7 @@ import openEpgArgentinaMappingsJson from '../data/epg-mappings/openepg-ar.json';
 import openEpgUSAMappingsJson from '../data/epg-mappings/openepg-usa.json';
 import openEpgBrazilMappingsJson from '../data/epg-mappings/openepg-br.json';
 import { getMergedMappings } from './epgMappingsService';
+import { decodeHtml } from '../utils/decodeHtml';
 // EPG Service - Simple and Clean
 // Uses times from mi.tv/meuguia.tv exactly as displayed (no timezone conversion)
 
@@ -544,11 +545,7 @@ export const epgService = {
         let match;
         while ((match = pattern.exec(html)) !== null) {
             const time = match[1];
-            let title = match[2]
-                .replace(/<[^>]+>/g, '')
-                .replace(/&amp;/g, '&')
-                .replace(/&nbsp;/g, ' ')
-                .replace(/&#\d+;/g, '')
+            let title = decodeHtml(match[2].replace(/<[^>]+>/g, ''))
                 .replace(/\s+/g, ' ')
                 .trim();
 
@@ -630,9 +627,7 @@ export const epgService = {
         let match;
         while ((match = pattern.exec(html)) !== null) {
             const time = match[1];
-            const title = match[2].trim()
-                .replace(/&amp;/g, '&')
-                .replace(/&nbsp;/g, ' ')
+            const title = decodeHtml(match[2].trim())
                 .replace(/\s+/g, ' ');
 
             if (title.length < 3) continue;
