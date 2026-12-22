@@ -330,6 +330,12 @@ export function LiveTV() {
         () => new Set(variantesLiberadas.map(stream => String(stream.stream_id))),
         [variantesLiberadas]
     );
+    /** Botões de qualidade da ficha; sobrando uma só, não há o que escolher. */
+    const qualidadesDaFicha = (channel: LiveStream): LiveStream[] => {
+        const liberadas = (variantsResult.variantsOf.get(String(channel.stream_id)) ?? [])
+            .filter(v => idsLiberados.has(String(v.stream_id)));
+        return liberadas.length > 1 ? liberadas : [];
+    };
 
     // Em erro a página não publica lista NENHUMA. O `return` da tela de erro
     // esconde a grade, mas hook não para em return: o efeito do guia continua
@@ -636,8 +642,7 @@ export function LiveTV() {
                     <LiveTvSelectedPanel
                         t={t}
                         selectedChannel={selectedChannel}
-                        qualityVariants={(variantsResult.variantsOf.get(String(selectedChannel.stream_id)) ?? [])
-                            .filter(v => idsLiberados.has(String(v.stream_id)))}
+                        qualityVariants={qualidadesDaFicha(selectedChannel)}
                         previewVideoRef={previewVideoRef}
                         currentProgram={currentProgram}
                         upcomingPrograms={upcomingPrograms}

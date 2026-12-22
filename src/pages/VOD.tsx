@@ -341,6 +341,9 @@ export function VOD() {
     // checagem (que pode esperar a TMDB) se ainda é o mesmo filme na tela.
     const tocandoRef = useRef<VODStream | null>(null);
     const fichaRef = useRef<VODStream | null>(null);
+    // Duas trocas pedidas durante a checagem: vale a ÚLTIMA, não a que
+    // responder primeiro.
+    const ultimaTroca = useRef(0);
     useEffect(() => {
         tocandoRef.current = playingMovie;
         fichaRef.current = selectedMovie;
@@ -764,10 +767,11 @@ export function VOD() {
                     // pela mesma checagem do clique no card.
                     allMovies={filmesDoPlayer}
                     onSwitchVersion={(newMovie, currentTime) => {
+                        const pedido = ++ultimaTroca.current;
                         void handleMovieClick(newMovie, liberado => {
                             // A checagem pode ir à TMDB: se o player fechou (ou
                             // mudou de filme) nesse meio-tempo, não reabre nada.
-                            if (tocandoRef.current !== playingMovie) return;
+                            if (pedido !== ultimaTroca.current || tocandoRef.current !== playingMovie) return;
                             // Switch to new movie version while maintaining playback time
                             setPipResumeTime(currentTime);
                             setPlayingMovie(liberado);
@@ -802,9 +806,11 @@ export function VOD() {
                         if (!version) return;
                         // Mesmo portão do card: a versão pode ser um título que
                         // ninguém classificou ainda, e o seletor não é atalho.
+                        const pedido = ++ultimaTroca.current;
                         void handleMovieClick(version, liberada => {
                             // Ficha fechada durante a checagem não reabre.
-                            if (fichaRef.current === selectedMovie) setSelectedMovie(liberada);
+                            if (pedido !== ultimaTroca.current || fichaRef.current !== selectedMovie) return;
+                            setSelectedMovie(liberada);
                         });
                     }}
                     onPlay={(_season, _episode, offlineUrl) => {

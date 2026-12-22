@@ -214,6 +214,22 @@ describe('perfil infantil: trocar de versão passa pela checagem do card', () =>
         expect(player.props!.resumeTime).toBe(42)
     })
 
+    it('duas trocas durante a checagem: vale a última pedida, não a que responde primeiro', async () => {
+        await montar()
+        await tocar(BETA)
+        const soltar: Record<string, () => void> = {}
+        vi.spyOn(indexedDBCache, 'getCachedMovie').mockImplementation((name: string) => new Promise(resolve => {
+            soltar[name] = () => resolve({ name, certification: 'L', genres: [], cachedAt: Date.now() })
+        }))
+        await act(async () => { player.props!.onSwitchVersion(filme(ALFA), 42) })
+        await act(async () => { player.props!.onSwitchVersion(filme(ALFA_LEG), 43) })
+        await act(async () => { soltar['Alfa'](); await new Promise(r => setTimeout(r, 0)) })
+        expect(tocando()).toBe('Beta')
+        await act(async () => { soltar['Alfa [L]'](); await new Promise(r => setTimeout(r, 0)) })
+        expect(tocando()).toBe('Alfa [L]')
+        expect(player.props!.resumeTime).toBe(43)
+    })
+
     it('fechar o player durante a checagem não o reabre', async () => {
         let soltar: () => void = () => undefined
         await montar()

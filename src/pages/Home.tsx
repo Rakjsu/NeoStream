@@ -542,6 +542,8 @@ export function Home() {
     // tocava. Mesmo julgamento das fileiras (renderContentSection); só é
     // montado com filme tocando.
     const filmeTocando = playingContent?.type === 'movie';
+    // Duas trocas pedidas durante a checagem: vale a última.
+    const ultimaTroca = useRef(0);
     const filmesDoPlayer = useMemo(
         () => (filmeTocando
             ? allMovies.filter(m => passaNoPortao(descreverItemDaHome(m, 'movie'))
@@ -789,7 +791,9 @@ export function Home() {
                         allMovies={filmesDoPlayer}
                         onSwitchVersion={playingContent.type === 'movie' ? (newMovie, currentTime) => {
                             const id = String(newMovie.stream_id);
+                            const pedido = ++ultimaTroca.current;
                             void handleContentClick(id, 'movie', newMovie.name, '', undefined, () => {
+                                if (pedido !== ultimaTroca.current) return;
                                 // A checagem pode esperar a TMDB: player fechado
                                 // (ou em outro título) nesse meio-tempo não reabre.
                                 setPlayingContent(atual => (atual === playingContent

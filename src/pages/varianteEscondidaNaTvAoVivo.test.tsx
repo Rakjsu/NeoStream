@@ -44,13 +44,15 @@ const CATEGORIAS = [
     { category_id: '1', category_name: 'Infantil', parent_id: 0 },
     { category_id: '2', category_name: 'Adultos', parent_id: 0 },
 ]
-const FHD = 11, HD = 12, SD = 13, OUTRO = 14, ADULTO = 15
+const FHD = 11, HD = 12, SD = 13, OUTRO = 14, ADULTO = 15, UNICO = 16
 const ITENS: Array<[number, string, string]> = [
     [FHD, 'Desenho [FHD]', '1'],
     [HD, 'Desenho [HD]', '2'], // a mesma "marca", numa categoria que o filtro esconde
     [SD, 'Desenho [SD]', '1'],
     [OUTRO, 'Outro Canal', '1'],
     [ADULTO, 'Canal Noite', '2'],
+    [UNICO, 'Filmes [FHD]', '1'],
+    [17, 'Filmes [HD]', '2'],
 ]
 const CANAIS = ITENS.map(([id, name, cat], i) => ({
     num: i + 1, name, stream_type: 'live', stream_id: id, stream_icon: '', epg_channel_id: '',
@@ -96,11 +98,11 @@ async function tocar(id: number) {
     await esperar(() => player.variantes !== null, 'o player abrir')
 }
 
-async function abrirFichaDoCanal(nome: string) {
+async function abrirFichaDoCanal(nome: string, comQualidades = true) {
     const rotulo = Array.from(container!.querySelectorAll('.channels-grid *'))
         .find(el => el.children.length === 0 && el.textContent === nome) as HTMLElement
     await act(async () => { rotulo.click() })
-    await esperar(() => qualidadesDaFicha().length > 0, 'os botões de qualidade aparecerem')
+    if (comQualidades) await esperar(() => qualidadesDaFicha().length > 0, 'os botões de qualidade aparecerem')
 }
 
 beforeEach(() => {
@@ -137,6 +139,16 @@ describe('TV ao vivo: variante escondida pelo filtro', () => {
         expect(qualidadesDaFicha()).toEqual(['Desenho [FHD]', 'Desenho [SD]'])
         await tocar(FHD)
         expect(player.variantes).toEqual([FHD, SD])
+    })
+
+    it('infantil: sobrando uma qualidade só, a ficha não mostra botão de qualidade', async () => {
+        semear(true)
+        await montar()
+        await esperar(() => !texto().includes('Canal Noite'), 'o filtro chegar')
+        const antes = botoes().length
+        await abrirFichaDoCanal('Filmes [FHD]', false)
+        await esperar(() => botoes().length > antes, 'a ficha abrir')
+        expect(botoes().filter(b => (b.getAttribute('title') ?? '').startsWith('Filmes ['))).toHaveLength(0)
     })
 
     it('infantil com 👶 no card: as outras qualidades DELE continuam, menos a escondida', async () => {
