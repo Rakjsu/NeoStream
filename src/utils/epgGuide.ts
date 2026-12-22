@@ -78,8 +78,27 @@ export interface ProgramSearchResult {
     startMs: number;
 }
 
+const LIMITE_TITULOS_DOBRADOS = 20000;
+const titulosDobrados = new Map<string, string>();
+
+/** minuscula e sem acento; so muda letras acentuadas, o resto (pontuacao, outros alfabetos) fica. */
+function dobrarTexto(texto: string): string {
+    return texto.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+}
+
+/** Igual a dobrarTexto, com cache por titulo: o mesmo titulo se repete a cada tecla digitada. */
+function tituloDobrado(titulo: string): string {
+    let dobrado = titulosDobrados.get(titulo);
+    if (dobrado === undefined) {
+        dobrado = dobrarTexto(titulo);
+        if (titulosDobrados.size >= LIMITE_TITULOS_DOBRADOS) titulosDobrados.clear();
+        titulosDobrados.set(titulo, dobrado);
+    }
+    return dobrado;
+}
+
 /**
- * Case-insensitive title search across already-loaded EPG data.
+ * Case- and accent-insensitive title search across already-loaded EPG data.
  * Results are sorted by start time and capped at `limit`.
  */
 export function searchPrograms(
@@ -87,12 +106,12 @@ export function searchPrograms(
     query: string,
     limit: number = 12
 ): ProgramSearchResult[] {
-    const q = query.trim().toLowerCase();
+    const q = dobrarTexto(query.trim());
     if (!q) return [];
     const results: ProgramSearchResult[] = [];
     for (const [channelKey, programs] of entries) {
         for (const program of programs) {
-            if (!program.title || !program.title.toLowerCase().includes(q)) continue;
+            if (!program.title || !tituloDobrado(program.title).includes(q)) continue;
             const startMs = Date.parse(program.start);
             if (Number.isNaN(startMs)) continue;
             results.push({ channelKey, title: program.title, start: program.start, startMs });

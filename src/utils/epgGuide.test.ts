@@ -176,6 +176,16 @@ describe('searchPrograms', () => {
         expect(results[1].title).toBe('Jornal Nacional');
     });
 
+    it('ignora acento na busca, nos dois sentidos', () => {
+        expect(searchPrograms(entries, 'cinéma')).toHaveLength(1);
+        expect(searchPrograms(entries, 'novela das nove')).toHaveLength(1);
+        const acentuado: Array<[string, { title: string; start: string; end: string }[]]> = [
+            ['Globo', [{ title: 'Informação Já', start: iso(10), end: iso(20) }]]
+        ];
+        expect(searchPrograms(acentuado, 'informacao')).toHaveLength(1);
+        expect(searchPrograms(acentuado, 'INFORMAÇÃO')).toHaveLength(1);
+    });
+
     it('returns empty for blank queries and respects the limit', () => {
         expect(searchPrograms(entries, '   ')).toEqual([]);
         expect(searchPrograms(entries, 'a', 1)).toHaveLength(1);
