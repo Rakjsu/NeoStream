@@ -14,7 +14,7 @@
  * invalidação — `playlistService.reloadIntoDashboard` recarrega o renderer
  * inteiro, e o módulo morre junto.
  */
-import { normalizeTitle } from './personSearchHelpers';
+import { normalizarTituloDoProvedor } from './personSearchHelpers';
 import { CATALOG_REFRESH_EVENT } from './catalogRefreshService';
 
 export interface CatalogTitleIndex { vod: Map<string, string>; series: Map<string, string>; }
@@ -40,7 +40,7 @@ function montarIndice(linhas: LinhaDoCatalogo[] | undefined, campo: 'stream_id' 
     for (const linha of linhas ?? []) {
         const id = linha[campo];
         if (id === undefined || !linha.name) continue;
-        const chave = normalizeTitle(linha.name);
+        const chave = normalizarTituloDoProvedor(linha.name);
         // Provedor repete o mesmo filme com sufixos ([DUB], 4K…): o primeiro id
         // vence, que é o que a ficha já fazia.
         if (chave && !index.has(chave)) index.set(chave, String(id));

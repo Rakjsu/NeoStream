@@ -5,7 +5,7 @@ import { fuzzyIncludes, matchesFilters, qualityBadgeOf, matchesDuration, type Du
 import { getMovieBaseName, getVersionTag, groupByBaseName } from '../services/movieVersionService';
 import { proximoDaFila } from '../services/proximoDaFila';
 import { fetchTraktWatchedMovies } from '../services/traktService';
-import { normalizeTitle } from '../services/personSearchHelpers';
+import { normalizarTituloDoProvedor } from '../services/personSearchHelpers';
 import { compareCatalogItems, type CatalogSort } from '../utils/catalogSort';
 import { fetchMovieDetails, searchMovieByName, type TMDBMovieDetails, getBackdropUrl } from '../services/tmdb';
 import { watchLaterService } from '../services/watchLater';
@@ -322,7 +322,7 @@ export function VOD() {
         }
         let cancelled = false;
         void fetchTraktWatchedMovies().then(titles => {
-            if (!cancelled && titles.length > 0) setTraktWatchedTitles(new Set(titles.map(normalizeTitle)));
+            if (!cancelled && titles.length > 0) setTraktWatchedTitles(new Set(titles.map(normalizarTituloDoProvedor)));
         });
         return () => { cancelled = true; };
     }, [hideWatched]);
@@ -355,7 +355,7 @@ export function VOD() {
         const visivel = criarFiltroDeVisibilidade();
         return sortedStreams.filter(stream => {
             const matchesSearch = fuzzyIncludes(stream.name, searchQuery);
-            if (hideWatched && selectedCategory !== 'WATCHED' && traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizeTitle(stream.name))) {
+            if (hideWatched && selectedCategory !== 'WATCHED' && traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizarTituloDoProvedor(stream.name))) {
                 return false;
             }
             if (hideWatched && selectedCategory !== 'WATCHED' && watchedIds.has(stream.stream_id.toString())) {
@@ -401,7 +401,7 @@ export function VOD() {
                 const versions = versionsByBase.get(base) ?? [];
                 const anyWatched = versions.some(v =>
                     watchedIds.has(v.stream_id.toString()) ||
-                    (traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizeTitle(v.name))));
+                    (traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizarTituloDoProvedor(v.name))));
                 if (anyWatched) continue;
             }
             out.push(stream);

@@ -10,6 +10,8 @@
  * Regra nova entra AQUI; quem filtra chama daqui.
  */
 
+import { normalizarChaveDeTitulo } from '../utils/textNormalize';
+
 export const BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'terror', 'horror', 'erotic', 'erótico'];
 
 /** Pure rule: does this category name match the blocked keyword list? */
@@ -62,7 +64,29 @@ export function toCategoryIds(value: unknown): string[] {
 
 /** Chave de comparação de título usada pelos caches de classificação. */
 export function normalizeContentName(name: string | number | null | undefined): string {
+    return normalizarChaveDeTitulo(name);
+}
+
+/**
+ * Chave ANTIGA (ate a v4.52): so a-z e 0-9, sem tirar o acento antes — "Café"
+ * virava "caf" e um titulo sem letra latina virava vazio, misturando titulos
+ * diferentes (N135). Continua sendo CONSULTADA para ler o que foi gravado
+ * antes (ocultos e classificacoes em cache seguem valendo); nunca gravada.
+ */
+export function legacyContentKey(name: string | number | null | undefined): string {
     return String(name ?? '').toLowerCase().trim().replace(/[^a-z0-9\s]/gi, '').replace(/\s+/g, ' ');
+}
+
+/**
+ * Chaves sob as quais o titulo pode estar guardado: a nova e, se diferente e
+ * nao vazia, a antiga. A antiga vazia (titulo sem letra latina) e lixo
+ * misturado de varios titulos, entao nao entra.
+ */
+export function contentKeysOf(name: string | number | null | undefined): string[] {
+    const texto = String(name ?? '');
+    const nova = normalizeContentName(texto);
+    const antiga = legacyContentKey(texto);
+    return antiga !== '' && antiga !== nova ? [nova, antiga] : [nova];
 }
 
 export interface ItemVisibilityInput {
@@ -97,11 +121,11 @@ export function criarFiltroDeItens(
     const parentalValendo = isParentalActive(base.state);
     const infantil = base.state.isKidsProfile;
     const bloqueadas = base.blockedCategoryIds;
-    const nomesNormalizados = new Map<string, string>();
-    const normalizar = (nome: string): string => {
+    const nomesNormalizados = new Map<string, string[]>();
+    const normalizar = (nome: string): string[] => {
         let n = nomesNormalizados.get(nome);
         if (n === undefined) {
-            n = normalizeContentName(nome);
+            n = contentKeysOf(nome);
             nomesNormalizados.set(nome, n);
         }
         return n;
@@ -111,14 +135,17 @@ export function criarFiltroDeItens(
         if (bloqueadas.size > 0 && categoryIds.some(id => bloqueadas.has(id))) return false;
         if (!parentalValendo && !infantil) return true;
 
-        const normalized = normalizar(name);
+        // Chave nova e antiga: o que foi gravado antes da N135 continua valendo.
+        const chaves = normalizar(name);
 
         if (parentalValendo) {
-            const rating = base.cachedRatings.get(normalized);
-            if (rating && base.isRatingBlocked(rating)) return false;
+            for (const chave of chaves) {
+                const rating = base.cachedRatings.get(chave);
+                if (rating && base.isRatingBlocked(rating)) return false;
+            }
         }
 
-        if (infantil && base.hiddenNames.has(normalized)) return false;
+        if (infantil && chaves.some(chave => base.hiddenNames.has(chave))) return false;
 
         return true;
     };

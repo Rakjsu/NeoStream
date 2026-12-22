@@ -3,12 +3,11 @@
  * (sujos) do catálogo do provedor. Puro e testável.
  */
 
+import { normalizarBase } from '../utils/textNormalize';
+
 /** Normaliza pra comparação: minúsculas, sem acentos, sem tags [..]/(..), só alfanumérico. */
-export function normalizeTitle(raw: string): string {
-    return raw
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[̀-ͯ]/g, '')
+export function normalizarTituloDoProvedor(raw: string): string {
+    return normalizarBase(raw)
         .replace(/\[[^\]]*\]|\([^)]*\)/g, ' ')
         .replace(/[^a-z0-9]+/g, ' ')
         .trim();
@@ -23,11 +22,11 @@ export function matchCatalogByTitles<T extends { name: string }>(
     titles: string[],
     limit = 12
 ): T[] {
-    const wanted = new Set(titles.map(normalizeTitle).filter(t => t.length >= 3));
+    const wanted = new Set(titles.map(normalizarTituloDoProvedor).filter(t => t.length >= 3));
     if (wanted.size === 0) return [];
     const out: T[] = [];
     for (const item of items) {
-        const norm = normalizeTitle(item.name);
+        const norm = normalizarTituloDoProvedor(item.name);
         if (!norm) continue;
         if (wanted.has(norm)) {
             out.push(item);
@@ -115,7 +114,7 @@ export function resolveCatalogIds(
     const ids: (string | undefined)[] = procurados.map(() => undefined);
     const pendentes = new Map<string, number[]>();
     procurados.forEach((p, i) => {
-        const norm = normalizeTitle(p.title);
+        const norm = normalizarTituloDoProvedor(p.title);
         if (!norm) return;
         const exato = index.get(norm);
         if (exato !== undefined) { ids[i] = exato; return; }

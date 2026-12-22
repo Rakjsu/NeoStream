@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { favoredCategoryIds, spinRoulette } from './rouletteService';
 import { findDepartures, dismissDepartures } from './catalogDeparturesService';
-import { normalizeTitle, matchCatalogByTitles } from './personSearchHelpers';
+import { normalizarTituloDoProvedor, matchCatalogByTitles } from './personSearchHelpers';
 
 describe('rouletteService', () => {
     it('favoredCategoryIds prioriza categorias repetidas', () => {
@@ -45,9 +45,9 @@ describe('catalogDeparturesService', () => {
 });
 
 describe('personSearchHelpers', () => {
-    it('normalizeTitle limpa acentos, tags e pontuação', () => {
-        expect(normalizeTitle('Cidade de Deus (2002) [L]')).toBe('cidade de deus');
-        expect(normalizeTitle('Ação & Reação!')).toBe('acao reacao');
+    it('normalizarTituloDoProvedor limpa acentos, tags e pontuação', () => {
+        expect(normalizarTituloDoProvedor('Cidade de Deus (2002) [L]')).toBe('cidade de deus');
+        expect(normalizarTituloDoProvedor('Ação & Reação!')).toBe('acao reacao');
     });
 
     it('matchCatalogByTitles casa igualdade e prefixo com separador', () => {

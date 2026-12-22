@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest';
-import { normalizeTitle, resolveCatalogIds, sobraEhRuidoDoProvedor } from './personSearchHelpers';
+import { normalizarTituloDoProvedor, resolveCatalogIds, sobraEhRuidoDoProvedor } from './personSearchHelpers';
 
 /**
  * 🔗 Casador da ficha (#D169): título TMDB → id do catálogo, tolerando o nome
  * sujo do provedor sem abrir a obra errada.
  *
  * O índice aqui é montado como o real (`catalogTitleIndex`): chave =
- * normalizeTitle(nome do provedor), o primeiro id vence.
+ * normalizarTituloDoProvedor(nome do provedor), o primeiro id vence.
  */
 function indice(linhas: [string, string][]): Map<string, string> {
     const m = new Map<string, string>();
     for (const [nome, id] of linhas) {
-        const chave = normalizeTitle(nome);
+        const chave = normalizarTituloDoProvedor(nome);
         if (chave && !m.has(chave)) m.set(chave, id);
     }
     return m;
@@ -118,7 +118,7 @@ describe('resolveCatalogIds', () => {
     it('índice que ganha títulos depois de consultado é relido (a ordenação não fica velha)', () => {
         const idx = indice([['Duna', '1']]);
         expect(resolveCatalogIds(idx, [{ title: 'Oppenheimer' }])).toEqual([undefined]);
-        idx.set(normalizeTitle('Oppenheimer 2023 Dublado'), '9');
+        idx.set(normalizarTituloDoProvedor('Oppenheimer 2023 Dublado'), '9');
         expect(resolveCatalogIds(idx, [{ title: 'Oppenheimer' }])).toEqual(['9']);
     });
 

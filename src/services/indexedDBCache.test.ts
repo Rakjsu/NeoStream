@@ -47,8 +47,8 @@ describe('indexedDBCache', () => {
         expect(await indexedDBCache.isItemHidden('movie', 'filme adulto')).toBe(true);
         expect(await indexedDBCache.isItemHidden('series', 'Filme Adulto')).toBe(false);
         expect(await indexedDBCache.getHiddenItems('movie')).toEqual(['filme adulto']);
-        // A normalização descarta caracteres não a-z0-9 (acentos inclusos).
-        expect(await indexedDBCache.getHiddenItems('series')).toEqual(['srie adulta']);
+        // A normalização tira só a marca do acento (N135): "Série" vira "serie".
+        expect(await indexedDBCache.getHiddenItems('series')).toEqual(['serie adulta']);
     });
 
     it('cleanupExpired varre os dois stores e conta as remoções', async () => {
@@ -63,7 +63,7 @@ describe('indexedDBCache', () => {
         expect(removed).toBe(2);
         expect((await indexedDBCache.getAllCachedMovies()).has('filme novo')).toBe(true);
         expect((await indexedDBCache.getAllCachedMovies()).has('filme velho')).toBe(false);
-        expect((await indexedDBCache.getAllCachedSeries()).has('srie nova')).toBe(true);
+        expect((await indexedDBCache.getAllCachedSeries()).has('serie nova')).toBe(true);
     });
 
     it('getAllCachedMovies devolve o mapa nome→certificação das entradas frescas', async () => {

@@ -70,7 +70,7 @@ describe('chave de nome do portão infantil tem dono único (contentGate)', () =
         await indexedDBCache.setCacheSeries('Série Tal', '16', []);
 
         const mapa = await indexedDBCache.getAllCachedSeries();
-        expect([...mapa.keys()]).toEqual(['dono:srie tal']);
+        expect([...mapa.keys()]).toEqual(['dono:serie tal']);
         expect((await indexedDBCache.getCachedSeries('série tal'))?.certification).toBe('16');
     });
 

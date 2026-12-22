@@ -12,6 +12,7 @@ import {
     criarFiltroDeItens,
     isItemVisibleUnderGate,
     normalizeContentName,
+    contentKeysOf,
     shouldBlockAdultCategories,
 } from '../services/contentGate';
 import { useFlashMessage } from './useFlashMessage';
@@ -171,7 +172,7 @@ export function useContentFiltering<T>({
         const normalizedName = normalizeName(name);
 
         // Check if already hidden for Kids profile
-        if (isKidsProfile && hiddenItems.has(normalizedName)) {
+        if (isKidsProfile && contentKeysOf(name).some(chave => hiddenItems.has(chave))) {
             return;
         }
 
