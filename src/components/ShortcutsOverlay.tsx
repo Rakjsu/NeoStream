@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../services/languageService';
 import { keymapService, type PlayerAction } from '../services/keymapService';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 /**
  * Keyboard shortcuts cheatsheet: "?" opens it anywhere in the dashboard
@@ -27,6 +28,8 @@ export function ShortcutsOverlay() {
     const [feedback, setFeedback] = useState<string | null>(null);
     const [letters, setLetters] = useState(() => keymapService.getLetters());
     const { t } = useLanguage();
+    // So a trava do Tab e a devolucao do foco: o Esc ja e tratado abaixo.
+    const { containerRef: painelRef } = useDialogA11y({ aberto: open });
 
     useEffect(() => {
         const refresh = () => setLetters(keymapService.getLetters());
@@ -154,6 +157,7 @@ export function ShortcutsOverlay() {
             }}
         >
             <div
+                ref={painelRef}
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"

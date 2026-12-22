@@ -16,6 +16,7 @@ import {
 import { searchConfigService, type SearchConfig } from '../services/searchConfigService';
 import { searchPersonCredits } from '../services/tmdb';
 import { hasTmdbApiKey } from '../services/tmdbKey';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 import { matchCatalogByTitles } from '../services/personSearchHelpers';
 
 /**
@@ -263,6 +264,8 @@ export function GlobalSearch() {
     const navigate = useNavigate();
     const { t } = useLanguage();
     const [open, setOpen] = useState(false);
+    // So a trava do Tab e a devolucao do foco: o Esc ja e tratado abaixo.
+    const { containerRef: painelRef } = useDialogA11y({ aberto: open });
     const [inputValue, setInputValue] = useState('');
     const [query, setQuery] = useState('');
     const [data, setData] = useState<SearchData | null>(sessionCache);
@@ -577,6 +580,7 @@ export function GlobalSearch() {
             <div className="gsearch-overlay" onClick={close}>
                 <div
                     className="gsearch-panel"
+                    ref={painelRef}
                     role="dialog"
                     aria-modal="true"
                     onClick={e => e.stopPropagation()}
