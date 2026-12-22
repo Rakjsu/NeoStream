@@ -1,5 +1,5 @@
 import { HashRouter, Routes, Route, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { getAutoKidsHours, isHourWithinWindow } from './services/watchLimitsService';
+import { entrarNoInfantilPorHorario } from './services/infantilPorHorario';
 import { catalogRefreshService } from './services/catalogRefreshService';
 import { tvModeService } from './services/tvModeService';
 import { collectBackup, sanitizeBackupPlaylists, sanitizeBackupOpenSubtitles, toBackupPlaylist, toPlaylistImport, type BackupPlaylist, type MainPlaylistPayload, type OpenSubtitlesCreds } from './services/backupService';
@@ -301,11 +301,7 @@ function App() {
 
       // 👶 Auto-kids por horário: dentro da janela, o boot cai direto no
       // primeiro perfil infantil (configurado no Controle Parental).
-      const autoKids = getAutoKidsHours();
-      if (autoKids && isHourWithinWindow(new Date().getHours(), autoKids)) {
-          const kidsProfile = profileService.getAllProfiles().find(p => p.isKids);
-          if (kidsProfile) profileService.setActiveProfile(kidsProfile.id);
-      }
+      entrarNoInfantilPorHorario();
 
       // Check if there's an active profile
       const activeProfile = profileService.getActiveProfile();
