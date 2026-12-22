@@ -5,7 +5,7 @@ import type { Readable, Writable } from 'stream'
 import path from 'path'
 import fs from 'fs'
 import log from './logger'
-import { recordingFilename, buildRecordingArgs, buildClipArgs, isHttpStreamUrl, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, buildClipArgs, isHttpStreamUrl, isRecordableStreamUrl, parseFfmpegTime, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_CHECK_MS } from './dvrProtocol'
 import { resolveFfmpegPath } from './ffmpegPath'
 import { runFfmpeg } from './runFfmpeg'
 import { getErrorMessage } from './errorMessage'
@@ -195,7 +195,7 @@ export function setupDvrHandlers() {
             const ffmpeg = resolveFfmpegPath()
             if (!ffmpeg) return { success: false, error: 'ffmpeg indisponível' }
             if (!data?.url) return { success: false, error: 'URL do stream ausente' }
-            if (!isHttpStreamUrl(data.url)) return { success: false, error: 'URL do stream inválida (só http/https)' }
+            if (!isRecordableStreamUrl(data.url)) return { success: false, error: 'URL do stream inválida (só http, https, rtmp, rtsp ou udp)' }
 
             const dir = recordingsDir()
             fs.mkdirSync(dir, { recursive: true })

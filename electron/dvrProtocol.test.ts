@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { recordingFilename, buildRecordingArgs, parseFfmpegTime, formatRecDuration, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_MS, isHttpStreamUrl, buildClipArgs } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, parseFfmpegTime, formatRecDuration, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_MS, isHttpStreamUrl, isRecordableStreamUrl, buildClipArgs } from './dvrProtocol'
 
 describe('recordingFilename', () => {
     it('keeps the channel name and stamps date/time', () => {
@@ -132,6 +132,51 @@ describe('uniqueRecordingFile', () => {
     it('acrescenta (2), (3) antes da extensão', () => {
         const taken = new Set(['/r/a.ts', '/r/a (2).ts'])
         expect(uniqueRecordingFile('/r/a.ts', c => taken.has(c))).toBe('/r/a (3).ts')
+    })
+})
+
+describe('gravação de rtmp, rtsp e udp', () => {
+    /** Tudo que vem antes do `-i`, sem o `-hide_banner -loglevel info`. */
+    const entrada = (url: string) => {
+        const args = buildRecordingArgs(url, 'o.ts')
+        return args.slice(args.indexOf('info') + 1, args.indexOf('-i'))
+    }
+    const lista = (url: string) => {
+        const e = entrada(url)
+        return e[e.indexOf('-protocol_whitelist') + 1].split(',')
+    }
+
+    it('isRecordableStreamUrl aceita os tipos de transmissão e nada que leia o disco', () => {
+        for (const u of ['http://h/1.m3u8', 'HTTPS://h/1', 'rtmp://h/a/b', 'rtmps://h/a', 'rtsp://h:554/x', 'RTSPS://h/x', 'udp://@239.0.0.1:1234']) {
+            expect(isRecordableStreamUrl(u)).toBe(true)
+        }
+        for (const u of ['file:///C:/x', 'concat:a|b', 'subfile:,,x', 'data:x', 'rtmp:/h', 'xrtmp://h', 'C:\\x.ts', '', undefined, 5]) {
+            expect(isRecordableStreamUrl(u)).toBe(false)
+        }
+    })
+
+    // O ffmpeg sai na hora com "Option reconnect not found" (e, no rtsp,
+    // "Option rw_timeout not found"): conferido com o binário e transmissões locais.
+    it.each(['rtmp://h/a', 'rtmps://h/a', 'rtsp://h/a', 'rtsps://h/a', 'udp://1.2.3.4:1'])('%s não leva opção que só existe em http', (url) => {
+        expect(entrada(url).some(a => a.startsWith('-reconnect'))).toBe(false)
+        expect(entrada(url).includes('-rw_timeout')).toBe(!url.startsWith('rtsp'))
+        expect(entrada(url).includes('-timeout')).toBe(url.startsWith('rtsp'))
+    })
+
+    it('cada tipo libera só o que usa por baixo, nunca o disco', () => {
+        expect(lista('udp://1.2.3.4:1')).toEqual(['udp'])
+        expect(lista('rtsp://h/a')).toEqual(expect.arrayContaining(['rtp', 'udp', 'tcp']))
+        expect(lista('rtmps://h/a')).toEqual(expect.arrayContaining(['rtmps', 'tls', 'tcp']))
+        for (const url of ['http://h/1', 'rtmp://h/a', 'rtsp://h/a', 'udp://1.2.3.4:1']) {
+            for (const p of ['file', 'concat', 'subfile', 'data', 'pipe']) expect(lista(url)).not.toContain(p)
+        }
+    })
+
+    it('http continua com as mesmas opções de sempre', () => {
+        expect(entrada('http://h/1.m3u8')).toEqual([
+            '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '10',
+            '-rw_timeout', '30000000', '-protocol_whitelist', 'http,https,tcp,tls,crypto,hls',
+        ])
     })
 })
 

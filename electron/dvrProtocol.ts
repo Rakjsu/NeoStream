@@ -31,6 +31,24 @@ export function isHttpStreamUrl(url: unknown): url is string {
  */
 export const FFMPEG_NETWORK_INPUT_ARGS: readonly string[] = ['-protocol_whitelist', 'http,https,tcp,tls,crypto,hls']
 
+/** Tipos de transmissão que a gravação aceita (o clipe segue só com http/https). */
+type TipoDeEntrada = 'http' | 'rtmp' | 'rtsp' | 'udp'
+
+function tipoDeEntrada(url: unknown): TipoDeEntrada | null {
+    if (typeof url !== 'string') return null
+    const esquema = /^(https?|rtmps?|rtsps?|udp):\/\//i.exec(url.trim())?.[1].toLowerCase()
+    if (!esquema) return null
+    return esquema === 'udp' ? 'udp' : esquema.replace(/s$/, '') as TipoDeEntrada
+}
+
+/**
+ * Dá para gravar esta URL? Além de http(s), os tipos que uma lista M3U traz:
+ * rtmp, rtsp e udp. Nada que leia o disco (`file:`, `concat:`, `subfile:`...).
+ */
+export function isRecordableStreamUrl(url: unknown): url is string {
+    return tipoDeEntrada(url) !== null
+}
+
 /** Timeout de leitura/escrita de rede do ffmpeg (µs). */
 export const RECORDING_RW_TIMEOUT_US = 30_000_000
 /** Sem avanço do relógio da gravação por tanto tempo = stream parado (ms). */
@@ -61,6 +79,34 @@ export function uniqueRecordingFile(file: string, taken: (candidate: string) => 
 }
 
 /**
+ * Opções de entrada por tipo de transmissão. Cada uma só existe no protocolo
+ * dela: `-reconnect` numa entrada que não é http faz o ffmpeg sair na hora com
+ * "Option reconnect not found", e no rtsp o prazo se chama `-timeout`. As listas
+ * de protocolos dão a cada tipo só o que ele usa por baixo, sem acesso ao disco.
+ */
+function opcoesDeEntrada(url: string): string[] {
+    // Conexão que fica aberta mas muda: sem isto o ffmpeg espera pra sempre.
+    // Em microssegundos (30 s).
+    const prazo = String(RECORDING_RW_TIMEOUT_US)
+    switch (tipoDeEntrada(url)) {
+        case 'rtmp':
+            return ['-rw_timeout', prazo, '-protocol_whitelist', 'rtmp,rtmps,tcp,tls,crypto']
+        case 'rtsp':
+            return ['-timeout', prazo, '-protocol_whitelist', 'rtp,udp,tcp,tls,crypto']
+        case 'udp':
+            return ['-rw_timeout', prazo, '-protocol_whitelist', 'udp']
+        default:
+            return [
+                '-reconnect', '1',
+                '-reconnect_streamed', '1',
+                '-reconnect_delay_max', '10',
+                '-rw_timeout', prazo,
+                ...FFMPEG_NETWORK_INPUT_ARGS,
+            ]
+    }
+}
+
+/**
  * ffmpeg args for recording a live stream: copy codecs (no transcode, cheap)
  * into an MPEG-TS file — TS is append-only, so a crash mid-recording still
  * leaves a playable file.
@@ -69,13 +115,7 @@ export function buildRecordingArgs(streamUrl: string, outFile: string): string[]
     return [
         '-hide_banner',
         '-loglevel', 'info',
-        '-reconnect', '1',
-        '-reconnect_streamed', '1',
-        '-reconnect_delay_max', '10',
-        // Conexão que fica aberta mas muda: sem isto o ffmpeg espera pra sempre.
-        // Em microssegundos (30 s). Vale pra http/tcp de entrada.
-        '-rw_timeout', String(RECORDING_RW_TIMEOUT_US),
-        ...FFMPEG_NETWORK_INPUT_ARGS,
+        ...opcoesDeEntrada(streamUrl),
         '-i', streamUrl,
         '-c', 'copy',
         '-f', 'mpegts',
