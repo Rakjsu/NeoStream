@@ -26,6 +26,7 @@ interface MediaItem {
     imdb_id?: string;
     imdb?: string;
     imdbId?: string;
+    genre?: string;
 }
 
 interface LiveQualityVariant<TVersion extends MediaItem> {
@@ -467,6 +468,8 @@ function AsyncVideoPlayer<TMovie extends MediaItem, TVersion extends MediaItem =
     // senão o mesmo título vira duas linhas na Retrospectiva e o "mais
     // assistido" reparte o tempo entre as duas.
     const statsContentId = contentId || seriesId || (movie.stream_id?.toString() || movie.id?.toString());
+    // Mesmo genero nos dois motores (Estatisticas por genero).
+    const statsGenre = typeof movie.genre === 'string' && movie.genre.trim() ? movie.genre : undefined;
     const statsContentType = contentType || (seriesId ? 'series' : 'movie');
 
     // EXPERIMENTAL — MPV phase 2: hand the stream to the pseudo-embedded MPV
@@ -495,6 +498,7 @@ function AsyncVideoPlayer<TMovie extends MediaItem, TVersion extends MediaItem =
                 onFallback={() => setMpvFailed(true)}
                 contentId={statsContentId}
                 contentType={statsContentType}
+                genre={statsGenre}
             />
         );
     }
@@ -534,6 +538,7 @@ function AsyncVideoPlayer<TMovie extends MediaItem, TVersion extends MediaItem =
                         resumeTime={resumeTime}
                         contentId={statsContentId}
                         contentType={statsContentType}
+                        genre={statsGenre}
                         seasonNumber={seasonNumber}
                         episodeNumber={episodeNumber}
                         movieVersions={

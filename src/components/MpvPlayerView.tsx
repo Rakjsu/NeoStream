@@ -69,6 +69,8 @@ interface MpvPlayerViewProps {
      */
     contentId?: string;
     contentType: 'movie' | 'series' | 'live';
+    /** Genero para as Estatisticas (mesma origem do player interno). */
+    genre?: string;
 }
 
 function formatTime(seconds: number | null): string {
@@ -96,7 +98,8 @@ export function MpvPlayerView({
     onClose,
     onFallback,
     contentId,
-    contentType
+    contentType,
+    genre
 }: MpvPlayerViewProps) {
     const { t } = useLanguage();
     const [phase, setPhase] = useState<'starting' | 'playing'>('starting');
@@ -335,9 +338,9 @@ export function MpvPlayerView({
     const contandoTempo = phase === 'playing' && !paused;
     useEffect(() => {
         if (!contandoTempo || !contentId || !title) return;
-        usageStatsService.startSession(contentId, contentType, title);
+        usageStatsService.startSession(contentId, contentType, title, genre);
         return () => { usageStatsService.endSession(); };
-    }, [contandoTempo, contentId, contentType, title]);
+    }, [contandoTempo, contentId, contentType, title, genre]);
 
     const togglePause = useCallback(() => {
         if (semControleRef.current) return;

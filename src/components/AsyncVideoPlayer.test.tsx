@@ -141,5 +141,23 @@ describe('AsyncVideoPlayer — mesma identidade de estatistica nos dois motores'
         // diferente do outro.
         expect(mpv.contentId).toBe(interno.contentId);
         expect(mpv.contentType).toBe(interno.contentType);
+        expect(mpv.genre).toBe(interno.genre);
+    });
+
+    it('o genero do conteudo chega aos dois motores (Estatisticas por genero)', async () => {
+        const props = { movie: { stream_id: 777, name: 'Filme Teste', genre: 'Drama' } };
+        playbackConfig.mpvEnabled = false;
+        await montar(props);
+        expect(capturado.interno!.genre).toBe('Drama');
+
+        act(() => root.unmount());
+        container.remove();
+        container = document.createElement('div');
+        document.body.appendChild(container);
+        root = createRoot(container);
+
+        playbackConfig.mpvEnabled = true;
+        await montar(props);
+        expect(capturado.mpv!.genre).toBe('Drama');
     });
 });
