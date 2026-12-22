@@ -1,4 +1,4 @@
-import { ipcMain, BrowserWindow, dialog, screen, shell } from 'electron'
+import { app as appEletron, ipcMain, BrowserWindow, dialog, screen, shell } from 'electron'
 import axios from 'axios'
 import { XtreamClient } from './xtreamClient'
 import store from './store'
@@ -36,6 +36,9 @@ import { cachedCatalogFetch, invalidatePlaylistCache, type CatalogKind } from '.
 import { contagensDoCatalogo } from './catalogCounts'
 import { parseM3u, looksLikeM3u, m3uToLiveStreams, m3uToVodStreams, m3uCategories, m3uToSeries, m3uSeriesInfo, findM3uEpisodeUrl, pareceListaM3uNoDisco, EXTENSOES_DE_LISTA_M3U } from './m3uProtocol'
 import { lerCanaisM3uDoDisco } from './m3uDiskSource'
+import { abrirLinkExterno } from './openExternalSeguro'
+import { slugDeEpgCodificado } from './epgSlug'
+import { PROVIDER_USER_AGENT, userAgentDoOpenSubtitles } from './httpHeaders'
 import { decifrarBackupDoCelular } from './mobileBackupCrypto'
 import { cachedM3uDocument, resetM3uDocumentCache } from './m3uCache'
 import { normalizeMac, stalkerChannelsToLiveStreams, stalkerGenresToCategories, stalkerVodToStreams, stalkerVodCategories, stalkerSeriesToList, stalkerSeriesCategories, stalkerSeriesInfo, parseStalkerEpisodeId, STALKER_SENTINEL } from './stalkerProtocol'
@@ -416,7 +419,7 @@ async function baixarEpgParaCache(url: string, cacheKey: string, forceRefresh: b
             // Generous: EPG XML files are big; a failure falls back to stale cache.
             signal: AbortSignal.timeout(60000),
             headers: {
-                'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                'User-Agent': PROVIDER_USER_AGENT,
                 'Accept': 'application/xml, text/xml, */*'
             }
         }))
@@ -522,12 +525,8 @@ async function getGroupIndex(
 function registrarJanelaHandlers() {
     // Open a URL in the OS browser (never inside the app). Restricted to
     // https so renderer bugs can't shell out to arbitrary protocols.
-    ipcMain.handle('shell:open-external', (_e, { url }: { url?: string }) => {
-        const target = String(url ?? '')
-        if (!/^https:\/\//.test(target)) return { success: false, error: 'URL inválida' }
-        void shell.openExternal(target)
-        return { success: true }
-    })
+    ipcMain.handle('shell:open-external', (_e, payload?: { url?: string }) =>
+        abrirLinkExterno(payload?.url, (alvo) => shell.openExternal(alvo)))
 
     // Renderer errors land in main.log so packaged-app bug reports include
     // the UI side, not just the main process.
@@ -1076,11 +1075,11 @@ function registrarCatalogoHandlers() {
         catalogListHandler('series-categories', 'getSeriesCategories', payload))
 
     // Fetch EPG from meuguia.tv (bypasses CORS)
-    ipcMain.handle('epg:fetch-meuguia', async (_, channelSlug: string) => {
+    ipcMain.handle('epg:fetch-meuguia', async (_, channelSlug: unknown) => {
         try {
+            const encodedSlug = slugDeEpgCodificado(channelSlug)
+            if (!encodedSlug) return { success: false, error: 'Slug inválido' }
             const fetch = (await import('node-fetch')).default
-            // URL encode the channel slug to handle spaces
-            const encodedSlug = encodeURIComponent(channelSlug)
             const url = `https://meuguia.tv/programacao/canal/${encodedSlug}`
             log.info('[EPG IPC] Fetching:', url)
             // Timeout per try + one retry for transient failures (DNS blip, 502).
@@ -1107,16 +1106,18 @@ function registrarCatalogoHandlers() {
 /** Guia de programacao (EPG). */
 function registrarEpgHandlers() {
     // Fetch EPG from mi.tv async API (returns pre-rendered content)
-    ipcMain.handle('epg:fetch-mitv', async (_, channelSlug: string) => {
+    ipcMain.handle('epg:fetch-mitv', async (_, channelSlug: unknown) => {
         try {
+            const encodedSlug = slugDeEpgCodificado(channelSlug)
+            if (!encodedSlug) return { success: false, error: 'Slug inválido' }
             const fetch = (await import('node-fetch')).default
             // Use the async API endpoint that returns rendered HTML content
-            const url = `https://mi.tv/br/async/channel/${channelSlug}/-300`
+            const url = `https://mi.tv/br/async/channel/${encodedSlug}/-300`
             log.info('[EPG IPC] Fetching mi.tv async API:', url)
             const response = await fetchWithRetry(() => fetch(url, {
                 signal: AbortSignal.timeout(15000),
                 headers: {
-                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
+                    'User-Agent': PROVIDER_USER_AGENT,
                     'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
                 }
             }))
@@ -1158,19 +1159,6 @@ function registrarEpgHandlers() {
         return trabalho
     })
 
-    /**
-     * 📺 Programas de UM canal, a partir do índice do XMLTV.
-     *
-     * O `epg:get-cached` acima devolve o documento INTEIRO — e o renderer
-     * rodava um regex global nele só pra achar um canal, a cada zap e a cada
-     * 60 s. Com o guia dos EUA (297 mil blocos de programa em 10 arquivos)
-     * isso custava centenas de MB e até 2 s de thread travada por troca de
-     * canal. Aqui o documento é indexado UMA vez por arquivo e só os programas
-     * pedidos atravessam o IPC.
-     *
-     * O índice é invalidado pelo mtime do arquivo, então o refresh de 24 h do
-     * `epg:get-cached` continua mandando — sem segunda política de validade.
-     */
     /**
      * 📺 Programas de UM canal, a partir do índice do grupo de arquivos.
      *
@@ -1494,7 +1482,7 @@ function registrarLegendasHandlers() {
             const headers: Record<string, string> = {
                 'Api-Key': creds.apiKey,
                 'Content-Type': 'application/json',
-                'User-Agent': 'NeoStream IPTV v2.9.0'
+                'User-Agent': userAgentDoOpenSubtitles(appEletron.getVersion())
             }
 
             // Add Authorization header if provided in body

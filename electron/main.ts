@@ -111,7 +111,7 @@ let win: BrowserWindow | null
 // chegam via second-instance e roteiam na instância viva. O lock em si é
 // adquirido lá em cima, antes de qualquer setup*().
 app.on('second-instance', (_event, argv) => {
-    if (!win) return
+    if (!win || win.isDestroyed()) return
     if (win.isMinimized()) win.restore()
     win.show()
     win.focus()
@@ -164,6 +164,12 @@ function createWindow() {
     // running) unless the user disabled it or is quitting via the tray menu.
     attachCloseToTray(win)
 
+    // Janela destruída (no macOS o app segue vivo sem janela): solta a
+    // referência para ninguém usar um objeto morto. Compara com a própria
+    // janela: uma nova pode já ter ocupado `win`.
+    const janelaCriada = win
+    janelaCriada.on('closed', () => { if (win === janelaCriada) win = null })
+
     // A janela pode voltar da bandeja com estilos de animação pendentes no
     // renderer (opacity:0 = janela cinza). Ela reaparece pelo menu da bandeja,
     // duplo clique no ícone, second-instance, clique na notificação e web
@@ -174,11 +180,6 @@ function createWindow() {
 
     // Renderer caiu ou travou: loga o motivo e recarrega (com limite por minuto).
     recuperarJanela(win.webContents, { log, saindo: () => appSaindo })
-
-    // Test active push message to Renderer-process.
-    win.webContents.on('did-finish-load', () => {
-        win?.webContents.send('main-process-message', (new Date).toLocaleString())
-    })
 
     if (VITE_DEV_SERVER_URL) {
         win.loadURL(VITE_DEV_SERVER_URL).catch((error: unknown) => log.error('[main] loadURL falhou:', error))
@@ -226,8 +227,6 @@ app.whenReady().then(() => {
     setupSyncFolder(() => win)
 
     // Initialize auto-updater after window is created
-    if (win) {
-        initializeAutoUpdater(win)
-        setupPipHandlers(win)
-    }
+    initializeAutoUpdater(() => win)
+    setupPipHandlers(() => win)
 }).catch((error: unknown) => log.error('[main] falha ao iniciar o app:', error))

@@ -10,6 +10,7 @@
  */
 
 import path from 'node:path'
+import { PROVIDER_USER_AGENT } from './httpHeaders'
 
 export const MPV_WINDOW_TITLE = 'NeoStream MPV'
 
@@ -83,7 +84,7 @@ export function caminhoDeMidiaNoDisco(url: unknown): string | null {
 
 // Matches the User-Agent the app already uses for provider requests
 // (see ipcHandlers.ts / downloadHandlers.ts).
-export const MPV_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+export const MPV_USER_AGENT = PROVIDER_USER_AGENT
 
 /**
  * Properties we observe over the IPC pipe. The observe id is the array

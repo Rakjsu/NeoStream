@@ -11,6 +11,7 @@ import { updateInstallDecision } from './updateInstallPolicy';
 import { hasMediaOpen } from './trayMode';
 import { activeRecordingCount } from './dvrHandlers';
 import { isCastSessionActive } from './castHandlers';
+import { filtrarConfigDeAtualizacao } from './configFilters';
 
 interface UpdateConfig {
     checkFrequency: 'on-open' | '1-day' | '1-week' | '1-month';
@@ -37,7 +38,18 @@ function readPackagedFeedConfig(): string | null {
     }
 }
 
-export function initializeAutoUpdater(mainWindow: BrowserWindow) {
+/**
+ * A janela chega por getter: no macOS fechar a janela a destrói e o app segue
+ * vivo (activate cria outra). Aceita a janela direta por compatibilidade.
+ */
+export function initializeAutoUpdater(janelaOuGetter: BrowserWindow | (() => BrowserWindow | null)) {
+    const getWindow = typeof janelaOuGetter === 'function' ? janelaOuGetter : () => janelaOuGetter;
+    // Janela fechada ou destruída: o aviso se perde, e o updater não quebra.
+    const enviar = (canal: string, ...args: unknown[]) => {
+        const win = getWindow();
+        if (!win || win.isDestroyed()) return;
+        win.webContents.send(canal, ...args);
+    };
     // Get or initialize config
     const getConfig = (): UpdateConfig => {
         const stored = store.get('updateConfig');
@@ -129,7 +141,7 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
     // Setup event handlers
     autoUpdater.on('checking-for-update', () => {
         log.info('Checking for updates...');
-        mainWindow.webContents.send('update:checking');
+        enviar('update:checking');
     });
 
     autoUpdater.on('update-available', (info) => {
@@ -139,7 +151,7 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
         artifactsTrusted = artifacts.ok;
         if (!artifacts.ok) {
             log.error('[update] atualização recusada:', artifacts.reason);
-            mainWindow.webContents.send('update:error', {
+            enviar('update:error', {
                 message: `Atualização recusada por falta de verificação de integridade (${artifacts.reason}).`
             });
             return;
@@ -154,7 +166,7 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
         }
 
         versaoAnunciada = info.version;
-        mainWindow.webContents.send('update:available', info);
+        enviar('update:available', info);
 
         // Auto-download if configured
         if (config.autoInstall) {
@@ -173,19 +185,19 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
 
     autoUpdater.on('update-not-available', () => {
         log.info('No updates available');
-        mainWindow.webContents.send('update:not-available');
+        enviar('update:not-available');
         updateLastCheck();
     });
 
     autoUpdater.on('download-progress', (progress) => {
         log.info(`Download progress: ${progress.percent}%`);
-        mainWindow.webContents.send('update:download-progress', progress);
+        enviar('update:download-progress', progress);
     });
 
     autoUpdater.on('update-downloaded', (info) => {
         log.info('Update downloaded:', info.version);
         downloadedThisSession = true;
-        mainWindow.webContents.send('update:downloaded', info);
+        enviar('update:downloaded', info);
 
         const config = getConfig();
         if (config.autoInstall) {
@@ -201,7 +213,7 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
                 });
                 if (decisao === 'defer') {
                     log.info('[update] instalação automática adiada: reprodução, gravação ou cast em andamento');
-                    mainWindow.webContents.send('update:install-deferred', info);
+                    enviar('update:install-deferred', info);
                     return;
                 }
                 log.info('Auto-installing update...');
@@ -214,7 +226,7 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
 
     autoUpdater.on('error', (error) => {
         log.error('Auto-updater error:', error);
-        mainWindow.webContents.send('update:error', {
+        enviar('update:error', {
             message: error.message,
             stack: error.stack
         });
@@ -312,12 +324,12 @@ export function initializeAutoUpdater(mainWindow: BrowserWindow) {
     });
 
     ipcMain.handle('update:set-config', (_, config: Partial<UpdateConfig>) => {
-        saveConfig(config);
+        saveConfig(filtrarConfigDeAtualizacao(config));
         return { success: true };
     });
 
     ipcMain.handle('update:skip-version', (_, version: string) => {
-        saveConfig({ skippedVersion: version });
+        saveConfig(filtrarConfigDeAtualizacao({ skippedVersion: version }));
         return { success: true };
     });
 
