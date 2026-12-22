@@ -49,7 +49,7 @@ describe('dlna-devices.json', () => {
         expect(fs.existsSync(`${arquivo}.tmp`)).toBe(false)
 
         dlna.teardownDlna()
-        fs.rmSync(estado.pasta, { recursive: true, force: true })
+        fs.rmSync(estado.pasta, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 })
     })
 
     it('grava via tmp + rename (guarda estrutural)', () => {
