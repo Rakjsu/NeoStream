@@ -28,6 +28,7 @@ import { trackPrefKey, trackLang, choosePreferredTracks, type TrackPref } from '
 import { subtitleSyncPrefs, subtitleSyncKey } from '../utils/subtitleSyncPrefs';
 import { autoFetchSubtitle, cleanupSubtitleUrl, motivoDeNaoTerLegenda, openSubtitleFileFromDisk, SUBTITLE_LANGUAGE_OPTIONS } from '../services/subtitleService';
 import { chaveDaMensagem } from '../services/motivoDeLegenda';
+import { formatClock } from '../utils/videoHelpers';
 
 /** Must match MPV_CONTROLS_HEIGHT in electron/mpvProtocol.ts. */
 const CONTROLS_HEIGHT = 96;
@@ -74,13 +75,7 @@ interface MpvPlayerViewProps {
 }
 
 function formatTime(seconds: number | null): string {
-    if (seconds === null || !isFinite(seconds) || seconds < 0) return '--:--';
-    const total = Math.floor(seconds);
-    const h = Math.floor(total / 3600);
-    const m = Math.floor((total % 3600) / 60);
-    const s = total % 60;
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+    return formatClock(seconds, { vazio: '--:--' });
 }
 
 export function MpvPlayerView({

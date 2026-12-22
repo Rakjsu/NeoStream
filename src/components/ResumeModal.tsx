@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../services/languageService';
 import { useDialogA11y } from '../hooks/useDialogA11y';
+import { formatClock as formatTime } from '../utils/videoHelpers';
 
 interface ResumeModalProps {
     seriesName: string;
@@ -31,16 +32,6 @@ export function ResumeModal({
     const { containerRef, dialogProps } = useDialogA11y({ aberto: true, aoFechar: onCancel, rotulo: t('resume', 'title') });
     const [isVisible, setIsVisible] = useState(false);
     const [progressAnimated, setProgressAnimated] = useState(0);
-
-    const formatTime = (seconds: number): string => {
-        const hrs = Math.floor(seconds / 3600);
-        const mins = Math.floor((seconds % 3600) / 60);
-        const secs = Math.floor(seconds % 60);
-        if (hrs > 0) {
-            return `${hrs}:${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
-        }
-        return `${mins}:${secs.toString().padStart(2, '0')}`;
-    };
 
     const progress = Math.round((currentTime / duration) * 100);
     const remainingTime = duration - currentTime;
