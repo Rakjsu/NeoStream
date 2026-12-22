@@ -84,12 +84,16 @@ export function buildRecordingArgs(streamUrl: string, outFile: string): string[]
     ];
 }
 
-/** ffmpeg args do corte A-B de um VOD por cópia de stream (sem re-encode). */
-export function buildClipArgs(url: string, start: number, end: number, outFile: string): string[] {
+/**
+ * ffmpeg args do corte A-B de um VOD por cópia de stream (sem re-encode).
+ * `local` = `url` é o caminho de um arquivo nosso no disco (já validado): a
+ * lista de protocolos de rede não se aplica a ele.
+ */
+export function buildClipArgs(url: string, start: number, end: number, outFile: string, local = false): string[] {
     return [
         '-ss', String(start),
         '-to', String(end),
-        ...FFMPEG_NETWORK_INPUT_ARGS,
+        ...(local ? [] : FFMPEG_NETWORK_INPUT_ARGS),
         '-i', url,
         '-c', 'copy',
         '-movflags', '+faststart',

@@ -111,4 +111,45 @@ describe('chave antiga de titulo continua valendo (N135)', () => {
         expect(await indexedDBCache.isItemLiberado('movie', 'Café')).toBe(false);
         expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(true);
     });
+
+    it('liberado antes da atualizacao: a reclassificacao com a chave nova nao volta a bloquear', async () => {
+        await gravarAntigo('hidden_items', { id: 'movie_caf', type: 'movie', name: 'caf', titulo: 'Café', hiddenAt: 1, liberadoEm: 5 });
+        await indexedDBCache.setCacheMovie('Café', '18', []);
+        await indexedDBCache.setCacheMovie('Outro', '18', []);
+
+        const notas = await indexedDBCache.getAllCachedMovies({ ignorarLiberados: true });
+        expect([...notas.keys()]).toEqual(['outro']);
+
+        // O caminho de fundo tenta esconder de novo: a decisao do responsavel vale.
+        await indexedDBCache.hideItem('movie', 'Café');
+        expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(false);
+        expect(await indexedDBCache.getHiddenItems('movie')).toEqual([]);
+    });
+
+    it('liberado depois da atualizacao: a classificacao antiga que sobrou no cache tambem sai', async () => {
+        await gravarAntigo('movies_cache', { name: 'caf', certification: '18', genres: [], cachedAt: Date.now() });
+        await indexedDBCache.liberarItem('movie', 'Café');
+
+        expect((await indexedDBCache.getAllCachedMovies({ ignorarLiberados: true })).size).toBe(0);
+        // Sem o recorte (perfil adulto com parental), a classificacao continua la.
+        expect((await indexedDBCache.getAllCachedMovies()).get('caf')).toBe('18');
+    });
+
+    it('liberar "Café" nao abre "Caf", outro titulo cuja chave nova e igual a antiga do liberado', async () => {
+        await indexedDBCache.setCacheMovie('Caf', '18', []);
+        await indexedDBCache.setCacheMovie('Café', '18', []);
+        await indexedDBCache.liberarItem('movie', 'Café');
+        expect([...(await indexedDBCache.getAllCachedMovies({ ignorarLiberados: true })).keys()]).toEqual(['caf']);
+
+        // Mesmo caso com a liberacao vinda da v4.52, na chave antiga.
+        await indexedDBCache.unhideItem('movie', 'Café');
+        await gravarAntigo('hidden_items', { id: 'movie_caf', type: 'movie', name: 'caf', titulo: 'Café', hiddenAt: 1, liberadoEm: 5 });
+        await indexedDBCache.setCacheMovie('Café', '18', []);
+        expect([...(await indexedDBCache.getAllCachedMovies({ ignorarLiberados: true })).keys()]).toEqual(['caf']);
+    });
+
+    it('hideItem segue escondendo quem ninguem liberou', async () => {
+        await indexedDBCache.hideItem('movie', 'Café');
+        expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(true);
+    });
 });

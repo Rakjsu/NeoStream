@@ -50,7 +50,7 @@ export const EXTENSOES_DE_MIDIA_LOCAL = ['ts', 'mp4', 'mkv', 'avi', 'mov', 'm4v'
  * que recebe — absoluto, local (nada de UNC `\\servidor\...`, que faria o mpv
  * abrir uma conexão de rede) e com extensão de vídeo. Devolve `null` quando
  * não serve. Estar DENTRO das nossas pastas e existir no disco é conferido à
- * parte, onde há acesso a disco (mpvPlayer.ts).
+ * parte, onde há acesso a disco (midiaLocal.ts).
  *
  * O app monta o `file://` com `urlDeArquivoLocal` (src/utils), sem codificar,
  * então o que chega aqui é o caminho literal — nada de `decodeURIComponent`,

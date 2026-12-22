@@ -1033,6 +1033,8 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     // setas buscam 5 s AQUI e a tecla nao segue para o atalho global do player
     // (que busca 10 s): sem o stopPropagation a busca seria dupla.
     const handleProgressKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        // Shift+seta (30 s) e outras combinacoes sao do atalho global.
+        if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return;
         const alvo = tempoPorTeclaNaBarra(e.key, videoRef.current?.currentTime ?? state.currentTime, state.duration);
         if (alvo === null) return;
         e.preventDefault();

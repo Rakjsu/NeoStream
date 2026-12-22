@@ -36,4 +36,14 @@ describe('amostrarVitrine (N153)', () => {
     it('se o portao bloqueia tudo, a vitrine fica vazia', () => {
         expect(amostrarVitrine(catalogo(1_000), 30, () => true, () => false)).toEqual([]);
     });
+
+    it('perfil com quase tudo bloqueado: acha os poucos liberados, sem repetir consulta', () => {
+        const lista = catalogo(20_000);
+        const liberados = new Set(['Filme 7', 'Filme 9001', 'Filme 19998']);
+        const portao = vi.fn((f: Filme) => liberados.has(f.name));
+        const amostra = amostrarVitrine(lista, 30, f => !!f.icon, portao, () => 0.5);
+
+        expect(amostra.map(f => f.name).sort()).toEqual([...liberados].sort());
+        expect(portao.mock.calls.length).toBe(lista.length);
+    });
 });

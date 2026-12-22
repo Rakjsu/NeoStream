@@ -49,7 +49,9 @@ const h = await vi.hoisted(async () => {
         signalCode: string | null = null
         stdin = new FakeStdin()
         stderr = new EventEmitter()
+        stdout = new EventEmitter()
         killed = false
+        args: string[] = []
         kill(signal?: string) {
             this.killed = true
             this.signalCode = signal ?? 'SIGTERM'
@@ -79,8 +81,9 @@ const h = await vi.hoisted(async () => {
         videosDir: '',
     }
 
-    const spawn = () => {
+    const spawn = (_cmd?: string, args: string[] = []) => {
         const proc = new FakeProc()
+        proc.args = args
         state.procs.push(proc)
         return proc
     }
@@ -111,6 +114,7 @@ vi.mock('electron', () => ({
 vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: vi.fn(), error: vi.fn() } }))
 
 import { setupDvrHandlers, activeRecordingCount } from './dvrHandlers'
+import { urlDeArquivoLocal } from '../src/utils/urlDeArquivoLocal'
 
 /** Folga maior que o grace do dvrHandlers, pra drenar timers pendentes. */
 const DEPOIS_DO_GRACE = 15_000
@@ -337,6 +341,36 @@ describe('dvrHandlers — só http/https vai pro ffmpeg (#N066)', () => {
             expect(activeRecordingCount()).toBe(0)
         },
     )
+
+    // O dublê de `app.getPath` devolve a mesma pasta para tudo: gravações ficam
+    // em NeoStream/Gravacoes e downloads em downloads/.
+    it.each([['NeoStream', 'Gravacoes', 'jogo #1 100%.ts'], ['downloads', 'movies', 'filme.mp4']])(
+        'clip:export corta arquivo do app (%s/%s) pelo caminho puro, sem lista de rede',
+        async (...partes) => {
+            const arquivo = path.join(state.videosDir, ...partes)
+            fs.mkdirSync(path.dirname(arquivo), { recursive: true })
+            fs.writeFileSync(arquivo, 'x')
+            const pedido = invoke('clip:export', { url: urlDeArquivoLocal(arquivo), start: 1, end: 5 })
+            await vi.waitFor(() => expect(state.procs).toHaveLength(1))
+            const { args } = state.procs[0]
+            // `file:///C:/…` o ffmpeg do Windows não abre.
+            expect(args[args.indexOf('-i') + 1]).toBe(path.resolve(arquivo))
+            expect(args).not.toContain('-protocol_whitelist')
+            state.procs[0].exitAndClose(0)
+            expect((await pedido as SimpleResult).success).toBe(true)
+        },
+    )
+
+    it('clip:export não sai das pastas do app nem por ".."', async () => {
+        const fora = path.join(state.videosDir, 'segredo.mp4')
+        fs.writeFileSync(fora, 'x')
+        fs.mkdirSync(path.join(state.videosDir, 'downloads'), { recursive: true })
+        for (const url of [urlDeArquivoLocal(fora), `${urlDeArquivoLocal(path.join(state.videosDir, 'downloads'))}/../segredo.mp4`]) {
+            const r = await invoke('clip:export', { url, start: 0, end: 10 }) as SimpleResult
+            expect(r.success).toBe(false)
+        }
+        expect(state.procs).toHaveLength(0)
+    })
 
     it('clip:export recusa file: sem abrir o ffmpeg', async () => {
         const r = await invoke('clip:export', { url: 'file:///C:/Windows/win.ini', start: 0, end: 10 }) as SimpleResult
