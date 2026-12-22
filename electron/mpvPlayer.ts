@@ -463,6 +463,11 @@ export async function launchMpv(
     }
 }
 
+/** O processo do mpv está vivo? (o atualizador não pode reiniciar o app no meio do filme) */
+export function isMpvRunning(): boolean {
+    return session !== null && session.child.exitCode === null
+}
+
 export function stopMpv(): void {
     const current = session
     if (!current) return

@@ -27,6 +27,8 @@ import { subtitleSyncPrefs, subtitleSyncKey } from '../../utils/subtitleSyncPref
 import { ForcedSubtitlesMenu } from './ForcedSubtitlesMenu';
 import { ChannelZapOverlay, type PlayerChannel } from './ChannelZapOverlay';
 import { useLanguage } from '../../services/languageService';
+import { profileService } from '../../services/profileService';
+import { trackPrefKey, trackPrefsStorageKey, lerTrackPref, gravarTrackPref } from '../../utils/mpvTrackPrefs';
 import './VideoPlayer.css';
 
 import type { MovieVersion } from '../../services/movieVersionService';
@@ -61,6 +63,13 @@ export interface VideoPlayerProps<TSwitchContent extends SwitchableContent = Swi
     // For series PiP expand
     seasonNumber?: number;
     episodeNumber?: number;
+    /**
+     * Identidade do conteúdo para lembrar o idioma do áudio (a mesma chave do
+     * MPV: série vale pela série toda, filme pelo filme). Sem nenhum dos dois
+     * — canal ao vivo — nada é lembrado.
+     */
+    prefsMovieId?: string;
+    prefsSeriesId?: string;
     // Movie version switching
     movieVersions?: MovieVersion<TSwitchContent>[];
     currentMovieId?: number;
@@ -106,6 +115,8 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     genre,
     seasonNumber,
     episodeNumber,
+    prefsMovieId,
+    prefsSeriesId,
     movieVersions,
     currentMovieId,
     onSwitchVersion,
@@ -164,7 +175,21 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     // reportBandwidth so aqui: este e o player PRINCIPAL. O mosaico de favoritos
     // e o mini-player tambem usam o useHls, e a banda de uma miniatura nao pode
     // definir o buffer da proxima reproducao de verdade.
-    const hlsRef = useHls({ src: timeshiftUrl ?? src, videoRef, onStreamError: handleStreamError, reloadToken: streamReloadToken, reportBandwidth: true });
+    // 🔊 Idioma de áudio lembrado por filme/série e por perfil, no mesmo mapa
+    // do MPV (o subLang do mesmo conteúdo fica intacto: gravarTrackPref mescla).
+    const audioPrefKey = contentType === 'live' ? null : trackPrefKey(prefsMovieId, prefsSeriesId);
+    const audioPrefKeyRef = useRef(audioPrefKey);
+    useEffect(() => { audioPrefKeyRef.current = audioPrefKey; }, [audioPrefKey]);
+    const lerAudioPref = useCallback((): string | null => {
+        const chave = audioPrefKeyRef.current;
+        if (!chave) return null;
+        return lerTrackPref(trackPrefsStorageKey(profileService.getActiveProfile()?.id), chave)?.audioLang ?? null;
+    }, []);
+    // As faixas só existem depois do manifesto: o hls avisa e o menu relê (inclusive
+    // se já estiver aberto), em vez de mostrar a faixa antiga como ativa.
+    const [audioTracksVersion, setAudioTracksVersion] = useState(0);
+    const onAudioTracksChange = useCallback(() => setAudioTracksVersion(v => v + 1), []);
+    const hlsRef = useHls({ src: timeshiftUrl ?? src, videoRef, onStreamError: handleStreamError, reloadToken: streamReloadToken, reportBandwidth: true, audioLangPreferido: lerAudioPref, onAudioTracksChange });
 
     // Sleep timer: pauses playback when the countdown hits zero.
     const sleepTimer = useSleepTimer(useCallback(() => {
@@ -569,12 +594,18 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
             label: track.name || track.lang || `Áudio ${i + 1}`,
             active: i === hls.audioTrack
         })));
-    }, [showSettings, hlsRef]);
+    }, [showSettings, hlsRef, audioTracksVersion]);
 
     const handleSelectAudioTrack = (id: number) => {
         const hls = hlsRef.current;
         if (!hls) return;
         hls.audioTrack = id;
+        const escolhida = hls.audioTracks?.[id];
+        const chave = audioPrefKeyRef.current;
+        const idioma = (escolhida?.lang || escolhida?.name || '').toLowerCase();
+        if (chave && idioma) {
+            gravarTrackPref(trackPrefsStorageKey(profileService.getActiveProfile()?.id), chave, { audioLang: idioma });
+        }
         setAudioTracks(tracks => tracks.map(tr => ({ ...tr, active: tr.id === id })));
     };
     const containerRef = useRef<HTMLDivElement>(null);

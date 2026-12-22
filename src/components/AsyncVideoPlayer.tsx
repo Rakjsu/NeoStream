@@ -310,17 +310,21 @@ function AsyncVideoPlayer<TMovie extends MediaItem, TVersion extends MediaItem =
 
     // EXPERIMENTAL — MPV phase 2: hand the stream to the pseudo-embedded MPV
     // window and render the in-app controls bar instead of the internal player.
+    // Identidade do conteúdo para as preferências de faixa (idioma do áudio e
+    // da legenda): a mesma chave nos dois motores, para a escolha valer em ambos.
+    const mpvIsSeries = Boolean(seriesId) && seasonNumber !== undefined && episodeNumber !== undefined;
+    const mpvMovieId = movie.stream_id || movie.id || movie.series_id;
+    const prefsMovieId = contentType !== 'live' && !mpvIsSeries && mpvMovieId ? String(mpvMovieId) : undefined;
+    const prefsSeriesId = mpvIsSeries ? seriesId : undefined;
     if (useMpv) {
-        const mpvIsSeries = Boolean(seriesId) && seasonNumber !== undefined && episodeNumber !== undefined;
-        const mpvMovieId = movie.stream_id || movie.id || movie.series_id;
         return (
             <MpvPlayerView
                 streamUrl={streamUrl}
                 title={customTitle || movie.name || movie.title || 'NeoStream'}
                 startSeconds={resumeTime}
-                movieId={contentType !== 'live' && !mpvIsSeries && mpvMovieId ? String(mpvMovieId) : undefined}
+                movieId={prefsMovieId}
                 movieName={movie.name || movie.title}
-                seriesId={mpvIsSeries ? seriesId : undefined}
+                seriesId={prefsSeriesId}
                 seasonNumber={mpvIsSeries ? seasonNumber : undefined}
                 episodeNumber={mpvIsSeries ? episodeNumber : undefined}
                 isLive={contentType === 'live'}
@@ -380,6 +384,8 @@ function AsyncVideoPlayer<TMovie extends MediaItem, TVersion extends MediaItem =
                         genre={statsGenre}
                         seasonNumber={seasonNumber}
                         episodeNumber={episodeNumber}
+                        prefsMovieId={prefsMovieId}
+                        prefsSeriesId={prefsSeriesId}
                         movieVersions={
                             // For live TV, convert quality variants to MovieVersion format
                             liveQualityVariants && liveQualityVariants.length > 0

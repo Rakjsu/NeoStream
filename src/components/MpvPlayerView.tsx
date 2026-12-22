@@ -24,7 +24,7 @@ import { watchProgressService } from '../services/watchProgressService';
 import { useLanguage } from '../services/languageService';
 import { profileService } from '../services/profileService';
 import { usageStatsService } from '../services/usageStatsService';
-import { trackPrefKey, trackLang, choosePreferredTracks, lerTrackPref, gravarTrackPref, type TrackPref } from '../utils/mpvTrackPrefs';
+import { trackPrefKey, trackPrefsStorageKey, trackLang, choosePreferredTracks, lerTrackPref, gravarTrackPref, type TrackPref } from '../utils/mpvTrackPrefs';
 import { subtitleSyncPrefs, subtitleSyncKey } from '../utils/subtitleSyncPrefs';
 import { autoFetchSubtitle, cleanupSubtitleUrl, motivoDeNaoTerLegenda, openSubtitleFileFromDisk, SUBTITLE_LANGUAGE_OPTIONS } from '../services/subtitleService';
 import { chaveDaMensagem } from '../services/motivoDeLegenda';
@@ -338,6 +338,29 @@ export function MpvPlayerView({
         return () => { usageStatsService.endSession(); };
     }, [contandoTempo, contentId, contentType, title, genre]);
 
+    // 📡 Espelho do estado pro processo principal (`media:state`), o mesmo
+    // contrato do player interno. Sem isto o main achava que NAO havia vídeo:
+    // o atualizador reiniciava o app no meio do filme no MPV e a bandeja, a
+    // miniatura da taskbar, o bloqueio de tela e o controle web não viam nada.
+    // Só vale depois que o mpv subiu (`phase === 'playing'`): se ele falhar e
+    // cair no player interno, este componente nunca anunciou nada, então o
+    // desmonte não manda um "false" que apagaria o "true" do player que entra.
+    const avisouMediaRef = useRef(false);
+    useEffect(() => {
+        if (phase !== 'playing') return;
+        avisouMediaRef.current = true;
+        try {
+            window.ipcRenderer?.send('media:state', { hasMedia: true, playing: !paused, title: title || '' });
+        } catch { /* preload antigo bloqueia o canal */ }
+    }, [phase, paused, title]);
+    useEffect(() => () => {
+        if (!avisouMediaRef.current) return;
+        avisouMediaRef.current = false;
+        try {
+            window.ipcRenderer?.send('media:state', { hasMedia: false, playing: false, title: '' });
+        } catch { /* ignore */ }
+    }, []);
+
     const togglePause = useCallback(() => {
         if (semControleRef.current) return;
         const next = !latestRef.current.paused;
@@ -379,7 +402,7 @@ export function MpvPlayerView({
 
     // Track choice remembered per content (movie/series), per profile — keyed
     // by LANGUAGE so it carries across episodes of the same series.
-    const prefsStorageKey = () => `neostream_mpv_tracks_${profileService.getActiveProfile()?.id ?? 'default'}`;
+    const prefsStorageKey = () => trackPrefsStorageKey(profileService.getActiveProfile()?.id);
     const contentKey = trackPrefKey(movieId, seriesId);
 
     const savePref = useCallback((patch: Partial<TrackPref>) => {
