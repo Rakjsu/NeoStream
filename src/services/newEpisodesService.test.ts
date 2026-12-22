@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { findUpdatedSeries, buildBaselineAdditions, parseLastModified } from './newEpisodesService';
+import { findUpdatedSeries, buildBaselineAdditions, newEpisodesService, parseLastModified } from './newEpisodesService';
 
 const series = (id: number, lastModified?: string) => ({ series_id: id, name: `S${id}`, last_modified: lastModified });
 
@@ -9,6 +9,24 @@ describe('parseLastModified', () => {
         expect(parseLastModified(undefined)).toBe(0);
         expect(parseLastModified('abc')).toBe(0);
         expect(parseLastModified('-5')).toBe(0);
+    });
+});
+
+describe('markSeen', () => {
+    it('com o relógio do provedor adiantado, a segunda marcação (sem last_modified) não reacende o selo', () => {
+        localStorage.clear();
+        localStorage.setItem('neostream_profiles', JSON.stringify({
+            profiles: [{ id: 'p-selo', name: 'Adulto', avatar: '🙂', isKids: false, createdAt: 0 }],
+            activeProfileId: 'p-selo',
+        }));
+        const adiantado = String(Math.floor(Date.now() / 1000) + 86_400);
+        const seguidas = new Set(['7']);
+        newEpisodesService.getUpdatedSeries([series(7, '100')], seguidas); // linha de base antiga
+        expect(newEpisodesService.getUpdatedSeries([series(7, adiantado)], seguidas)).toHaveLength(1);
+
+        newEpisodesService.markSeen('7', adiantado); // tela Séries
+        newEpisodesService.markSeen('7');            // a ficha, logo em seguida
+        expect(newEpisodesService.getUpdatedSeries([series(7, adiantado)], seguidas)).toEqual([]);
     });
 });
 
