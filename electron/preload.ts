@@ -203,6 +203,7 @@ const sendChannels = new Set([
     'web-remote:record-result',
     'web-remote:live-results',
     'web-remote:recordings',
+    'web-remote:perfil',
     'web-remote:stats',
     'web-remote:schedule-result',
     'web-remote:play-channel-result',

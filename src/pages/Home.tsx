@@ -723,7 +723,7 @@ export function Home() {
                     onAbrir={filme => void handleContentClick(String(filme.stream_id), 'movie', filme.name, filme.stream_icon || '', filme.rating)}
                 />
 
-                <AcessoRapido t={t} />
+                <AcessoRapido t={t} infantil={isKidsProfile} />
 
                 {/* Footer */}
                 <RodapeDaHome />

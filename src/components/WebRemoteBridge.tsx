@@ -12,7 +12,7 @@ import { getHomeRecommendations, type RecMovie, type RecSeries } from '../servic
 import { queueService } from '../services/queueService';
 import { downloadService } from '../services/downloadService';
 import { applyRemoteEpisodeProgress, applyRemoteMovieProgress, localProfileTag } from '../services/progressSyncService';
-import { profileService } from '../services/profileService';
+import { espelharPerfilNoMain, profileService } from '../services/profileService';
 import { getActivePlaylistId } from '../services/activePlaylistService';
 import { CATALOG_REFRESH_EVENT } from '../services/catalogRefreshService';
 import { asList } from '../utils/catalogPayload';
@@ -180,7 +180,7 @@ export function WebRemoteBridge() {
     // o espelho do `setTmdbApiKey` so dispara quando a chave muda, e quem ja
     // tem uma configurada nunca mudaria nada. Aqui e o lugar: este e o
     // componente que existe justamente pra servir o controle web.
-    useEffect(() => { espelharChaveTmdbNoMain(); }, []);
+    useEffect(() => { espelharChaveTmdbNoMain(); espelharPerfilNoMain(); }, []);
 
     // Last fetched movie list, so castMovie can look up the container.
     const moviesRef = useRef<Map<string, VodMovie>>(new Map());

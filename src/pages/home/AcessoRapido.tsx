@@ -3,7 +3,7 @@ import type { Traduzir } from './types';
 const FUNDO_PADRAO = 'rgba(255, 255, 255, 0.05)';
 
 /** Grade de atalhos do acesso rápido. */
-export function AcessoRapido({ t }: { t: Traduzir }) {
+export function AcessoRapido({ t, infantil }: { t: Traduzir; infantil: boolean }) {
     // Destino, emoji, texto e a cor de fundo no hover de cada atalho.
     const ATALHOS = [
         { href: '#/dashboard/live', emoji: '🔴', rotulo: t('home', 'liveTV'), hover: 'rgba(255, 255, 255, 0.1)' },
@@ -11,7 +11,8 @@ export function AcessoRapido({ t }: { t: Traduzir }) {
         { href: '#/dashboard/series', emoji: '📺', rotulo: t('home', 'seriesCount'), hover: 'rgba(255, 255, 255, 0.1)' },
         { href: '#/dashboard/my-list?tab=watchLater', emoji: '🔖', rotulo: t('home', 'myList'), hover: 'rgba(16, 185, 129, 0.15)' },
         { href: '#/dashboard/my-list?tab=favorites', emoji: '❤️', rotulo: t('home', 'favorites'), hover: 'rgba(239, 68, 68, 0.15)' },
-        { href: '#/dashboard/downloads', emoji: '📥', rotulo: t('home', 'downloaded'), hover: 'rgba(6, 182, 212, 0.15)' },
+        // Downloads é a mesma pasta para todos os perfis: some no infantil.
+        ...(infantil ? [] : [{ href: '#/dashboard/downloads', emoji: '📥', rotulo: t('home', 'downloaded'), hover: 'rgba(6, 182, 212, 0.15)' }]),
         { href: '#/dashboard/settings', emoji: '⚙️', rotulo: t('home', 'settings'), hover: 'rgba(255, 255, 255, 0.1)' },
     ];
     return (
@@ -26,7 +27,7 @@ export function AcessoRapido({ t }: { t: Traduzir }) {
             </h2>
             <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(7, 1fr)',
+                gridTemplateColumns: `repeat(${ATALHOS.length}, 1fr)`,
                 gap: '12px',
                 maxWidth: '900px'
             }}>

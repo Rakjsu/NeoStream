@@ -48,10 +48,28 @@ function getStorageData(): ProfilesData {
     return readJson<ProfilesData>(STORAGE_KEY, { profiles: [], activeProfileId: null });
 }
 
+/**
+ * 🔒 Conta ao processo principal se o perfil em uso pode entregar gravações.
+ *
+ * O celular baixa gravação direto do servidor do controle web (`/recording`),
+ * sem passar por tela nenhuma. No perfil infantil a página Downloads some, e
+ * sem este espelho o endereço continuava entregando qualquer gravação a quem
+ * tem o PIN do controle. Sem perfil (tela de escolha) também fecha: sair do
+ * perfil infantil não pode ser o jeito de abrir. Sem IPC (testes) não faz nada.
+ */
+export function espelharPerfilNoMain(): void {
+    try {
+        const perfil = profileService.getActiveProfile();
+        window.ipcRenderer?.send('web-remote:perfil', { gravacoes: perfil !== null && !perfil.isKids });
+    } catch { /* sem IPC: o servidor segue com o que sabia */ }
+}
+
 // Save data to storage
 function saveStorageData(data: ProfilesData): void {
     try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        // Trocar, criar, editar ou sair: tudo que muda o perfil passa por aqui.
+        espelharPerfilNoMain();
     } catch (error) {
         console.error('Error saving profiles to storage:', error);
     }
