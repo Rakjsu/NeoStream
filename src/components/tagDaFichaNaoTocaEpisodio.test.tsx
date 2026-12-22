@@ -161,7 +161,6 @@ describe('Enter/setas no campo de tag da ficha de serie nao mexem no episodio', 
         await act(async () => {
             root.render(
                 <ContentDetailModal
-                    isOpen
                     onClose={() => { }}
                     contentId="7"
                     contentType="series"

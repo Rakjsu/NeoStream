@@ -6,9 +6,9 @@ import type { DadosDoConteudo } from './fichaCompartilhado';
 
 /**
  * Tudo que a ficha busca no TMDB e no índice do catálogo: detalhes, franquia,
- * parecidos, elenco, filmografia e o trailer. Só carrega enquanto `isOpen`.
+ * parecidos, elenco, filmografia e o trailer. Só carrega enquanto a ficha está montada.
  */
-export function useDadosTmdbDaFicha(isOpen: boolean, contentType: 'series' | 'movie', contentData: DadosDoConteudo) {
+export function useDadosTmdbDaFicha(contentType: 'series' | 'movie', contentData: DadosDoConteudo) {
     const [tmdbData, setTmdbData] = useState<TMDBSeriesDetails | TMDBMovieDetails | null>(null);
     // 🎬 Coleção (franquia) do filme e títulos parecidos, ambos via TMDB.
     const [collection, setCollection] = useState<TMDBCollection | null>(null);
@@ -28,14 +28,14 @@ export function useDadosTmdbDaFicha(isOpen: boolean, contentType: 'series' | 'mo
     // nenhum "Parecido" nunca pedia o índice e o rail da coleção não abria nada.
     const hasCollectionRail = contentType === 'movie' && !!collection && collection.parts.length > 1;
     useEffect(() => {
-        if (!isOpen || catalogIndex) return;
+        if (catalogIndex) return;
         if (similar.length === 0 && !filmography && !hasCollectionRail) return;
         let cancelled = false;
         void getCatalogTitleIndex()
             .then(index => { if (!cancelled) setCatalogIndex(index); })
             .catch(() => { /* sem índice os rails TMDB só não ficam clicáveis */ });
         return () => { cancelled = true; };
-    }, [isOpen, catalogIndex, similar.length, filmography, hasCollectionRail]);
+    }, [catalogIndex, similar.length, filmography, hasCollectionRail]);
 
     // Parecidos: filme cruza com o catálogo de filmes; série com o de séries.
     // Os três rails usam o mesmo casador (resolveCatalogIds): o provedor lista
@@ -78,7 +78,7 @@ export function useDadosTmdbDaFicha(isOpen: boolean, contentType: 'series' | 'mo
 
     // Fetch TMDB data for extra info
     useEffect(() => {
-        if (!isOpen || !contentData.name) return;
+        if (!contentData.name) return;
 
         const yearMatch = contentData.name.match(/\((\d{4})\)/);
         const year = yearMatch ? yearMatch[1] : undefined;
@@ -92,14 +92,10 @@ export function useDadosTmdbDaFicha(isOpen: boolean, contentType: 'series' | 'mo
                 .then(data => setTmdbData(data))
                 .catch(() => setTmdbData(null));
         }
-    }, [isOpen, contentData.name, contentData.tmdb_id, contentType]);
+    }, [contentData.name, contentData.tmdb_id, contentType]);
 
     // 🎬 Coleção + similares: dependem do id TMDB resolvido pela busca acima.
     useEffect(() => {
-        if (!isOpen) {
-            queueMicrotask(() => { setCollection(null); setSimilar([]); setCastList([]); setFilmography(null); });
-            return;
-        }
         const tmdbId = tmdbData?.id;
         if (!tmdbId) {
             queueMicrotask(() => { setCollection(null); setSimilar([]); setCastList([]); setFilmography(null); });
@@ -125,11 +121,11 @@ export function useDadosTmdbDaFicha(isOpen: boolean, contentType: 'series' | 'mo
             if (!cancelled) setCastList(result);
         });
         return () => { cancelled = true; };
-    }, [isOpen, tmdbData, contentType]);
+    }, [tmdbData, contentType]);
 
     // Fetch trailer from TMDB if not provided by API
     useEffect(() => {
-        if (!isOpen || !contentData.name) return;
+        if (!contentData.name) return;
 
         // If API provided a trailer, use it
         if (contentData.youtube_trailer) {
@@ -150,7 +146,7 @@ export function useDadosTmdbDaFicha(isOpen: boolean, contentType: 'series' | 'mo
                 .then(url => setTrailerUrl(url))
                 .catch(() => setTrailerUrl(null));
         }
-    }, [isOpen, contentData.name, contentData.youtube_trailer, contentType]);
+    }, [contentData.name, contentData.youtube_trailer, contentType]);
 
     return {
         tmdbData,

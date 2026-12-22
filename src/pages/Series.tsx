@@ -845,7 +845,6 @@ export function Series() {
             {/* Content Detail Modal */}
             {selectedSeries && (
                 <ContentDetailModal
-                    isOpen={!!selectedSeries}
                     onClose={() => { setSelectedSeries(null); setTagsTick(tick => tick + 1); }}
                     contentId={String(selectedSeries.series_id)}
                     contentType="series"

@@ -740,7 +740,6 @@ export function Home() {
             {
                 selectedContent && (
                     <ContentDetailModal
-                        isOpen={!!selectedContent}
                         onClose={() => setSelectedContent(null)}
                         contentId={selectedContent.id}
                         contentType={selectedContent.type}

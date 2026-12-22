@@ -803,7 +803,6 @@ export function VOD() {
             {/* Content Detail Modal */}
             {selectedMovie && (
                 <ContentDetailModal
-                    isOpen={!!selectedMovie}
                     onClose={() => { setSelectedMovie(null); setTagsTick(tick => tick + 1); }}
                     contentId={String(selectedMovie.stream_id)}
                     contentType="movie"

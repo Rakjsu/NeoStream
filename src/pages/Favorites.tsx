@@ -391,7 +391,6 @@ export function Favorites() {
             {/* Content Detail Modal */}
             {selectedContent && (
                 <ContentDetailModal
-                    isOpen={!!selectedContent}
                     onClose={() => setSelectedContent(null)}
                     contentId={selectedContent.id}
                     contentType={selectedContent.type}

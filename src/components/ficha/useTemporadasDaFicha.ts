@@ -5,7 +5,6 @@ import { sortedSeasonKeys } from '../../utils/seriesEpisodes';
 import type { SeriesInfo } from './fichaCompartilhado';
 
 interface Parametros {
-    isOpen: boolean;
     contentId: string;
     contentType: 'series' | 'movie';
     contentName: string;
@@ -18,7 +17,7 @@ interface Parametros {
  * Episódios da série, a temporada/episódio selecionados, a carga (com erro e
  * "tentar de novo"), o teclado (↑/↓/Enter) e o progresso de cada episódio.
  */
-export function useTemporadasDaFicha({ isOpen, contentId, contentType, contentName, onPlay, refresh }: Parametros) {
+export function useTemporadasDaFicha({ contentId, contentType, contentName, onPlay, refresh }: Parametros) {
     const [seriesInfo, setSeriesInfo] = useState<SeriesInfo | null>(null);
     const [selectedSeason, setSelectedSeason] = useState(1);
     const [selectedEpisode, setSelectedEpisode] = useState(1);
@@ -45,7 +44,7 @@ export function useTemporadasDaFicha({ isOpen, contentId, contentType, contentNa
     }, [contentType, contentName, selectedSeason, selectedEpisode, onPlay]);
 
     useEffect(() => {
-        if (!isOpen || contentType !== 'series') return;
+        if (contentType !== 'series') return;
 
         queueMicrotask(() => {
             setLoading(true);
@@ -136,11 +135,11 @@ export function useTemporadasDaFicha({ isOpen, contentId, contentType, contentNa
             setLoadError(true);
             setLoading(false);
         });
-    }, [isOpen, contentId, contentType, retryNonce]);
+    }, [contentId, contentType, retryNonce]);
 
     // Keyboard: ↑/↓ move the selected episode, Enter plays it (series only).
     useEffect(() => {
-        if (!isOpen || contentType !== 'series') return;
+        if (contentType !== 'series') return;
         const onKey = (e: KeyboardEvent) => {
             // 🏷️ A tecla é do campo onde a pessoa está digitando (a tag
             // pessoal, por exemplo): Enter ali salva a tag e as setas mexem no
@@ -170,7 +169,7 @@ export function useTemporadasDaFicha({ isOpen, contentId, contentType, contentNa
         };
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
-    }, [isOpen, contentType, seriesInfo, selectedSeason, selectedEpisode, tocarSelecionado]);
+    }, [contentType, seriesInfo, selectedSeason, selectedEpisode, tocarSelecionado]);
 
     // Per-episode watch state for the selected season, computed once per
     // change instead of two service lookups per row per render.
@@ -186,8 +185,8 @@ export function useTemporadasDaFicha({ isOpen, contentId, contentType, contentNa
             map.set(epNum, { watched, pct });
         }
         return map;
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [contentType, seriesInfo, selectedSeason, contentId, isOpen, refresh]);
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `refresh` só invalida o cálculo: o progresso vem do serviço, não de estado do React
+    }, [contentType, seriesInfo, selectedSeason, contentId, refresh]);
 
     const seasons = sortedSeasonKeys(seriesInfo?.episodes);
     const episodes = seriesInfo?.episodes?.[selectedSeason] || [];

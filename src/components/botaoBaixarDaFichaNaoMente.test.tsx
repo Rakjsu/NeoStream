@@ -231,7 +231,6 @@ describe('botao Baixar da ficha diz a verdade (D188)', () => {
 
     const fichaDoFilme = (nome = FILME, id = '1') => (
         <ContentDetailModal
-            isOpen
             onClose={() => { }}
             contentId={id}
             contentType="movie"
@@ -249,7 +248,6 @@ describe('botao Baixar da ficha diz a verdade (D188)', () => {
         await act(async () => {
             root.render(
                 <ContentDetailModal
-                    isOpen
                     onClose={() => { }}
                     contentId="7"
                     contentType="series"
