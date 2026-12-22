@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { Bell, X, Check, CheckCheck, Download, Tv, AlertCircle, Sparkles } from 'lucide-react';
-import { appNotificationService, type AppNotification } from '../services/episodeNotificationService';
+import { appNotificationService, textoDaNotificacao, type AppNotification } from '../services/episodeNotificationService';
 import { useLanguage } from '../services/languageService';
 import { urlDeArquivoLocal } from '../utils/urlDeArquivoLocal';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 interface NotificationsPanelProps {
     onNavigateToSeries?: (seriesId: string) => void;
@@ -16,6 +17,12 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
     const [unreadCount, setUnreadCount] = useState(() => appNotificationService.getUnreadCount());
     const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
     const { t } = useLanguage();
+    // Esc fecha, Tab fica no painel e o foco volta ao sino ao fechar.
+    const { containerRef, dialogProps } = useDialogA11y({
+        aberto: isOpen,
+        aoFechar: () => setIsOpen(false),
+        rotulo: t('notifications', 'title'),
+    });
 
     useEffect(() => {
         // Subscribe to changes
@@ -166,6 +173,8 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
             {/* Bell Icon with Badge */}
             <button
                 onClick={() => setIsOpen(!isOpen)}
+                aria-haspopup="dialog"
+                aria-expanded={isOpen}
                 style={{
                     background: 'transparent',
                     border: 'none',
@@ -221,6 +230,8 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
 
                     {/* Panel */}
                     <div
+                        ref={containerRef}
+                        {...dialogProps}
                         style={{
                             position: 'fixed',
                             left: 92,
@@ -440,7 +451,7 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
                                                     textOverflow: 'ellipsis',
                                                     whiteSpace: 'nowrap'
                                                 }}>
-                                                    {notification.title}
+                                                    {textoDaNotificacao(notification, t).title}
                                                 </div>
                                                 <div style={{
                                                     color: 'rgba(255,255,255,0.6)',
@@ -449,7 +460,7 @@ export function NotificationsPanel({ onNavigateToSeries, onNavigateToDownloads, 
                                                     textOverflow: 'ellipsis',
                                                     whiteSpace: 'nowrap'
                                                 }}>
-                                                    {notification.message}
+                                                    {textoDaNotificacao(notification, t).message}
                                                 </div>
                                                 <div style={{
                                                     color: 'rgba(255,255,255,0.4)',

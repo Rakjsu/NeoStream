@@ -11,10 +11,18 @@ interface ProviderEpisode {
  * Título do provedor que não diz nada ("S01E03", "Episode 3", vazio). A
  * limpeza é a MESMA da lista de episódios da ficha (`episodeDisplayTitle`):
  * quando ela cai no "Episódio N" de reserva, o nome tem que vir do TMDB.
+ *
+ * O "Episódio N" reconhecido não depende do idioma da tela: vale o de reserva
+ * em português (que a limpeza devolve), "Episode N" e "Episodio N", além do
+ * rótulo atual — assim um título salvo em outro idioma continua genérico.
  */
-const isGenericTitle = (episode: ProviderEpisode): boolean => {
+export const isGenericTitle = (episode: ProviderEpisode, episodeLabel = 'Episódio'): boolean => {
     const num = Number(episode.episode_num);
-    return episodeDisplayTitle(episode.title, num) === `Episódio ${num}`;
+    const limpo = episodeDisplayTitle(episode.title, num);
+    const rotulos = ['Episódio', 'Episodio', 'Episode', episodeLabel]
+        .map(r => r.trim().toLowerCase());
+    const partes = limpo.trim().toLowerCase().split(/\s+/);
+    return partes.length === 2 && rotulos.includes(partes[0]) && partes[1] === String(num);
 };
 
 /**
@@ -41,7 +49,9 @@ export function useEpisodeTitle(
     tmdbId: string | undefined,
     season: number,
     episodeNum: number,
-    seasonEpisodes: ProviderEpisode[] | undefined
+    seasonEpisodes: ProviderEpisode[] | undefined,
+    /** "Episódio" / "Episode" / "Episodio": a palavra no idioma da tela. */
+    episodeLabel = 'Episódio'
 ): string {
     const [tmdbNames, setTmdbNames] = useState<Record<string, string>>({});
     const findEpisode = (num: number) => seasonEpisodes?.find(ep => Number(ep.episode_num) === num);
@@ -51,7 +61,7 @@ export function useEpisodeTitle(
     // String estável como dependência: o array de episódios muda de
     // identidade a cada render da página.
     const wanted = [current, next]
-        .filter((ep): ep is ProviderEpisode => !!ep && isGenericTitle(ep))
+        .filter((ep): ep is ProviderEpisode => !!ep && isGenericTitle(ep, episodeLabel))
         .map(ep => Number(ep.episode_num))
         .join(',');
 
@@ -68,8 +78,8 @@ export function useEpisodeTitle(
         }
     }, [tmdbId, season, wanted]);
 
-    if (!current) return `Episódio ${episodeNum}`;
-    if (!isGenericTitle(current)) return `Episódio ${episodeNum} - ${episodeDisplayTitle(current.title, episodeNum)}`;
+    if (!current) return `${episodeLabel} ${episodeNum}`;
+    if (!isGenericTitle(current, episodeLabel)) return `${episodeLabel} ${episodeNum} - ${episodeDisplayTitle(current.title, episodeNum)}`;
     const tmdbName = tmdbNames[`${tmdbId}-${season}-${episodeNum}`];
-    return tmdbName ? `Episódio ${episodeNum} - ${tmdbName}` : `Episódio ${episodeNum}`;
+    return tmdbName ? `${episodeLabel} ${episodeNum} - ${tmdbName}` : `${episodeLabel} ${episodeNum}`;
 }

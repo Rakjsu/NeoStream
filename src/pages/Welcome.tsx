@@ -202,8 +202,8 @@ export function Welcome() {
                     {step === 'connect' && connectMode === 'menu' && (
                         <>
                             <div className="welcome-message">
-                                <h2>{t('welcome', 'noChannels') || 'Nenhuma playlist configurada'}</h2>
-                                <p>{t('welcome', 'addPlaylistHint') || 'Adicione uma playlist do seu provedor IPTV para começar a assistir'}</p>
+                                <h2>{t('welcome', 'noChannels')}</h2>
+                                <p>{t('welcome', 'addPlaylistHint')}</p>
                             </div>
                             <div className="welcome-cards">
                                 <button
@@ -214,8 +214,8 @@ export function Welcome() {
                                         <Plus size={24} />
                                     </div>
                                     <div className="welcome-card-text">
-                                        <span className="welcome-card-title">{t('welcome', 'addPlaylist') || 'Adicionar Playlist'}</span>
-                                        <span className="welcome-card-desc">{t('welcome', 'addPlaylistDesc') || 'Conecte sua conta IPTV'}</span>
+                                        <span className="welcome-card-title">{t('welcome', 'addPlaylist')}</span>
+                                        <span className="welcome-card-desc">{t('welcome', 'addPlaylistDesc')}</span>
                                     </div>
                                 </button>
 
@@ -281,8 +281,8 @@ export function Welcome() {
                                         <Settings size={24} />
                                     </div>
                                     <div className="welcome-card-text">
-                                        <span className="welcome-card-title">{t('welcome', 'settings') || 'Configurações'}</span>
-                                        <span className="welcome-card-desc">{t('welcome', 'settingsDesc') || 'Personalize o aplicativo'}</span>
+                                        <span className="welcome-card-title">{t('welcome', 'settings')}</span>
+                                        <span className="welcome-card-desc">{t('welcome', 'settingsDesc')}</span>
                                     </div>
                                 </button>
                             </div>
@@ -368,7 +368,7 @@ export function Welcome() {
 
                     {/* Footer */}
                     <p className="welcome-footer">
-                        {t('welcome', 'disclaimer') || 'NeoStream não fornece conteúdo. Use sua própria assinatura IPTV.'}
+                        {t('welcome', 'disclaimer')}
                     </p>
                 </div>
 
@@ -380,7 +380,7 @@ export function Welcome() {
                 {/* Settings Slide Panel */}
                 <div className={`settings-panel ${showSettings ? 'settings-panel-open' : ''}`}>
                     <div className="settings-panel-header">
-                        <h2>{t('welcome', 'settings') || 'Configurações'}</h2>
+                        <h2>{t('welcome', 'settings')}</h2>
                         <button className="settings-close-btn" onClick={() => setShowSettings(false)}>
                             <X size={20} />
                         </button>
@@ -391,7 +391,7 @@ export function Welcome() {
                         <div className="settings-section">
                             <div className="settings-section-header">
                                 <Globe size={18} />
-                                <span>{t('updates', 'language') || 'Idioma'}</span>
+                                <span>{t('updates', 'language')}</span>
                             </div>
                             <div className="settings-options">
                                 {languageOptions.map((lang) => (

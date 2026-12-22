@@ -120,7 +120,8 @@ export function Series() {
         playingSeries?.tmdb_id,
         selectedSeason,
         selectedEpisode,
-        seriesInfo?.episodes?.[selectedSeason]
+        seriesInfo?.episodes?.[selectedSeason],
+        t('player', 'episodeWord')
     );
 
     // Kids profile + Parental Control filtering and click-gating
@@ -651,7 +652,7 @@ export function Series() {
                         ) : (
                             <div ref={gridRef} className="series-grid" role="list" aria-label={t('nav', 'series')}>
                                 {gridWindow.topSpacer > 0 && (
-                                    <div data-spacer="true" style={{ gridColumn: '1 / -1', height: gridWindow.topSpacer }} />
+                                    <div data-spacer="true" aria-hidden="true" style={{ gridColumn: '1 / -1', height: gridWindow.topSpacer }} />
                                 )}
                                 {filteredSeries.slice(windowStart, windowEnd).map((s, index) => {
                                     const isSaved = savedSeriesIds.has(String(s.series_id));
@@ -662,6 +663,7 @@ export function Series() {
                                     return (
                                         <div
                                             key={s.series_id}
+                                            role="listitem"
                                             style={{ animationDelay: gridWindow.ready ? '0s' : `${(index % itemsPerPage) * 0.03}s` }}
                                         >
                                             <HoverPreviewCard
@@ -744,7 +746,7 @@ export function Series() {
                                     );
                                 })}
                                 {gridWindow.bottomSpacer > 0 && (
-                                    <div data-spacer="true" style={{ gridColumn: '1 / -1', height: gridWindow.bottomSpacer }} />
+                                    <div data-spacer="true" aria-hidden="true" style={{ gridColumn: '1 / -1', height: gridWindow.bottomSpacer }} />
                                 )}
                             </div>
                         )}

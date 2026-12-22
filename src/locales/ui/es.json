@@ -284,6 +284,9 @@
     "episodesLoadError": "⚠️ No se pudieron cargar los episodios."
   },
   "notifications": {
+    "downloadStartedBody": "Descargando \"{name}\"...",
+    "downloadCompleteBody": "\"{name}\" está disponible sin conexión!",
+    "downloadFailedBody": "Error al descargar \"{name}\". Inténtalo de nuevo.",
     "autoTuneIn": "Cambiando a {channel} en {s}s…",
     "autoTuneNow": "Ver ahora",
     "autoTuneCancel": "Cancelar",
@@ -461,6 +464,7 @@
     "importMobileWrongPassword": "Contraseña incorrecta — o el archivo está dañado"
   },
   "updates": {
+    "availableBadge": "Actualización disponible: v{version}",
     "title": "Actualizaciones Automáticas",
     "description": "Mantén tu aplicación siempre actualizada",
     "checkFrequency": "Verificar actualizaciones",
@@ -852,6 +856,7 @@
     "cancel": "Cancelar"
   },
   "player": {
+    "episodeWord": "Episodio",
     "qrHandoff": "Continuar en el móvil",
     "qrHandoffHint": "Muestra un QR para retomar en el celular",
     "qrHandoffClose": "Cerrar",
@@ -964,6 +969,7 @@
     "seekLabel": "Posición de reproducción"
   },
   "home": {
+    "blockedByParental": "\"{name}\" está bloqueado por el control parental ({rating})",
     "dontRecommend": "No me recomiendes esto",
     "resumeOpenTitle": "¿Continuar donde lo dejaste?",
     "resumeOpenPlay": "Reanudar",
@@ -1121,8 +1127,6 @@
     "season": "Temporada",
     "seasons": "Temporadas",
     "offline": "Sin conexión",
-    "availableOffline": "¡está disponible sin conexión!",
-    "failedTo": "Error al descargar",
     "dvrMaxConcurrent": "Grabaciones simultáneas",
     "dvrStartMargin": "Empezar antes (min)",
     "dvrEndPadding": "Seguir después (min)",
@@ -1192,6 +1196,7 @@
     "note": "Los filtros de perfil infantil y control parental siguen aplicándose sobre estas opciones."
   },
   "shortcuts": {
+    "space": "Espacio",
     "seekBack": "Retroceder 10s",
     "seekForward": "Avanzar 10s",
     "customize": "Haz clic en una tecla resaltada y pulsa la nueva para personalizar",

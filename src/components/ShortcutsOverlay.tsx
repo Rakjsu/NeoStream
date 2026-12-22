@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../services/languageService';
 import { keymapService, type PlayerAction } from '../services/keymapService';
+import { useDialogA11y } from '../hooks/useDialogA11y';
 
 /**
  * Keyboard shortcuts cheatsheet: "?" opens it anywhere in the dashboard
@@ -27,6 +28,8 @@ export function ShortcutsOverlay() {
     const [feedback, setFeedback] = useState<string | null>(null);
     const [letters, setLetters] = useState(() => keymapService.getLetters());
     const { t } = useLanguage();
+    // So a trava do Tab e a devolucao do foco: o Esc ja e tratado abaixo.
+    const { containerRef: painelRef } = useDialogA11y({ aberto: open });
 
     useEffect(() => {
         const refresh = () => setLetters(keymapService.getLetters());
@@ -93,7 +96,7 @@ export function ShortcutsOverlay() {
         {
             title: t('shortcuts', 'groupPlayer'),
             rows: [
-                { keys: ['Espaço', L('togglePlay')], label: t('shortcuts', 'playPause'), action: 'togglePlay' },
+                { keys: [t('shortcuts', 'space'), L('togglePlay')], label: t('shortcuts', 'playPause'), action: 'togglePlay' },
                 { keys: ['←', L('seekBack')], label: t('shortcuts', 'seekBack'), action: 'seekBack' },
                 { keys: ['→', L('seekForward')], label: t('shortcuts', 'seekForward'), action: 'seekForward' },
                 { keys: ['Shift', '←/→'], label: t('shortcuts', 'seek30') },
@@ -121,7 +124,7 @@ export function ShortcutsOverlay() {
             title: t('shortcuts', 'groupPip'),
             rows: [
                 { keys: ['F9'], label: t('shortcuts', 'clickThrough') },
-                { keys: ['Espaço'], label: t('shortcuts', 'playPause') },
+                { keys: [t('shortcuts', 'space')], label: t('shortcuts', 'playPause') },
                 { keys: ['M'], label: t('shortcuts', 'mute') }
             ]
         }
@@ -154,6 +157,7 @@ export function ShortcutsOverlay() {
             }}
         >
             <div
+                ref={painelRef}
                 onClick={(e) => e.stopPropagation()}
                 role="dialog"
                 aria-modal="true"

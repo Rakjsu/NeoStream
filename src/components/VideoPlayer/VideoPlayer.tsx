@@ -6,6 +6,7 @@ import { useMediaSession } from '../../hooks/useMediaSession';
 import { CastDeviceSelector } from '../CastDeviceSelector';
 import { CastControls } from '../CastControls';
 import { formatTime, percentage } from '../../utils/videoHelpers';
+import { barraTemDuracao, tempoPorTeclaNaBarra } from './barraDeProgresso';
 import { usageStatsService } from '../../services/usageStatsService';
 import { useKidsWatchGate } from '../../hooks/useKidsWatchGate';
 import { SubtitleOverlay } from './SubtitleOverlay';
@@ -1028,6 +1029,18 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
         setSeeking(false);
     };
 
+    // Barra como slider para teclado e leitor de tela. Com a barra em foco as
+    // setas buscam 5 s AQUI e a tecla nao segue para o atalho global do player
+    // (que busca 10 s): sem o stopPropagation a busca seria dupla.
+    const handleProgressKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+        const alvo = tempoPorTeclaNaBarra(e.key, videoRef.current?.currentTime ?? state.currentTime, state.duration);
+        if (alvo === null) return;
+        e.preventDefault();
+        e.stopPropagation();
+        controls.seek(alvo);
+    };
+    const barraEhSlider = barraTemDuracao(state.duration);
+
     const handleVolumeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         controls.setVolume(parseFloat(e.target.value));
     };
@@ -1566,6 +1579,16 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
                     <div
                         ref={progressRef}
                         className="progress-container"
+                        {...(barraEhSlider ? {
+                            role: 'slider',
+                            tabIndex: 0,
+                            'aria-label': t('player', 'seekLabel'),
+                            'aria-valuemin': 0,
+                            'aria-valuemax': Math.floor(state.duration),
+                            'aria-valuenow': Math.floor(state.currentTime),
+                            'aria-valuetext': `${formatTime(state.currentTime)} / ${formatTime(state.duration)}`,
+                            onKeyDown: handleProgressKeyDown,
+                        } : {})}
                         onClick={handleProgressBarClick}
                         onMouseDown={handleProgressMouseDown}
                         onMouseMove={(e) => {
