@@ -117,7 +117,11 @@ export async function getCatalogTitleIndexFiltrado(filtro: FiltroDoCatalogo): Pr
                 window.ipcRenderer.invoke('streams:get-vod').catch(() => null),
                 window.ipcRenderer.invoke('streams:get-series').catch(() => null),
             ]) as [{ data?: LinhaDoCatalogo[] } | null, { data?: LinhaDoCatalogo[] } | null];
-            return { vod: vodRes?.data ?? [], series: seriesRes?.data ?? [] };
+            // Só os quatro campos que o índice usa: a linha do provedor inteira
+            // ficaria na memória até o próximo refresh.
+            const enxugar = (linhas: LinhaDoCatalogo[] | undefined): LinhaDoCatalogo[] =>
+                (linhas ?? []).map(({ stream_id, series_id, name, category_id }) => ({ stream_id, series_id, name, category_id }));
+            return { vod: enxugar(vodRes?.data), series: enxugar(seriesRes?.data) };
         })();
         linhasDaSessao = busca;
         // Falha (ou catálogo vazio) não vira cache: a próxima ficha tenta de novo.

@@ -14,7 +14,10 @@ import { profileService } from '../services/profileService';
  */
 export default function MultiViewWindow() {
     const location = useLocation();
-    const initial = new URLSearchParams(location.search).get('initial') ?? undefined;
+    const params = new URLSearchParams(location.search);
+    const initial = params.get('initial') ?? undefined;
+    // Sessão destravada por PIN na janela principal, no momento de destacar.
+    const liberado = params.get('liberado') === '1';
     const [channels, setChannels] = useState<{ id: string | number; name: string; logo?: string; favorite?: boolean }[] | null>(null);
 
     useEffect(() => {
@@ -23,7 +26,8 @@ export default function MultiViewWindow() {
         // listava o catálogo cru. O portão carrega junto com os canais; se não
         // carregar (categorias fora do ar), a lista fica VAZIA em vez de abrir
         // tudo. Com o filtro desligado o portão nem consulta o provedor.
-        const portao = carregarPortaoDeCanais(estadoDoPortao(profileService.getActiveProfile()?.isKids === true));
+        const estado = estadoDoPortao(profileService.getActiveProfile()?.isKids === true);
+        const portao = carregarPortaoDeCanais({ ...estado, sessionUnlocked: estado.sessionUnlocked || liberado });
         void Promise.all([window.ipcRenderer.invoke('streams:get-live', {}), portao])
             .then(([res, gate]: [{ success?: boolean; data?: { stream_id: number | string; name: string; stream_icon?: string; category_id?: unknown }[] }, Awaited<typeof portao>]) => {
                 if (cancelled) return;
@@ -40,7 +44,7 @@ export default function MultiViewWindow() {
             })
             .catch(() => { if (!cancelled) setChannels([]); });
         return () => { cancelled = true; };
-    }, []);
+    }, [liberado]);
 
     if (!channels) {
         return <div style={{ position: 'fixed', inset: 0, background: '#0f0f1e' }} />;

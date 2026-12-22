@@ -4,7 +4,7 @@
  * moram no contentGate (`montarPortaoDeCanais`, `isLiveChannelVisible`).
  */
 import { asList } from '../utils/catalogPayload';
-import { isContentGateOff, montarPortaoDeCanais, type ContentGateState, type PortaoDeCanais } from './contentGate';
+import { montarPortaoDeCanais, shouldBlockAdultCategories, type ContentGateState, type PortaoDeCanais } from './contentGate';
 import { profileService } from './profileService';
 
 /**
@@ -12,7 +12,9 @@ import { profileService } from './profileService';
  * que é adulto (nem o que é infantil), e quem chama tem de FECHAR.
  */
 export async function carregarPortaoDeCanais(estado: ContentGateState): Promise<PortaoDeCanais> {
-    if (isContentGateOff(estado)) return montarPortaoDeCanais([], estado, new Set());
+    // Parental sem bloqueio de categoria não olha categoria de canal: pedir a
+    // lista (e fechar se ela falhar) seria esconder canal à toa.
+    if (!shouldBlockAdultCategories(estado)) return montarPortaoDeCanais([], estado, new Set());
     const resultado = await window.ipcRenderer.invoke('categories:get-live') as { success?: boolean; data?: unknown } | null;
     if (!resultado?.success) throw new Error('categories:get-live falhou');
     return montarPortaoDeCanais(

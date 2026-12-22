@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { resolveCatalogIds } from '../../services/personSearchHelpers';
 import { getCatalogTitleIndex, getCatalogTitleIndexFiltrado, type CatalogTitleIndex } from '../../services/catalogTitleIndex';
 import { profileService } from '../../services/profileService';
@@ -24,6 +24,7 @@ export function useDadosTmdbDaFicha(contentType: 'series' | 'movie', contentData
     // abre a ficha.
     const [catalogIndex, setCatalogIndex] = useState<CatalogTitleIndex | null>(null);
     const [trailerUrl, setTrailerUrl] = useState<string | null>(null);
+    const pedidoFiltrado = useRef<Promise<CatalogTitleIndex> | null>(null);
 
     // Carrega o índice quando as seções TMDB aparecem. O índice é cache de
     // MÓDULO (catalogTitleIndex): o modal é remontado a cada ficha aberta, e
@@ -40,12 +41,13 @@ export function useDadosTmdbDaFicha(contentType: 'series' | 'movie', contentData
         // Franquia. Se o portão não carrega, FECHA (sem índice, sem rail). Sem
         // filtro, o caminho é o de sempre: nada a mais é lido nem esperado.
         const estado = estadoDoPortao(profileService.getActiveProfile()?.isKids || false);
-        const pedido = isContentGateOff(estado)
-            ? getCatalogTitleIndex()
-            : carregarPortaoDoCatalogo(estado).then(getCatalogTitleIndexFiltrado);
-        void pedido
+        // As seções chegam uma a uma e este efeito roda a cada uma: o índice
+        // filtrado (o catálogo inteiro passa pelo portão) é montado uma vez só
+        // por ficha.
+        pedidoFiltrado.current ??= isContentGateOff(estado) ? null : carregarPortaoDoCatalogo(estado).then(getCatalogTitleIndexFiltrado);
+        void (pedidoFiltrado.current ?? getCatalogTitleIndex())
             .then(index => { if (!cancelled) setCatalogIndex(index); })
-            .catch(() => { /* sem índice os rails TMDB só não ficam clicáveis */ });
+            .catch(() => { pedidoFiltrado.current = null; /* sem índice os rails TMDB só não ficam clicáveis */ });
         return () => { cancelled = true; };
     }, [catalogIndex, similar.length, filmography, hasCollectionRail]);
 

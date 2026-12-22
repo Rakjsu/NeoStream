@@ -7,7 +7,7 @@ import { profileService } from '../services/profileService';
 import { estadoDoPortao } from '../services/checagemDoClique';
 import { carregarPortaoDoCatalogo, type FiltroDoCatalogo } from '../services/portaoDoCatalogo';
 import { carregarPortaoDeCanais } from '../services/portaoDeCanais';
-import { isContentGateOff, isLiveChannelVisible, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
+import { isContentGateOff, isLiveChannelVisible, shouldBlockAdultCategories, toCategoryIds, type PortaoDeCanais } from '../services/contentGate';
 import {
     rankItems,
     normalizeForSearch,
@@ -127,9 +127,8 @@ function mapItems(data: unknown, kind: SectionKind): SearchItem[] {
             normalizedName: normalizeForSearch(raw.name),
             icon: raw.stream_icon || raw.cover || '',
             kind,
-            categoryIds: Array.isArray(raw.category_id)
-                ? raw.category_id
-                : raw.category_id ? [raw.category_id] : [],
+            // Sempre texto: o portão compara com ids em texto, e provedor manda número.
+            categoryIds: raw.category_id === undefined || raw.category_id === null ? [] : toCategoryIds(raw.category_id),
             epgChannelId: kind === 'live' && typeof raw.epg_channel_id === 'string'
                 ? raw.epg_channel_id.toLowerCase()
                 : undefined
@@ -189,7 +188,8 @@ const ADULT_NAME_PATTERNS = ['xxx', '+18', '18+', 'adult', 'adulto', 'erotic', '
  */
 interface PortaoDaBusca {
     catalogo: FiltroDoCatalogo;
-    canais: PortaoDeCanais;
+    /** null = as categorias dos canais não vieram: nenhum canal aparece. */
+    canais: PortaoDeCanais | null;
 }
 
 /**
@@ -330,9 +330,17 @@ export function GlobalSearch() {
             return;
         }
         let cancelado = false;
-        Promise.all([carregarPortaoDoCatalogo(estado), carregarPortaoDeCanais(estado)])
-            .then(([catalogo, canais]) => { if (!cancelado) setPortao({ catalogo, canais }); })
-            .catch(() => { if (!cancelado) setPortao('falhou'); });
+        // Cada portão fecha só o que é dele: sem as categorias dos canais somem
+        // os canais, não os filmes.
+        Promise.allSettled([carregarPortaoDoCatalogo(estado), carregarPortaoDeCanais(estado)])
+            .then(([catalogo, canais]) => {
+                if (cancelado) return;
+                if (catalogo.status === 'rejected' && canais.status === 'rejected') { setPortao('falhou'); return; }
+                setPortao({
+                    catalogo: catalogo.status === 'fulfilled' ? catalogo.value : () => false,
+                    canais: canais.status === 'fulfilled' ? canais.value : null,
+                });
+            });
         return () => { cancelado = true; };
     }, [open, portaoLigado, estado]);
     const portaoPronto = !portaoLigado || (portao !== null && portao !== 'falhou');
@@ -344,7 +352,7 @@ export function GlobalSearch() {
             if (ADULT_NAME_PATTERNS.some(p => lowerName.includes(p))) return false;
         }
         if (item.kind === 'live') {
-            return isLiveChannelVisible({ streamId: String(item.id), categoryId: item.categoryIds[0] ?? '' }, portao.canais);
+            return portao.canais !== null && isLiveChannelVisible({ streamId: String(item.id), categoryId: item.categoryIds[0] ?? '' }, portao.canais);
         }
         return portao.catalogo({
             kind: item.kind === 'vod' ? 'movie' : 'series',
@@ -610,7 +618,7 @@ export function GlobalSearch() {
                             </div>
                         )}
 
-                        {loadError && !loading && portaoPronto && (
+                        {((loadError && portaoPronto) || portao === 'falhou') && !loading && (
                             <div className="gsearch-status">
                                 <span>⚠️ {t('search', 'loadError')}</span>
                             </div>

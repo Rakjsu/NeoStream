@@ -39,6 +39,17 @@ function fecharJanelasDestacadas(perfil: Profile): void {
     }
 }
 
+/**
+ * O guia de canais que o celular recebeu é o do perfil ANTERIOR. A página que o
+ * publica o limpa ao sair, mas trocar de perfil recarrega o app sem desmontar
+ * nada: o main seguia entregando aos celulares a lista do outro perfil.
+ */
+function esquecerGuiaDoCelular(): void {
+    try {
+        window.ipcRenderer?.send('web-remote:guide', { channels: [], playingId: '', epg: null });
+    } catch { /* sem IPC: nada a limpar */ }
+}
+
 // Get all data from storage
 // getActiveProfile() é chamado várias vezes por card das grades (todo serviço
 // de estado do usuário começa por ele), então a leitura passa pelo cache de
@@ -217,6 +228,7 @@ export const profileService = {
             data.profiles = data.profiles.filter(p => p.id !== GUEST_PROFILE_ID);
         }
 
+        const mudou = data.activeProfileId !== profileId;
         data.activeProfileId = profileId;
         profile.lastUsed = new Date().toISOString();
         saveStorageData(data);
@@ -234,7 +246,13 @@ export const profileService = {
         // FECHADO é o lado certo de um portão parental, e a comparação
         // `activeProfileId !== profileId` só economizaria uma escrita.
         parentalService.lockSession();
-        fecharJanelasDestacadas(profile);
+        // Só quando o perfil MUDA: o PiP e o multi-view destacado são o mesmo
+        // app em outra janela, e o modo infantil por horário reativa o perfil no
+        // boot de cada uma — a janela se fechava sozinha logo depois de abrir.
+        if (mudou) {
+            fecharJanelasDestacadas(profile);
+            esquecerGuiaDoCelular();
+        }
 
         // Profile-personalized accent: switching profiles re-themes the app —
         // como CAMADA. Chamar `setTheme` aqui reescrevia a cor que o dono
@@ -292,6 +310,7 @@ export const profileService = {
         // a liberação de conteúdo do dono não vai junto (ver setActiveProfile).
         parentalService.lockSession();
         fecharJanelasDestacadas(guest);
+        esquecerGuiaDoCelular();
         return guest;
     },
 

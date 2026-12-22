@@ -151,12 +151,33 @@ describe('perfil infantil', () => {
         expect(nomes()).toContain('Teste Alegre');
     });
 
-    it('se o portão falha (categorias ao vivo), fecha: nenhum resultado e nenhum aviso falso', async () => {
+    it('sem as categorias dos canais, só os canais somem', async () => {
         liveCats = async () => ({ success: false });
         await abrirEDigitar('Teste');
-        await act(async () => { await new Promise(r => setTimeout(r, 100)); });
+        await esperar(() => nomes().length > 0, 'os filmes aparecerem');
+        expect(nomes()).toContain('Teste Alegre');
+        expect(nomes().filter(n => n!.includes('Canal'))).toEqual([]);
+    });
+
+    it('se nenhum portão carrega, fecha e AVISA (o painel não fica em branco)', async () => {
+        const antes = invoke.getMockImplementation() as (canal: string) => unknown;
+        invoke.mockImplementation((canal: string) => (canal.startsWith('categories:') ? Promise.resolve({ success: false }) : antes(canal)));
+        await abrirEDigitar('Teste');
+        await esperar(() => (status()?.textContent ?? '').includes('⚠️'), 'o aviso de erro aparecer');
         expect(nomes()).toEqual([]);
-        expect(status()).toBeNull();
+        expect(container.textContent).not.toContain('Nenhum resultado');
+    });
+
+    it('categoria em NÚMERO no provedor: a adulta continua fora', async () => {
+        const antes = invoke.getMockImplementation() as (canal: string) => unknown;
+        const emNumero = (lista: { category_id: string }[]) => lista.map(i => ({ ...i, category_id: Number(i.category_id) }));
+        invoke.mockImplementation((canal: string) => (canal === 'streams:get-vod'
+            ? Promise.resolve({ success: true, data: emNumero(FILMES as { category_id: string }[]) })
+            : antes(canal)));
+        await abrirEDigitar('Teste');
+        await esperar(() => nomes().length > 0, 'resultados aparecerem');
+        expect(nomes()).toContain('Teste Alegre');
+        expect(nomes()).not.toContain('Teste Terror');
     });
 });
 

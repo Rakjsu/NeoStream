@@ -529,7 +529,11 @@ export function Home() {
                 : null;
         if (!alvo) return;
         // `atual ?? alvo`: um player aberto durante a checagem não é trocado.
-        void handleContentClick(oferta.id, oferta.type, oferta.name, '', undefined, () => setPlayingContent(atual => atual ?? alvo));
+        const tocar = () => setPlayingContent(atual => atual ?? alvo);
+        // Sem filtro, retomar só toca, como sempre: o clique do card ainda
+        // aqueceria a classificação na TMDB.
+        if (isContentGateOff(estadoDoPortao(isKidsProfile))) { tocar(); return; }
+        void handleContentClick(oferta.id, oferta.type, oferta.name, '', undefined, tocar);
     };
 
     // 🔒 O menu de versões do player recebia o catálogo cru: a versão que as

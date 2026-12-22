@@ -16,6 +16,7 @@ const estado = vi.hoisted(() => {
     const criadas: JanelaFalsa[] = []
     class JanelaFalsa {
         fechou = false
+        carregou: unknown[] = []
         private destruida = false
         readonly webContents = { on: () => undefined, send: () => undefined }
         constructor() { criadas.push(this) }
@@ -28,8 +29,8 @@ const estado = vi.hoisted(() => {
         setAlwaysOnTop() { /* noop */ }
         setMenuBarVisibility() { /* noop */ }
         setIgnoreMouseEvents() { /* noop */ }
-        loadURL() { return Promise.resolve() }
-        loadFile() { return Promise.resolve() }
+        loadURL(...args: unknown[]) { this.carregou = args; return Promise.resolve() }
+        loadFile(...args: unknown[]) { this.carregou = args; return Promise.resolve() }
         show() { /* noop */ }
         moveTop() { /* noop */ }
         isAlwaysOnTop() { return true }
@@ -70,6 +71,14 @@ describe('multi-view destacado', () => {
         await invocar('multiview:close')
         expect(janela.fechou).toBe(true)
         expect(mod.hasDetachedPlaybackWindow()).toBe(false)
+    })
+
+    it('leva para a janela nova o destrave por PIN da principal (e só quando houve)', async () => {
+        await invocar('multiview:open', { initialChannelId: 7, parentalLiberado: true })
+        expect(JSON.stringify(estado.criadas[0].carregou)).toContain('/multiview?initial=7&liberado=1')
+        await invocar('multiview:close')
+        await invocar('multiview:open', { initialChannelId: 7, parentalLiberado: false })
+        expect(JSON.stringify(estado.criadas[1].carregou)).toContain('/multiview?initial=7"')
     })
 
     it('multiview:close sem janela aberta não quebra', async () => {

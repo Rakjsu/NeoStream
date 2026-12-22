@@ -226,5 +226,7 @@ describe('Retomar ao abrir', () => {
         await act(async () => { botaoTocar()!.click(); });
         expect(tocando()).toBe('Filme Adulto');
         expect(invoke.mock.calls.some(c => String(c[0]).startsWith('categories:'))).toBe(false);
+        await act(async () => { await new Promise(r => setTimeout(r, 0)); });
+        expect(searchMovieByName).not.toHaveBeenCalled(); // retomar não aquece classificação
     });
 });

@@ -115,6 +115,19 @@ describe('janela destacada de múltiplos canais com o filtro', () => {
         expect(ids()).toEqual([11, 13])
     })
 
+    it('parental destravado por PIN na janela principal: a destacada mostra tudo; no infantil o destrave não vale', async () => {
+        semear(false)
+        parentalService.setConfig({ enabled: true, blockAdultCategories: true })
+        await montar('?initial=12&liberado=1')
+        expect(ids()).toEqual([11, 12, 13])
+        await act(async () => { root!.unmount() })
+        container!.remove()
+        mosaico.canais = null
+        semear(true)
+        await montar('?liberado=1')
+        expect(ids()).toEqual([11])
+    })
+
     it('categorias que não carregam com o filtro valendo: lista vazia', async () => {
         semear(true)
         categorias = () => ({ success: false })

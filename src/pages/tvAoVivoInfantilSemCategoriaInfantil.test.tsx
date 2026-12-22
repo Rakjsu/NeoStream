@@ -121,6 +121,51 @@ describe('TV ao vivo: perfil infantil e provedor sem categoria infantil', () => 
         expect(texto()).not.toContain('Jogo Ao Vivo')
     })
 
+    /** Canais já chegaram, categorias seguradas até o teste soltar. */
+    async function montarSemCategorias() {
+        let soltar: (v: unknown) => void = () => undefined
+        categorias = () => new Promise(r => { soltar = r })
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        await act(async () => { root!.render(<MemoryRouter><LiveTV /></MemoryRouter>) })
+        await act(async () => { await new Promise(r => setTimeout(r, 0)) })
+        return () => act(async () => { soltar({ success: true, data: CATEGORIAS }) })
+    }
+    const guias = () => (window.ipcRenderer.send as unknown as ReturnType<typeof vi.fn>).mock.calls
+        .filter(c => c[0] === 'web-remote:guide').flatMap(c => (c[1] as { channels: { name: string }[] }).channels.map(x => x.name))
+
+    it('enquanto as categorias não chegam, nenhum canal sai: nem na grade, nem no guia do celular', async () => {
+        semear(true)
+        const soltar = await montarSemCategorias()
+        expect(texto()).not.toContain('Canal Noite')
+        expect(texto()).not.toContain('Jogo Ao Vivo')
+        expect(guias()).toEqual([])
+        await soltar()
+        await esperar(() => texto().includes('Jogo Ao Vivo'), 'a grade aparecer')
+        expect(guias()).toContain('Jogo Ao Vivo')
+        expect(guias()).not.toContain('Canal Noite')
+    })
+
+    it('sem filtro, a grade não espera as categorias', async () => {
+        semear(false)
+        await montarSemCategorias()
+        await esperar(() => texto().includes('Canal Noite'), 'a grade aparecer sem as categorias')
+    })
+
+    it('provedor que manda a categoria como NÚMERO: o parental continua escondendo a adulta', async () => {
+        semear(false)
+        parentalService.setConfig({ enabled: true, blockAdultCategories: true })
+        const invoke = window.ipcRenderer.invoke as unknown as ReturnType<typeof vi.fn>
+        invoke.mockImplementation((canal: string) => {
+            if (canal === 'streams:get-live') return Promise.resolve({ success: true, data: CANAIS.map(c => ({ ...c, category_id: Number(c.category_id) })) })
+            if (canal === 'categories:get-live') return Promise.resolve({ success: true, data: CATEGORIAS.map(c => ({ ...c, category_id: Number(c.category_id) })) })
+            return Promise.resolve({ success: true, data: [] })
+        })
+        await montar('Jogo Ao Vivo')
+        expect(texto()).not.toContain('Canal Noite')
+    })
+
     it('sem filtro nenhum: todos os canais, como sempre', async () => {
         semear(false)
         await montar('Canal Noite')

@@ -20,7 +20,7 @@ import { GlobalCastIndicator } from './components/GlobalCastIndicator';
 import { EpisodeToast } from './components/EpisodeToast';
 import { MiniPlayerProvider } from './components/MiniPlayer';
 import { CustomTitleBar } from './components/CustomTitleBar';
-import { profileService } from './services/profileService';
+import { espelharPerfilNoMain, profileService } from './services/profileService';
 import { SoParaAdultos } from './components/SoParaAdultos';
 import { reminderService } from './services/reminderService';
 import { scheduledRecordingService } from './services/scheduledRecordingService';
@@ -291,6 +291,9 @@ function App() {
 
       // Initialize profile service (migrate old data if needed)
       profileService.initialize();
+      // O main precisa saber do perfil antes de a tela montar (download de
+      // gravação pelo celular responde "não existe" até ser avisado).
+      espelharPerfilNoMain();
 
       // One-time: split the legacy global movie-progress key into per-profile
       // keys (no-op once migrated). Runs after profiles exist.
