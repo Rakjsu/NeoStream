@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🙈 "Esconder assistidos" na grade de Séries — a ponta da PÁGINA.
@@ -30,7 +30,7 @@ import path from 'node:path'
 const PAGES = path.join(__dirname, '..', 'src', 'pages')
 
 const fonteDa = (arquivo: string): string =>
-    fs.readFileSync(path.join(PAGES, arquivo), 'utf-8').split('\r\n').join('\n')
+    lerArquivo(path.join(PAGES, arquivo))
 
 describe('esconder assistidos: a grade pergunta ao serviço', () => {
     const series = fonteDa('Series.tsx')

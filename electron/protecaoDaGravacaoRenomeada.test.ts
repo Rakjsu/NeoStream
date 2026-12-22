@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🔐 Todo chamador do `dvr:rename-file` migra a marca de protegida.
@@ -38,7 +39,7 @@ function arquivosTsx(dir: string): string[] {
 function chamadores(): { arquivo: string; migra: boolean }[] {
     const achados: { arquivo: string; migra: boolean }[] = []
     for (const arquivo of arquivosTsx(SRC)) {
-        const fonte = fs.readFileSync(arquivo, 'utf-8').split('\r\n').join('\n')
+        const fonte = lerArquivo(arquivo)
         let at = fonte.indexOf(CANAL)
         while (at > -1) {
             // Janela generosa: o `path` da resposta costuma ser usado 2-6

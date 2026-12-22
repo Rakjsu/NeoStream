@@ -9,6 +9,7 @@ import {
     getKidsDailyLimitMinutes, getKidsAllowedHours, getAutoKidsHours, getProfileDailyLimitMinutes,
 } from '../../services/watchLimitsService';
 import { listParentalLog, logParentalEvent } from '../../services/parentalLogService';
+import { esperarAte } from '../../test/esperar';
 
 /**
  * 🔒 A seção de Controle Parental montada de verdade, com PIN salvo.
@@ -78,14 +79,6 @@ async function assentar() {
  * microtask: drenar N promessas e aposta, e sob a carga da suite inteira a
  * aposta perde -- o teste pisca vermelho sem nada de errado no codigo.
  */
-async function esperarAte(cond: () => boolean, oQue: string) {
-    for (let i = 0; i < 200; i++) {
-        if (cond()) return;
-        await act(async () => { await new Promise(r => setTimeout(r, 5)); });
-    }
-    throw new Error(`esperei demais: ${oQue}`);
-}
-
 /** A linha da seção cujo <label> contém o rótulo traduzido. */
 function linha(chave: string): HTMLElement {
     const texto = rotulo(chave);

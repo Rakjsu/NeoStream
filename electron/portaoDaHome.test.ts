@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🔒 A Home precisa CONSUMIR o portão parental/infantil, não só tê-lo.
@@ -24,10 +24,10 @@ import path from 'node:path'
  * "não achei ... em Home.tsx" e o guarda vira teste de unidade do helper.
  */
 const HOME = path.join(__dirname, '..', 'src', 'pages', 'Home.tsx')
-const fonte = fs.readFileSync(HOME, 'utf-8').replace(/\r\n/g, '\n')
+const fonte = lerArquivo(HOME)
 // O filtro das fileiras mora em home/renderContentSection.tsx (divisão da Home, #N004).
 const FILEIRA = path.join(__dirname, '..', 'src', 'pages', 'home', 'renderContentSection.tsx')
-const fonteDaFileira = fs.readFileSync(FILEIRA, 'utf-8').replace(/\r\n/g, '\n')
+const fonteDaFileira = lerArquivo(FILEIRA)
 
 /** Recorta o argumento entre parênteses balanceados a partir de `abre`. */
 function argumentoDe(origem: number, abre: string, rotulo: string, texto: string = fonte): string {

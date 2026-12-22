@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
+import { lerFonte as ler } from './testHelpers/fonte'
 
 /**
  * 🔎 A busca global não re-normaliza o catálogo inteiro a cada busca.
@@ -20,12 +19,6 @@ import path from 'node:path'
  * sem ninguém usando — o ganho existiria só no teste. O `GlobalSearch` fala
  * IPC em três canais na montagem, então aqui o guarda é estrutural.
  */
-const RAIZ = path.join(__dirname, '..')
-
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
-
 /** Recorta um trecho entre duas âncoras, falhando FECHADO se alguma sumir. */
 function trecho(fonte: string, de: string, ate: string, oQue: string): string {
     const i = fonte.indexOf(de)

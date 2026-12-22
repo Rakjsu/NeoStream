@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
 import { MPV_CONTROLS_HEIGHT, MPV_TITLEBAR_HEIGHT } from './mpvProtocol'
+import { lerFonte as ler } from './testHelpers/fonte'
 
 /**
  * 🎞️ As faixas que a janela do mpv NÃO cobre têm de bater com o que o
@@ -29,10 +28,6 @@ import { MPV_CONTROLS_HEIGHT, MPV_TITLEBAR_HEIGHT } from './mpvProtocol'
  * Todas as regras do seletor contam (não só a primeira): uma sobrescrita mais
  * abaixo no arquivo, ou dentro de um @media, também tem de bater.
  */
-const RAIZ = path.join(__dirname, '..')
-
-const ler = (...partes: string[]): string =>
-    fs.readFileSync(path.join(RAIZ, ...partes), 'utf-8').replace(/\r\n/g, '\n')
 
 /** CSS sem comentários: "height: 36px" dentro de um comentário não é declaração. */
 const semComentarios = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')

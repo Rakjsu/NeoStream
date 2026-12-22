@@ -7,6 +7,7 @@ import { VOD } from './VOD'
 import { resetStorageJsonCache } from '../services/storageJsonCache'
 import { parentalService } from '../services/parentalService'
 import { indexedDBCache } from '../services/indexedDBCache'
+import { esperar } from '../test/esperar'
 
 /**
  * 🔒 (#D049) A verificação do controle parental não dava sinal nenhum na tela.
@@ -121,14 +122,6 @@ async function lerCssDoCard(): Promise<string> {
 let root: Root | null = null
 let container: HTMLDivElement | null = null
 let folhaDoCard: HTMLStyleElement | null = null
-
-async function esperar(condicao: () => boolean, oQue: string, limiteMs = 3000) {
-    const inicio = Date.now()
-    while (!condicao()) {
-        if (Date.now() - inicio > limiteMs) throw new Error(`nunca aconteceu: ${oQue}`)
-        await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    }
-}
 
 /** Barreira de macrotarefa: o que já estava enfileirado roda antes de afirmar um negativo. */
 async function esvaziarFilas() {

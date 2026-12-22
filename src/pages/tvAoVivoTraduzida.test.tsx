@@ -13,6 +13,7 @@ import { epgService } from '../services/epgService'
 import en from '../locales/ui/en.json'
 import es from '../locales/ui/es.json'
 import pt from '../locales/ui/pt.json'
+import { esperar } from '../test/esperar'
 
 /**
  * 🔤 (#D025) A TV ao vivo, o overlay de zapping do player e o mini-guia do
@@ -84,14 +85,6 @@ async function idiomaIngles() {
  * Espera a CONDIÇÃO, com teto de tempo real — nunca um número fixo de voltas
  * (IPC, timers e o import do en.json não assentam em microtask).
  */
-async function esperar(condicao: () => boolean, oQue: string, limiteMs = 3000) {
-    const inicio = Date.now()
-    while (!condicao()) {
-        if (Date.now() - inicio > limiteMs) throw new Error(`nunca aconteceu: ${oQue}`)
-        await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    }
-}
-
 /** Digita num input controlado do React (setter nativo + evento input). */
 async function digitar(input: HTMLInputElement, valor: string) {
     const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!

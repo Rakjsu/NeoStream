@@ -5,6 +5,7 @@ import { ParentalSection } from './ParentalSection';
 import { parentalService } from '../../services/parentalService';
 import { indexedDBCache } from '../../services/indexedDBCache';
 import { languageService } from '../../services/languageService';
+import { esperarAte } from '../../test/esperar';
 
 /**
  * 🎭 O interruptor "Filtrar por TMDB" do Controle Parental (#D078).
@@ -30,14 +31,6 @@ let container: HTMLDivElement;
 let root: Root;
 
 /** Espera uma CONDIÇÃO, nunca um número fixo de voltas. */
-async function esperarAte(cond: () => boolean, oQue: string) {
-    for (let i = 0; i < 200; i++) {
-        if (cond()) return;
-        await act(async () => { await new Promise(r => setTimeout(r, 5)); });
-    }
-    throw new Error(`esperei demais: ${oQue}`);
-}
-
 function interruptores(): HTMLInputElement[] {
     return Array.from(container.querySelectorAll('input[type="checkbox"]')) as HTMLInputElement[];
 }

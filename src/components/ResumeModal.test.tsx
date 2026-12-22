@@ -7,6 +7,7 @@ import { languageService, type SupportedLanguage } from '../services/languageSer
 import pt from '../locales/ui/pt.json';
 import en from '../locales/ui/en.json';
 import es from '../locales/ui/es.json';
+import { esperarAte } from '../test/esperar';
 
 /**
  * ⏯️ O aviso "Continuar de onde parou?" (D128).
@@ -81,14 +82,6 @@ function teclar(alvo: Element, key: string, shiftKey = false) {
  * Espera uma CONDIÇÃO, não um número de voltas: o dicionário en/es chega por
  * `import()` dinâmico, que não assenta em microtask.
  */
-async function esperarAte(cond: () => boolean, oQue: string) {
-    for (let i = 0; i < 200; i++) {
-        if (cond()) return;
-        await act(async () => { await new Promise(r => setTimeout(r, 5)); });
-    }
-    throw new Error(`esperei demais: ${oQue}`);
-}
-
 /**
  * Troca o idioma e espera o dicionário dele chegar. A prova de chegada é uma
  * chave cujo texto DIFERE do português — "Cancelar" é igual em pt e es, e

@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🖼️ A regressão visual tem que COMPARAR de verdade — e reprovar quando difere.
@@ -43,7 +44,7 @@ const WORKFLOW = path.join(RAIZ, '.github', 'workflows', 'ci.yml')
 
 /** Fontes chegam CRLF no Windows: normaliza antes de qualquer regex. */
 function ler(arquivo: string): string {
-    return fs.readFileSync(arquivo, 'utf-8').split('\r\n').join('\n')
+    return lerArquivo(arquivo)
 }
 
 async function carregarConfig(): Promise<ConfigE2e> {

@@ -6,6 +6,7 @@ import { LiveTV } from './LiveTV'
 import { resetStorageJsonCache } from '../services/storageJsonCache'
 import { favoritesService } from '../services/favoritesService'
 import { FAV_CHECK_MSG_MS } from '../hooks/useFavoritesHealthCheck'
+import { esperar } from '../test/esperar'
 
 /**
  * 🩺 (#D028) O selo "⚠ FORA DO AR" nunca saía, e o botão "Verificar
@@ -82,14 +83,6 @@ let container: HTMLDivElement | null = null
  * o relógio falso ligado (`shouldAdvanceTime`), o setTimeout de 10 ms daqui
  * anda junto com o relógio de verdade.
  */
-async function esperar(condicao: () => boolean, oQue: string, limiteMs = 3000) {
-    const inicio = Date.now()
-    while (!condicao()) {
-        if (Date.now() - inicio > limiteMs) throw new Error(`nunca aconteceu: ${oQue}`)
-        await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    }
-}
-
 function botoes(): HTMLButtonElement[] {
     return Array.from(container!.querySelectorAll('button'))
 }

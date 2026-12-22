@@ -11,6 +11,7 @@ import { getKidsDailyLimitMinutes } from '../../services/watchLimitsService';
 import pt from '../../locales/ui/pt.json';
 import en from '../../locales/ui/en.json';
 import es from '../../locales/ui/es.json';
+import { esperarAte } from '../../test/esperar';
 
 /**
  * 🔓 "Liberar nesta sessão" — o caminho inteiro, rodando.
@@ -81,14 +82,6 @@ async function montar() {
  * event loop: contar promessas é aposta, e sob a carga da suíte inteira a
  * aposta perde — o teste pisca vermelho sem nada de errado no código.
  */
-async function esperarAte(cond: () => boolean, oQue: string) {
-    for (let i = 0; i < 200; i++) {
-        if (cond()) return;
-        await act(async () => { await new Promise(r => setTimeout(r, 5)); });
-    }
-    throw new Error(`esperei demais: ${oQue}`);
-}
-
 async function clicar(elemento: HTMLElement) {
     await act(async () => { elemento.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
 }
