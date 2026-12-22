@@ -21,9 +21,16 @@ const center = (rect: NavRect) => ({
 
 /**
  * Index of the best candidate in `direction` from `current`, or -1.
- * Candidates whose center is not strictly in the direction are ignored.
+ * Candidates whose center is not strictly in the direction are ignored
+ * (`tolerancia` px of slack on the primary axis; 1 by default — o controle
+ * usa 4, como sempre usou).
  */
-export function pickSpatialTarget(current: NavRect, candidates: NavRect[], direction: NavDirection): number {
+export function pickSpatialTarget(
+    current: NavRect,
+    candidates: NavRect[],
+    direction: NavDirection,
+    tolerancia = 1
+): number {
     const from = center(current);
     let best = -1;
     let bestScore = Infinity;
@@ -42,7 +49,7 @@ export function pickSpatialTarget(current: NavRect, candidates: NavRect[], direc
             case 'right': primary = dx; orthogonal = Math.abs(dy); break;
         }
 
-        if (primary <= 1) continue; // not in that direction (1px tolerance)
+        if (primary <= tolerancia) continue; // not in that direction
 
         const score = primary + orthogonal * 2.5;
         if (score < bestScore) {
