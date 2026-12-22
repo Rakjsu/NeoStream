@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
 import ts from 'typescript'
 import { isContentGateOff } from '../src/services/contentGate'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🖱️ Clique num pôster da Home: sem restrição nenhuma, abre NA HORA (#D173).
@@ -25,7 +25,7 @@ import { isContentGateOff } from '../src/services/contentGate'
  * "não achei ... em Home.tsx" e o teste vira teste de unidade do helper.
  */
 const HOME = path.join(__dirname, '..', 'src', 'pages', 'Home.tsx')
-const fonte = fs.readFileSync(HOME, 'utf-8').replace(/\r\n/g, '\n')
+const fonte = lerArquivo(HOME)
 
 /** Recorta `async (...) => { ... }` do handleContentClick, chaves balanceadas. */
 function recortarClique(): string {

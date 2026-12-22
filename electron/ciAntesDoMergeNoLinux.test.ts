@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🐧 D146 — o PR tem que passar num sistema de arquivos que diferencia caixa.
@@ -24,7 +24,7 @@ const WORKFLOW = path.join(__dirname, '..', '.github', 'workflows', 'ci.yml')
 
 /** Lê o workflow normalizando CRLF (o repositório entrega CRLF no Windows). */
 function lerWorkflow(): string {
-    return fs.readFileSync(WORKFLOW, 'utf-8').split('\r\n').join('\n')
+    return lerArquivo(WORKFLOW)
 }
 
 /** Recorta um job de topo (`  nome:`) até o próximo job de topo. */

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * A ficha (`ContentDetailModal`) tinha ~1900 linhas, 23 estados e dezenas de
@@ -13,7 +14,7 @@ import path from 'node:path'
  */
 const COMPONENTES = path.join(__dirname, '..', 'src', 'components')
 const lerFonte = (...partes: string[]) =>
-    fs.readFileSync(path.join(COMPONENTES, ...partes), 'utf-8').split('\r\n').join('\n')
+    lerArquivo(path.join(COMPONENTES, ...partes))
 
 const PECAS = [
     'TrailerDaFicha',

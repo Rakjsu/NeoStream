@@ -6,6 +6,7 @@ import { ShortcutsOverlay } from './ShortcutsOverlay';
 import { updateService } from '../services/updateService';
 import { languageService } from '../services/languageService';
 import type { UpdateInfo } from '../types/update';
+import { esperarAte } from '../test/esperar';
 
 /**
  * N128 — a dica do selo de atualizacao ("Atualizacao disponivel: vX") e a tecla
@@ -14,14 +15,6 @@ import type { UpdateInfo } from '../types/update';
 
 let container: HTMLDivElement;
 let root: Root;
-
-async function esperarAte(cond: () => boolean, oQue: string) {
-    for (let i = 0; i < 200; i++) {
-        if (cond()) return;
-        await act(async () => { await new Promise(r => setTimeout(r, 5)); });
-    }
-    throw new Error(`esperei demais: ${oQue}`);
-}
 
 beforeEach(() => {
     (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

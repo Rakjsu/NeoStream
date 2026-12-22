@@ -55,13 +55,9 @@ import {
     collectBackup,
     applyBackup,
 } from '../src/services/backupService'
+import { lerArquivo, lerFonte as ler } from './testHelpers/fonte'
 
 const RAIZ = path.join(__dirname, '..')
-
-/** Os fontes são CRLF; normalizar antes de procurar (molde do D080). */
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
 
 /** Zera a "máquina": store limpo, sem playlists nem ledger de removidas. */
 function maquinaNova() {
@@ -343,7 +339,7 @@ describe('identidade da playlist viaja no backup (favoritos sobrevivem à outra 
         const veredito: string[] = []
         let portas = 0
         for (const arquivo of fontes) {
-            const fonte = fs.readFileSync(arquivo, 'utf-8').split('\r\n').join('\n')
+            const fonte = lerArquivo(arquivo)
             if (!fonte.includes(ANCORA)) continue
             portas++
             const rel = path.relative(RAIZ, arquivo).split('\\').join('/')

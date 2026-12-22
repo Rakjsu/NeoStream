@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * ⏯️ A fileira "Continuar assistindo" ordena FILME e SÉRIE na mesma lista.
@@ -26,7 +26,7 @@ import path from 'node:path'
  * reescrito como teste de unidade do helper (mais barato).
  */
 const HOME = path.join(__dirname, '..', 'src', 'pages', 'Home.tsx')
-const fonte = fs.readFileSync(HOME, 'utf-8').replace(/\r\n/g, '\n')
+const fonte = lerArquivo(HOME)
 
 const iSeries = fonte.indexOf('const seriesProgress = watchProgressService.getContinueWatching();')
 const iFilmes = fonte.indexOf('const moviesInProgress = movieProgressService.getMoviesInProgress();')

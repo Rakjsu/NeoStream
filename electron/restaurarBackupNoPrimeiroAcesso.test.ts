@@ -54,13 +54,9 @@ import { Welcome } from '../src/pages/Welcome'
 import { playlistService } from '../src/services/playlistService'
 import { collectBackup, toBackupPlaylist } from '../src/services/backupService'
 import { languageService } from '../src/services/languageService'
+import { lerFonte as ler } from './testHelpers/fonte'
 
 const RAIZ = path.join(__dirname, '..')
-
-/** Os fontes são CRLF; normalizar antes de procurar. */
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
 
 /** O mesmo critério do handler `auth:check` (electron/ipcHandlers.ts). */
 function authCheck(): { authenticated: boolean } {

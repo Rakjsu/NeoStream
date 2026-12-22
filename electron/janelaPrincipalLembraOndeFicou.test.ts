@@ -11,7 +11,6 @@
  * usam esta mesma peça.
  */
 import { describe, it, expect, vi } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
 import type { Rectangle } from 'electron'
 import {
@@ -26,6 +25,7 @@ import {
     type Monitor,
     type TelaDoSistema,
 } from './boundsDaJanela'
+import { lerArquivo } from './testHelpers/fonte'
 
 const PRINCIPAL: Monitor = {
     bounds: { x: 0, y: 0, width: 1920, height: 1080 },
@@ -222,7 +222,7 @@ describe('janela principal lembra tamanho e posição (D121)', () => {
         expect(boundsVisiveis({ x: 0, y: 1080, width: 400, height: 250 }, [PRINCIPAL])).toBe(false)
         expect(boundsVisiveis({ x: 1920, y: 0, width: 400, height: 250 }, [PRINCIPAL, SECUNDARIO])).toBe(true)
 
-        const pip = fs.readFileSync(path.join(__dirname, 'pipHandlers.ts'), 'utf-8').replace(/\r\n/g, '\n')
+        const pip = lerArquivo(path.join(__dirname, 'pipHandlers.ts'))
         expect(pip.includes("import { boundsVisiveis } from './boundsDaJanela'")).toBe(true)
         expect(pip.includes('boundsVisiveis(savedBounds, screen.getAllDisplays())')).toBe(true)
         // A cópia inline da checagem saiu (senão as duas divergem com o tempo).
@@ -230,7 +230,7 @@ describe('janela principal lembra tamanho e posição (D121)', () => {
     })
 
     it('main.ts abre a principal com os bounds lembrados e liga a gravação', () => {
-        const main = fs.readFileSync(path.join(__dirname, 'main.ts'), 'utf-8').replace(/\r\n/g, '\n')
+        const main = lerArquivo(path.join(__dirname, 'main.ts'))
         expect(main.includes("import { prepararJanelaPrincipal } from './boundsDaJanela'")).toBe(true)
         const inicio = main.indexOf('function createWindow()')
         expect(inicio).toBeGreaterThan(-1)

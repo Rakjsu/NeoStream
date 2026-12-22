@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
 import { renderRemotePage } from './webRemotePage'
 import { STRINGS } from './webRemoteStrings'
 import { parseRemoteCommand } from './webRemoteProtocol'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * D193 — o botão 🎉 (fila da festa) do controle web tinha dois defeitos:
@@ -139,7 +139,7 @@ describe('controle web: botão 🎉 da fila da festa (D193)', () => {
         // Camada do meio: `webRemoteServer.ts` importa o `electron` e não roda
         // aqui, então a trava é estrutural. O lado do app é testado rodando em
         // src/components/filaDaFestaDoControleWeb.test.tsx.
-        const fonte = fs.readFileSync(path.join(__dirname, 'webRemoteServer.ts'), 'utf-8').split('\r\n').join('\n')
+        const fonte = lerArquivo(path.join(__dirname, 'webRemoteServer.ts'))
         // Fora do RENDERER_ONLY, com cast ativo o comando iria para a sessão
         // de cast — justamente na festa, que é quando a TV está tocando.
         const rendererOnly = fonte.slice(fonte.indexOf('const RENDERER_ONLY'), fonte.indexOf('\n', fonte.indexOf('const RENDERER_ONLY')))

@@ -4,11 +4,7 @@
  * 1080p/4K decodificam e baixam muito mais do que dá pra ver.
  */
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
-
-const ler = (...p: string[]) =>
-    fs.readFileSync(path.join(__dirname, '..', ...p), 'utf-8').split('\r\n').join('\n')
+import { lerFonte as ler } from './testHelpers/fonte'
 
 describe('HLS em quadro pequeno', () => {
     const cfg = ler('src', 'utils', 'hlsQuadroPequeno.ts')

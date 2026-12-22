@@ -6,6 +6,7 @@ import { Series } from './Series'
 import { VOD } from './VOD'
 import { resetStorageJsonCache } from '../services/storageJsonCache'
 import { GLOBAL_SEARCH_TERM_KEY, GLOBAL_SEARCH_OPEN_KEY, GLOBAL_SEARCH_EVENT } from '../components/GlobalSearch'
+import { esperar } from '../test/esperar'
 
 /**
  * 🪟 Redimensionar a janela fechava a ficha aberta (Filmes e Séries).
@@ -91,14 +92,6 @@ function tamanhoDaJanela(largura: number, altura: number) {
 
 let root: Root | null = null
 let container: HTMLDivElement | null = null
-
-async function esperar(condicao: () => boolean, oQue: string, limiteMs = 3000) {
-    const inicio = Date.now()
-    while (!condicao()) {
-        if (Date.now() - inicio > limiteMs) throw new Error(`nunca aconteceu: ${oQue}`)
-        await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    }
-}
 
 /**
  * Barreira de macrotarefa: tudo que já estava na fila de microtarefas (o

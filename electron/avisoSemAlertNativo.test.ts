@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerFonte as ler } from './testHelpers/fonte'
 
 /**
  * 🚫 Nenhuma tela do renderer abre diálogo NATIVO do navegador.
@@ -25,11 +26,6 @@ import path from 'node:path'
  * aviso escondido atrás do overlay é o mesmo que não avisar.
  */
 const RAIZ = path.join(__dirname, '..')
-
-/** Os fontes são CRLF; normalizar antes de fatiar, senão o `\r` entra nos recortes. */
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
 
 function fontesDoRenderer(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap(e => {

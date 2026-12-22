@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🧯 Todo `spawn` do processo principal precisa de ouvinte de 'error'.
@@ -40,7 +41,7 @@ function fontes(): string[] {
 }
 
 function ler(nome: string): string {
-    return fs.readFileSync(path.join(RAIZ, nome), 'utf-8').split('\r\n').join('\n')
+    return lerArquivo(path.join(RAIZ, nome))
 }
 
 /** Chamadas de `spawn(` — a linha do import não conta. */

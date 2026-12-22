@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🚪 O portão da TV ao vivo falha FECHADO.
@@ -28,7 +29,7 @@ import path from 'node:path'
  */
 const LIVETV = path.join(__dirname, '..', 'src', 'pages', 'LiveTV.tsx')
 
-const fonte = () => fs.readFileSync(LIVETV, 'utf-8').split('\r\n').join('\n')
+const fonte = () => lerArquivo(LIVETV)
 
 describe('portão da TV ao vivo: sem categorias, a página não abre a grade', () => {
     it('o insucesso do categories:get-live não passa em silêncio', () => {

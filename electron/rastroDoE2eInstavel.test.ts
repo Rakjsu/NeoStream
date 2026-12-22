@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, vi } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🔁 O e2e que só passou na SEGUNDA tentativa tem que deixar rastro.
@@ -68,7 +68,7 @@ const WORKFLOW = path.join(__dirname, '..', '.github', 'workflows', 'ci.yml')
  * Windows, que é justamente onde este CI roda.
  */
 function lerWorkflow(): string {
-    return fs.readFileSync(WORKFLOW, 'utf-8').split('\r\n').join('\n')
+    return lerArquivo(WORKFLOW)
 }
 
 /**
