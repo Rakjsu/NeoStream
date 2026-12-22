@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useLanguage } from '../../services/languageService';
 import { playlistService, type PlaylistSummary } from '../../services/playlistService';
+import { textoDoErroDeLogin } from '../../services/xtreamLoginError';
+import { ehSoEnderecoDeServidor } from '../../utils/enderecoDeServidor';
 import { parseMobileBackupAccounts } from '../../services/crossBackup';
 import { qrToSvg } from '../../utils/qrEncoder';
 import { lerMaxConexoes } from '../../utils/providerConnections';
@@ -278,6 +280,11 @@ export function PlaylistsSection() {
     const podeEditar = (playlist: PlaylistSummary) =>
         playlist.type !== 'm3u' || /^https?:\/\//i.test(playlist.url);
 
+    // A mesma frase da tela de login, no idioma do app. Aparecia o erro cru do
+    // pedido ("HTTP 404: Not Found", "getaddrinfo ENOTFOUND …").
+    const textoDaFalha = (erro: string | undefined, reserva: string) =>
+        (erro ? textoDoErroDeLogin(erro, t, erro) : reserva);
+
     const handleEdit = async (id: string) => {
         setError('');
         setAdding(true);
@@ -288,7 +295,7 @@ export function PlaylistsSection() {
                     ? { name: form.name.trim(), url: form.url.trim(), mac: form.mac.trim() }
                     : { name: form.name.trim(), url: form.url.trim(), username: form.username.trim(), password: form.password });
             if (!result.success) {
-                setError(result.error || t('playlists', 'editError'));
+                setError(textoDaFalha(result.error, t('playlists', 'editError')));
                 return;
             }
             if (result.reloadRequired) {
@@ -323,7 +330,9 @@ export function PlaylistsSection() {
                 if (m3uResult.success) {
                     playlistService.reloadIntoDashboard(true);
                 } else {
-                    setError(m3uResult.error || t('playlists', 'addError'));
+                    setError(ehSoEnderecoDeServidor(form.url)
+                        ? t('welcome', 'm3uIsServer').replace('{option}', () => 'Xtream Codes')
+                        : textoDaFalha(m3uResult.error, t('playlists', 'addError')));
                 }
                 return;
             }
@@ -336,7 +345,7 @@ export function PlaylistsSection() {
                 if (stalkerResult.success) {
                     playlistService.reloadIntoDashboard(true);
                 } else {
-                    setError(stalkerResult.error || t('playlists', 'addError'));
+                    setError(textoDaFalha(stalkerResult.error, t('playlists', 'addError')));
                 }
                 return;
             }
@@ -349,7 +358,7 @@ export function PlaylistsSection() {
             if (result.success) {
                 playlistService.reloadIntoDashboard(true);
             } else {
-                setError(result.error || t('playlists', 'addError'));
+                setError(textoDaFalha(result.error, t('playlists', 'addError')));
             }
         } catch {
             setError(t('playlists', 'addError'));

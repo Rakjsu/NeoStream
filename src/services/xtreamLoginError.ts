@@ -31,6 +31,7 @@ export type XtreamLoginErrorCode =
     | 'offline'   // requisição saiu e não voltou (rede indisponível)
     | 'tls'       // certificado do provedor não é confiável
     | 'url'       // a URL digitada não é uma URL
+    | 'recusado'  // 404/403: endereço errado OU usuário/senha que o painel não aceita
 
 /**
  * Começo EXATO da mensagem que `electron/xtreamClient.ts` escreve em cada
@@ -41,7 +42,7 @@ export type XtreamLoginErrorCode =
  * xtreamClient (vêm do certificatePolicy e do próprio `new URL`), e são
  * reconhecidas por token abaixo.
  */
-export const XTREAM_LOGIN_ERROR_MARKERS: Record<Exclude<XtreamLoginErrorCode, 'tls' | 'url'>, string> = {
+export const XTREAM_LOGIN_ERROR_MARKERS: Record<Exclude<XtreamLoginErrorCode, 'tls' | 'url' | 'recusado'>, string> = {
     auth: 'Usuário ou senha incorretos',
     dns: 'Servidor não encontrado:',
     refused: 'Conexão recusada:',
@@ -50,7 +51,7 @@ export const XTREAM_LOGIN_ERROR_MARKERS: Record<Exclude<XtreamLoginErrorCode, 't
 }
 
 /** Ordem determinística de teste dos marcadores (não a do objeto literal). */
-const ORDEM_DOS_MARCADORES: ReadonlyArray<Exclude<XtreamLoginErrorCode, 'tls' | 'url'>> =
+const ORDEM_DOS_MARCADORES: ReadonlyArray<Exclude<XtreamLoginErrorCode, 'tls' | 'url' | 'recusado'>> =
     ['auth', 'dns', 'refused', 'timeout', 'offline']
 
 /**
@@ -68,6 +69,10 @@ const TOKENS_CRUS: ReadonlyArray<readonly [XtreamLoginErrorCode, readonly string
     ['refused', ['econnrefused']],
     ['timeout', ['etimedout', 'econnaborted', 'timeout']],
     ['auth', ['http 401', 'status code 401', 'unauthorized', 'authentication']],
+    // Painel XUI responde 404 (e alguns, 403) para usuário ou senha que não
+    // conferem, igual a endereço errado: a mensagem tem de citar os dois. Na
+    // tela aparecia "HTTP 404: Not Found", como se o link fosse inválido.
+    ['recusado', ['http 404', 'status code 404', 'http 403', 'status code 403']],
     ['offline', ['enetunreach', 'ehostunreach', 'network error', 'fetch']],
 ]
 
@@ -106,9 +111,14 @@ export function textoDoErroDeLogin(mensagem: string, t: Traduzir, reserva: strin
             return t('login', 'invalidUrl')
         case 'auth':
             return t('login', 'authError')
+        case 'recusado':
+            return t('login', 'accessRefusedError')
         case 'timeout':
             return t('login', 'timeoutError')
+        // O nome do servidor não existe para a rede deste aparelho: o pedido nem
+        // saiu. É endereço digitado errado ou o DNS da rede, nunca a senha.
         case 'dns':
+            return t('login', 'dnsError')
         case 'refused':
         case 'offline':
             return t('login', 'connectionError')

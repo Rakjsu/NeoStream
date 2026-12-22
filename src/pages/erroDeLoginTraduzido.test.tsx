@@ -125,7 +125,7 @@ const CASOS: ReadonlyArray<readonly [string, string, string]> = [
         'Incorrect username or password'],
     ['host não resolve',
         `${XTREAM_LOGIN_ERROR_MARKERS.dns} ${URL_DO_PROVEDOR}\n\nVerifique se a URL está correta.`,
-        'Could not connect to server'],
+        "This device could not find the server address. Check that it is spelled correctly. If it is, the problem is the internet connection or the DNS of this network, not the username or password."],
     ['conexão recusada',
         `${XTREAM_LOGIN_ERROR_MARKERS.refused} ${URL_DO_PROVEDOR}\n\nO servidor pode estar offline.`,
         'Could not connect to server'],
@@ -136,6 +136,8 @@ const CASOS: ReadonlyArray<readonly [string, string, string]> = [
         `${XTREAM_LOGIN_ERROR_MARKERS.offline} ${URL_DO_PROVEDOR}\n\nVerifique sua internet e se o servidor está acessível.`,
         'Could not connect to server'],
     ['HTTP 401 cru do provedor', 'HTTP 401: Unauthorized', 'Incorrect username or password'],
+    ['HTTP 404 do painel que não aceitou o acesso', 'HTTP 404: Not Found',
+        'The server did not accept the login. Check the username, password and address. If they are all correct, the subscription may have expired.'],
 ]
 
 describe('erro de login no idioma do app (D083)', () => {
