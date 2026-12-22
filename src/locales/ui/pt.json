@@ -1106,6 +1106,8 @@
     "renameFail": "Não deu pra renomear esta gravação.",
     "exportFail": "Não deu pra exportar esta gravação.",
     "deleteFail": "Não deu pra apagar esta gravação.",
+    "deleteRecTitle": "Apagar a gravação \"{nome}\"?",
+    "deleteProtected": "Esta gravação está protegida. Tire a proteção (🔐) antes de apagar.",
     "exportRec": "Exportar (copiar pra outra pasta)",
     "exportDone": "📤 Gravação exportada",
     "deleteConfirm": "Tem certeza que deseja excluir",

@@ -1,4 +1,5 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { ConfirmClear } from '../../components/ConfirmClear';
 import { Play, FolderOpen, Trash2 } from 'lucide-react';
 import { downloadService } from '../../services/downloadService';
 import { languageService } from '../../services/languageService';
@@ -36,6 +37,35 @@ export function RecordingsPanel({
     renamingPath, setRenamingPath, renameValue, setRenameValue, convertingPath, setConvertingPath,
     dvrMsg, avisarDvr, faxina, thumbs, loadRecordings, confirmRename,
 }: RecordingsPanelProps) {
+    // Lixeira em dois tempos: o clique só escolhe a gravação, quem apaga é o
+    // botão do diálogo. Guarda o caminho (não o objeto): a lista recarrega a
+    // cada poucos segundos e o estado da gravação tem de ser o de AGORA.
+    const [apagandoPath, setApagandoPath] = useState<string | null>(null);
+    // Duplo clique em "Excluir" chega antes do diálogo fechar na tela.
+    const apagandoAgora = useRef(false);
+    const alvo = apagandoPath ? recordings.find(r => r.path === apagandoPath) : undefined;
+    // Se enquanto o diálogo estava aberto ela foi protegida, voltou a gravar
+    // ou sumiu da lista, o diálogo some junto: nada de apagar às cegas.
+    const alvoValido = alvo !== undefined && !alvo.recording && !protectedRecs.has(alvo.path);
+
+    const apagarAlvo = async () => {
+        if (!alvo || !alvoValido || apagandoAgora.current) return;
+        apagandoAgora.current = true;
+        setApagandoPath(null);
+        try {
+            const result = await window.ipcRenderer.invoke('dvr:delete-file', { path: alvo.path }) as { success: boolean; error?: string };
+            void loadRecordings();
+            // "Gravação em andamento", "caminho fora da pasta",
+            // arquivo travado pelo antivírus: hoje a lista só
+            // recarregava e a gravação continuava lá.
+            if (!result?.success) {
+                avisarDvr(result?.error || t('downloads', 'deleteFail'));
+            }
+        } finally {
+            apagandoAgora.current = false;
+        }
+    };
+
     return (
             <div style={{
                 margin: '0 0 20px',
@@ -215,16 +245,14 @@ export function RecordingsPanel({
                                     📤
                                 </button>
                                 <button
-                                    onClick={async () => {
+                                    onClick={() => {
                                         if (rec.recording) return;
-                                        const result = await window.ipcRenderer.invoke('dvr:delete-file', { path: rec.path }) as { success: boolean; error?: string };
-                                        loadRecordings();
-                                        // "Gravação em andamento", "caminho fora da pasta",
-                                        // arquivo travado pelo antivírus: hoje a lista só
-                                        // recarregava e a gravação continuava lá.
-                                        if (!result?.success) {
-                                            avisarDvr(result?.error || t('downloads', 'deleteFail'));
+                                        // Protegida (🔐) não sai pela lixeira, igual ao controle do celular.
+                                        if (protectedRecs.has(rec.path)) {
+                                            avisarDvr(t('downloads', 'deleteProtected'));
+                                            return;
                                         }
+                                        setApagandoPath(rec.path);
                                     }}
                                     disabled={rec.recording}
                                     title={t('downloads', 'delete')}
@@ -236,6 +264,13 @@ export function RecordingsPanel({
                         ))}
                     </div>
                 )}
+                <ConfirmClear
+                    aberto={alvoValido}
+                    titulo={t('downloads', 'deleteRecTitle').replace('{nome}', () => alvo?.name.replace(/\.(ts|mp4)$/i, '') ?? '')}
+                    rotuloConfirmar={t('downloads', 'delete')}
+                    aoConfirmar={() => void apagarAlvo()}
+                    aoFechar={() => setApagandoPath(null)}
+                />
             </div>
     );
 }
