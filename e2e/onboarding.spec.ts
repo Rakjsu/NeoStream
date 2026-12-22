@@ -71,6 +71,29 @@ test('login contra o servidor mock leva ao seletor de perfis', async () => {
     await expect(page.getByText('Quem está assistindo?')).toBeVisible();
 });
 
+test('login: endereço, usuário e senha colados com espaço funcionam; servidor no campo de M3U explica o que fazer', async () => {
+    launched = await launchApp();
+    const { page } = launched;
+
+    await page.getByRole('button', { name: 'Continuar' }).click();
+
+    // Endereço do servidor na opção errada: diz qual é a certa.
+    await page.getByText('Lista M3U').click();
+    await page.locator('input[placeholder="http://exemplo.com/lista.m3u"]').fill(`${server.url}/`);
+    await page.getByRole('button', { name: 'Adicionar lista' }).click();
+    await expect(page.getByText(/endereço do servidor, não de uma lista M3U.*Adicionar Playlist/)).toBeVisible();
+    await page.getByRole('button', { name: 'Voltar' }).click();
+
+    // Na opção certa, os espaços da cópia não atrapalham (e o http:// é opcional).
+    await page.getByText('Adicionar Playlist').click();
+    await page.locator('input[placeholder="http://example.com:8080"]').fill(` ${server.url.replace('http://', '')}/ `);
+    await page.locator('.login-field', { hasText: 'Usuário' }).locator('input').fill(`${USERNAME} `);
+    await page.locator('input[type="password"]').fill(` ${PASSWORD}`);
+    await page.getByRole('button', { name: 'Login' }).click();
+    await expect(page.locator('.login-stats-title')).toHaveText('Biblioteca');
+    await expect(page.locator('.login-stat-value').nth(0)).toHaveText('7');
+});
+
 test('wizard: adicionar lista M3U direto da tela de boas-vindas', async () => {
     launched = await launchApp();
     const { page } = launched;

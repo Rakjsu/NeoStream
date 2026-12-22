@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Tv, Plus, Settings, Sparkles, X, Globe, Link2, Archive, ArrowLeft, FolderOpen, Server } from 'lucide-react';
 import { useLanguage, languageService } from '../services/languageService';
 import { playlistService } from '../services/playlistService';
+import { ehSoEnderecoDeServidor } from '../utils/enderecoDeServidor';
 import { applyBackup, toPlaylistImport } from '../services/backupService';
 import { remapLocalStoragePlaylistScope } from '../services/playlistIdRemap';
 
@@ -50,7 +51,9 @@ export function Welcome() {
             if (result.success) {
                 playlistService.reloadIntoDashboard(true);
             } else {
-                setError(result.error || t('welcome', 'm3uError'));
+                setError(ehSoEnderecoDeServidor(m3uUrl)
+                    ? t('welcome', 'm3uIsServer').replace('{option}', () => t('welcome', 'addPlaylist'))
+                    : result.error || t('welcome', 'm3uError'));
             }
         } catch {
             setError(t('welcome', 'm3uError'));

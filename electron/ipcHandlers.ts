@@ -39,6 +39,7 @@ import { lerCanaisM3uDoDisco } from './m3uDiskSource'
 import { abrirLinkExterno } from './openExternalSeguro'
 import { slugDeEpgCodificado } from './epgSlug'
 import { PROVIDER_USER_AGENT, userAgentDoOpenSubtitles } from './httpHeaders'
+import { apararCredencial, arrumarEnderecoDoProvedor } from './enderecoDoProvedor'
 import { decifrarBackupDoCelular } from './mobileBackupCrypto'
 import { cachedM3uDocument, resetM3uDocumentCache } from './m3uCache'
 import { normalizeMac, stalkerChannelsToLiveStreams, stalkerGenresToCategories, stalkerVodToStreams, stalkerVodCategories, stalkerSeriesToList, stalkerSeriesCategories, stalkerSeriesInfo, parseStalkerEpisodeId, STALKER_SENTINEL } from './stalkerProtocol'
@@ -586,8 +587,11 @@ function registrarJanelaHandlers() {
 
 /** Cadastro de listas (Xtream, M3U, arquivo, Stalker, celular) e login. */
 function registrarPlaylistsCadastroHandlers() {
-    ipcMain.handle('auth:login', async (_, { url, username, password, name }) => {
+    ipcMain.handle('auth:login', async (_, { url: urlBruta, username: usuarioBruto, password: senhaBruta, name }) => {
         try {
+            const url = arrumarEnderecoDoProvedor(urlBruta)
+            const username = apararCredencial(usuarioBruto)
+            const password = apararCredencial(senhaBruta)
             const client = new XtreamClient(url, username, password)
             const data = await client.authenticate()
 
@@ -620,8 +624,11 @@ function registrarPlaylistsCadastroHandlers() {
         }
     })
 
-    ipcMain.handle('playlists:add', async (_, { name, url, username, password }) => {
+    ipcMain.handle('playlists:add', async (_, { name, url: urlBruta, username: usuarioBruto, password: senhaBruta }) => {
         try {
+            const url = arrumarEnderecoDoProvedor(urlBruta)
+            const username = apararCredencial(usuarioBruto)
+            const password = apararCredencial(senhaBruta)
             // Same validation as auth:login (player_api authenticate).
             const client = new XtreamClient(url, username, password)
             const data = await client.authenticate()
@@ -900,9 +907,9 @@ function registrarPlaylistsGestaoHandlers() {
                 patch.url = novaUrl || undefined
                 patch.username = normalizedMac
             } else {
-                patch.url = novaUrl || undefined
-                patch.username = String(username ?? '').trim() || undefined
-                patch.password = typeof password === 'string' && password ? password : undefined
+                patch.url = arrumarEnderecoDoProvedor(novaUrl) || undefined
+                patch.username = apararCredencial(username) || undefined
+                patch.password = apararCredencial(password) || undefined
             }
 
             const diff = diffPlaylistPatch(target, patch)

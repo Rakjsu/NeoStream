@@ -78,6 +78,14 @@ describe('authenticate(): a mensagem que sai pelo IPC é classificável (D083)',
         expect(classifyXtreamLoginError(mensagem)).toBe('auth')
     })
 
+    it.each([[404, 'Not Found'], [403, 'Forbidden']])('HTTP %i (painel XUI com usuário/senha que não conferem) → código recusado', async (status, statusText) => {
+        axiosState.responder = async () => ({ status, statusText, data: '<html>404 Not Found</html>' })
+        const mensagem = await mensagemDoErro()
+
+        expect(mensagem).toBe(`HTTP ${status}: ${statusText}`)
+        expect(classifyXtreamLoginError(mensagem)).toBe('recusado')
+    })
+
     it('ENOTFOUND → código dns, e a frase começa pelo marcador da tabela', async () => {
         axiosState.responder = async () => { throw erroDeRede('ENOTFOUND', 'getaddrinfo ENOTFOUND exemplo') }
         const mensagem = await mensagemDoErro()

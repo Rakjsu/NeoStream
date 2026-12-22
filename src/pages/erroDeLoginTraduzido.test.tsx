@@ -136,6 +136,8 @@ const CASOS: ReadonlyArray<readonly [string, string, string]> = [
         `${XTREAM_LOGIN_ERROR_MARKERS.offline} ${URL_DO_PROVEDOR}\n\nVerifique sua internet e se o servidor está acessível.`,
         'Could not connect to server'],
     ['HTTP 401 cru do provedor', 'HTTP 401: Unauthorized', 'Incorrect username or password'],
+    ['HTTP 404 do painel que não aceitou o acesso', 'HTTP 404: Not Found',
+        'The server did not accept the login. Check the username, password and address. If they are all correct, the subscription may have expired.'],
 ]
 
 describe('erro de login no idioma do app (D083)', () => {
