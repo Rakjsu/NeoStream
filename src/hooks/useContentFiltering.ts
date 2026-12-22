@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { indexedDBCache } from '../services/indexedDBCache';
 import { parentalService } from '../services/parentalService';
 import { searchMovieByName, searchSeriesByName, isKidsFriendly } from '../services/tmdb';
@@ -15,6 +15,7 @@ import {
     contentKeysOf,
     shouldBlockAdultCategories,
 } from '../services/contentGate';
+import { aoMudarOCache, versaoDoCacheDeClassificacao } from '../services/versaoDoCacheDeClassificacao';
 import { yearOf } from '../utils/catalogFilter';
 import { useFlashMessage } from './useFlashMessage';
 
@@ -29,7 +30,7 @@ interface UseContentFilteringOptions<T> {
     contentType: FilterableContentType;
     /** Whether the active profile is a Kids profile */
     isKidsProfile: boolean;
-    /** Content list; cached ratings are reloaded when it changes */
+    /** Content list (so a identidade da lista nao recarrega mais as classificacoes: elas seguem a versao do cache, N152) */
     items: T[];
     /** Display name of an item (used for caching/hiding/normalization) */
     getItemName: (item: T) => string;
@@ -48,7 +49,6 @@ const normalizeName = normalizeContentName;
 export function useContentFiltering<T>({
     contentType,
     isKidsProfile,
-    items,
     getItemName,
     getItemCategoryIds,
     onAllowed
@@ -105,8 +105,14 @@ export function useContentFiltering<T>({
         loadHiddenItems();
     }, [isKidsProfile, contentType]);
 
+    // Versao do cache de classificacoes: o efeito abaixo recarrega quando ELA
+    // muda, nao a cada troca da lista de itens (N152).
+    const versaoDoCache = useSyncExternalStore(aoMudarOCache, versaoDoCacheDeClassificacao);
+
     // Load cached ratings for parental control filtering
     useEffect(() => {
+        // Efeito velho nao escreve por cima de um novo (troca de perfil/tipo).
+        let cancelado = false;
         const loadCachedRatings = async () => {
             // No perfil infantil, o título liberado pelo responsável sai do
             // mapa: a classificação dele é o engano da TMDB, e o filtro de
@@ -115,10 +121,11 @@ export function useContentFiltering<T>({
             const ratings = contentType === 'series'
                 ? await indexedDBCache.getAllCachedSeries(opcoes)
                 : await indexedDBCache.getAllCachedMovies(opcoes);
-            setCachedRatings(ratings);
+            if (!cancelado) setCachedRatings(ratings);
         };
         loadCachedRatings();
-    }, [items, contentType, isKidsProfile]);
+        return () => { cancelado = true; };
+    }, [contentType, isKidsProfile, versaoDoCache]);
 
     // Fetch blocked category IDs for Kids profile OR Parental Control
     useEffect(() => {

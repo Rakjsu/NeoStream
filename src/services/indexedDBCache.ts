@@ -5,6 +5,7 @@
  */
 
 import { isExpired, KIDS_FILTER_CACHE_TTL_MS } from './cacheExpiry';
+import { avisarMudancaNoCache } from './versaoDoCacheDeClassificacao';
 import { legacyContentKey, normalizeContentName } from './contentGate';
 
 const DB_NAME = 'iptv_kids_filter';
@@ -115,11 +116,11 @@ function chavesDe(name: string): string[] {
  * dos portões de grade. Com `ignorarLiberados`, a store de ocultos é lida na
  * MESMA transação e os títulos liberados pelo responsável saem do mapa (D115).
  */
-async function lerClassificacoes(
+async function lerClassificacoesDoBanco(
     storeName: string,
     type: 'movie' | 'series',
     opcoes?: OpcoesDasClassificacoes
-): Promise<Map<string, string | null>> {
+): Promise<{ mapa: Map<string, string | null>; ok: boolean }> {
     try {
         const db = await openDB();
         const ignorarLiberados = opcoes?.ignorarLiberados === true;
@@ -146,13 +147,50 @@ async function lerClassificacoes(
             }
             tx.oncomplete = () => {
                 liberados.forEach(nome => map.delete(nome));
-                resolve(map);
+                resolve({ mapa: map, ok: true });
             };
-            tx.onerror = () => resolve(new Map());
+            tx.onerror = () => resolve({ mapa: new Map(), ok: false });
         });
     } catch {
-        return new Map();
+        return { mapa: new Map(), ok: false };
     }
+}
+
+// ---- Versao do cache + leitura compartilhada (N152) ----
+//
+// Home, grades e controle web liam o IndexedDB inteiro a cada mudanca de
+// lista. Agora a leitura e UMA por versao: qualquer gravacao sobe a versao,
+// zera a memoria e avisa quem escuta; sem gravacao, quem pedir de novo recebe
+// uma copia do que ja foi lido. Leitura com ERRO nunca fica na memoria (um
+// mapa vazio por falha abriria o que as classificacoes bloqueiam).
+
+const VALIDADE_DA_LEITURA_MS = 60_000;
+const leiturasEmMemoria = new Map<string, { em: number; leitura: Promise<{ mapa: Map<string, string | null>; ok: boolean }> }>();
+
+function houveMudanca(): void {
+    leiturasEmMemoria.clear();
+    avisarMudancaNoCache();
+}
+
+async function lerClassificacoes(
+    storeName: string,
+    type: 'movie' | 'series',
+    opcoes?: OpcoesDasClassificacoes
+): Promise<Map<string, string | null>> {
+    const chave = `${storeName}|${opcoes?.ignorarLiberados === true}`;
+    const agora = Date.now();
+    let entrada = leiturasEmMemoria.get(chave);
+    if (!entrada || agora - entrada.em > VALIDADE_DA_LEITURA_MS) {
+        const leitura = lerClassificacoesDoBanco(storeName, type, opcoes);
+        entrada = { em: agora, leitura };
+        leiturasEmMemoria.set(chave, entrada);
+        const registrada = entrada;
+        void leitura.then(({ ok }) => {
+            if (!ok && leiturasEmMemoria.get(chave) === registrada) leiturasEmMemoria.delete(chave);
+        });
+    }
+    const { mapa } = await entrada.leitura;
+    return new Map(mapa);
 }
 
 // Read a cache entry, treating expired/legacy records as misses (and
@@ -220,7 +258,7 @@ export const indexedDBCache = {
                 const tx = db.transaction(MOVIES_STORE, 'readwrite');
                 const store = tx.objectStore(MOVIES_STORE);
                 store.put(item);
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -252,7 +290,7 @@ export const indexedDBCache = {
                 const tx = db.transaction(SERIES_STORE, 'readwrite');
                 const store = tx.objectStore(SERIES_STORE);
                 store.put(item);
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -289,7 +327,7 @@ export const indexedDBCache = {
                     if ((atual.result as HiddenItem | undefined)?.liberadoEm) return;
                     store.put(item);
                 };
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -337,7 +375,7 @@ export const indexedDBCache = {
                         if (registro && !registro.liberadoEm) store.put({ ...registro, liberadoEm: Date.now() });
                     };
                 });
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -377,7 +415,7 @@ export const indexedDBCache = {
                         }
                     };
                 });
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -449,7 +487,7 @@ export const indexedDBCache = {
             return new Promise((resolve) => {
                 const tx = db.transaction(HIDDEN_ITEMS_STORE, 'readwrite');
                 ids.forEach(id => tx.objectStore(HIDDEN_ITEMS_STORE).delete(id));
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -475,7 +513,7 @@ export const indexedDBCache = {
                     if (estaOculto(cursor.value as HiddenItem)) cursor.delete();
                     cursor.continue();
                 };
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
         } catch {
@@ -555,7 +593,7 @@ export const indexedDBCache = {
                     }
                     cursor.continue();
                 };
-                tx.oncomplete = () => resolve();
+                tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
 
@@ -574,17 +612,17 @@ export const indexedDBCache = {
                 new Promise<void>((resolve) => {
                     const tx = db.transaction(MOVIES_STORE, 'readwrite');
                     tx.objectStore(MOVIES_STORE).clear();
-                    tx.oncomplete = () => resolve();
+                    tx.oncomplete = () => { houveMudanca(); resolve(); };
                 }),
                 new Promise<void>((resolve) => {
                     const tx = db.transaction(SERIES_STORE, 'readwrite');
                     tx.objectStore(SERIES_STORE).clear();
-                    tx.oncomplete = () => resolve();
+                    tx.oncomplete = () => { houveMudanca(); resolve(); };
                 }),
                 new Promise<void>((resolve) => {
                     const tx = db.transaction(HIDDEN_ITEMS_STORE, 'readwrite');
                     tx.objectStore(HIDDEN_ITEMS_STORE).clear();
-                    tx.oncomplete = () => resolve();
+                    tx.oncomplete = () => { houveMudanca(); resolve(); };
                 })
             ]);
         } catch {
