@@ -11,12 +11,13 @@ export interface VariantChannel {
 }
 
 const QUALITY_ORDER = ['4k', 'uhd', 'fhd', 'hd', 'sd'];
+const QUALITY_REGEXES = QUALITY_ORDER.map(tag => new RegExp(`(^|[^a-z0-9])${tag}([^a-z0-9]|$)`));
 
 /** Nota de qualidade pelo nome (menor = melhor); sem tag fica entre HD e SD. */
 export function qualityRank(name: string): number {
     const lower = name.toLowerCase();
     for (let i = 0; i < QUALITY_ORDER.length; i++) {
-        if (new RegExp(`(^|[^a-z0-9])${QUALITY_ORDER[i]}([^a-z0-9]|$)`).test(lower)) return i;
+        if (QUALITY_REGEXES[i].test(lower)) return i;
     }
     return 3.5;
 }
@@ -47,18 +48,22 @@ export function qualityLabel(name: string): string {
  */
 export function groupChannelVariants<T extends VariantChannel>(channels: T[]): { groups: T[]; variantsOf: Map<string, T[]> } {
     const byBase = new Map<string, T[]>();
-    for (const channel of channels) {
-        const base = variantBaseName(channel.name);
+    // Uma conta de nome-base por canal (as duas passadas e o sort reaproveitam).
+    const bases = channels.map(channel => variantBaseName(channel.name));
+    const ranks = new Map<T, number>();
+    channels.forEach((channel, i) => {
+        const base = bases[i];
         const list = byBase.get(base) ?? [];
         list.push(channel);
         byBase.set(base, list);
-    }
+    });
 
     const groups: T[] = [];
     const variantsOf = new Map<string, T[]>();
     const seen = new Set<string>();
-    for (const channel of channels) {
-        const base = variantBaseName(channel.name);
+    for (let i = 0; i < channels.length; i++) {
+        const channel = channels[i];
+        const base = bases[i];
         if (seen.has(base)) continue;
         seen.add(base);
         const list = byBase.get(base) ?? [channel];
@@ -66,7 +71,8 @@ export function groupChannelVariants<T extends VariantChannel>(channels: T[]): {
             groups.push(channel);
             continue;
         }
-        const sorted = [...list].sort((a, b) => qualityRank(a.name) - qualityRank(b.name));
+        for (const item of list) if (!ranks.has(item)) ranks.set(item, qualityRank(item.name));
+        const sorted = [...list].sort((a, b) => (ranks.get(a) ?? 3.5) - (ranks.get(b) ?? 3.5));
         groups.push(sorted[0]);
         variantsOf.set(String(sorted[0].stream_id), sorted);
     }
