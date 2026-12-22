@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { launchApp, startMockServer, USERNAME, PASSWORD, type LaunchedApp } from './helpers';
+import { launchApp, seedProfiles, startMockServer, USERNAME, PASSWORD, type LaunchedApp } from './helpers';
 
 /**
  * First-run flows: the onboarding wizard (language step → connect step) and
@@ -107,4 +107,48 @@ test('wizard: adicionar lista M3U direto da tela de boas-vindas', async () => {
 
     // Adding switches + reloads; authenticated boot lands on the profile selector.
     await expect(page.getByText('Quem está assistindo?')).toBeVisible({ timeout: 20000 });
+});
+
+/**
+ * Quem JÁ TEM perfil (removeu a lista, trocou de provedor) não passa pelo
+ * seletor de perfis depois do login. O recarregamento acontecia em `#/login`, e
+ * a rota mostra o formulário mesmo com a sessão aberta: a pessoa dava o nome da
+ * playlist, voltava para o login e só entrava fechando o app. Na primeira
+ * instalação o seletor de perfis cobria o defeito — por isso o teste acima
+ * passava.
+ */
+test('login com perfil já escolhido entra direto no app depois do nome da playlist', async () => {
+    launched = await launchApp();
+    const { page } = launched;
+    await seedProfiles(page, { active: 'adult' });
+
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    await page.getByText('Adicionar Playlist').click();
+    await page.locator('input[placeholder="http://example.com:8080"]').fill(server.url);
+    await page.locator('.login-field', { hasText: 'Usuário' }).locator('input').fill(USERNAME);
+    await page.locator('input[type="password"]').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Login' }).click();
+
+    await page.locator('.login-playlist input[type="text"]').fill('Playlist E2E');
+    await page.getByRole('button', { name: 'Continuar' }).click();
+
+    // A barra lateral só existe dentro do app.
+    await expect(page.locator('.logout-btn')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('.login-container')).toHaveCount(0);
+    expect(await page.evaluate(() => window.location.hash)).toContain('#/dashboard');
+});
+
+test('lista M3U com perfil já escolhido entra direto no app', async () => {
+    launched = await launchApp();
+    const { page } = launched;
+    await seedProfiles(page, { active: 'adult' });
+
+    await page.getByRole('button', { name: 'Continuar' }).click();
+    await page.getByText('Lista M3U', { exact: true }).click();
+    await page.locator('.welcome-m3u-form input[type="text"]').fill('Lista Wizard');
+    await page.locator('.welcome-m3u-form input[type="url"]').fill(`${server.url}/lista.m3u`);
+    await page.getByRole('button', { name: 'Adicionar lista' }).click();
+
+    await expect(page.locator('.logout-btn')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('.login-container')).toHaveCount(0);
 });
