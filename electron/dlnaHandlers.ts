@@ -235,7 +235,18 @@ function descartarCorpo(body: NodeJS.ReadableStream | null | undefined): void {
     (body as Readable | null | undefined)?.destroy?.()
 }
 
-async function fetchUpstream(url: string, range?: string) {
+/**
+ * Prazo para o provedor mandar o CABECALHO da resposta. Vale so ate o fetch
+ * resolver: o corpo (filme inteiro num range so) nunca e cortado por ele.
+ */
+const UPSTREAM_HEADERS_TIMEOUT_MS = 15000
+
+/**
+ * `clientSignal` aborta a busca (cabecalho e corpo) quando a TV desiste: sem
+ * isso a conexao com o provedor seguia aberta, e o provedor so deixa poucas
+ * conexoes por conta.
+ */
+async function fetchUpstream(url: string, range?: string, clientSignal?: AbortSignal) {
     const fetch = (await import('node-fetch')).default
     const headers = {
         'User-Agent': PROVIDER_USER_AGENT,
@@ -247,19 +258,35 @@ async function fetchUpstream(url: string, range?: string) {
     // para 127.0.0.1/LAN recriaria a SSRF que o filtro da playlist fecha.
     let currentUrl = url
     for (let hop = 0; hop <= MAX_PROXY_REDIRECTS; hop++) {
-        const response = await fetch(currentUrl, {
-            // Agent do salto atual, com o da URL original como reserva: seguir
-            // redirecionamento não pode ficar MAIS estrito no TLS do que antes.
-            // `resolve` (assíncrono) porque a confiança em certificado inválido
-            // passou a depender de consentimento por domínio.
-            agent: (await resolveProviderHttpsAgent(currentUrl)) || (await resolveProviderHttpsAgent(url)),
-            redirect: 'manual',
-            headers
-        })
+        const controller = new AbortController()
+        const aoDesistir = () => controller.abort()
+        if (clientSignal?.aborted) controller.abort()
+        clientSignal?.addEventListener('abort', aoDesistir, { once: true })
+        const prazo = setTimeout(() => controller.abort(), UPSTREAM_HEADERS_TIMEOUT_MS)
+        let response: Awaited<ReturnType<typeof fetch>>
+        try {
+            response = await fetch(currentUrl, {
+                // Agent do salto atual, com o da URL original como reserva: seguir
+                // redirecionamento não pode ficar MAIS estrito no TLS do que antes.
+                // `resolve` (assíncrono) porque a confiança em certificado inválido
+                // passou a depender de consentimento por domínio.
+                agent: (await resolveProviderHttpsAgent(currentUrl)) || (await resolveProviderHttpsAgent(url)),
+                redirect: 'manual',
+                headers,
+                signal: controller.signal
+            })
+        } catch (error) {
+            clientSignal?.removeEventListener('abort', aoDesistir)
+            throw error
+        } finally {
+            // Cabecalho chegou (ou falhou): o corpo nao tem prazo.
+            clearTimeout(prazo)
+        }
 
         const plan = planUpstreamRedirect(currentUrl, response.status, response.headers.get('location'))
         if (plan.kind === 'stop') return response
 
+        clientSignal?.removeEventListener('abort', aoDesistir)
         descartarCorpo(response.body)
         if (plan.kind === 'block') {
             throw new Error(`Redirecionamento recusado (${plan.reason})`)
@@ -536,11 +563,15 @@ async function ensureProxyServer(): Promise<number> {
                 return
             }
 
+            // A TV fechou a conexao: solta a busca ao provedor (cabecalho ou corpo).
+            const tvDesistiu = new AbortController()
+            response.on('close', () => tvDesistiu.abort())
+
             // TVs probe with HEAD (often with getcontentFeatures.dlna.org: 1)
             // before committing to play. Answer headers-only without pulling
             // the whole stream from the provider.
             if (request.method === 'HEAD') {
-                const probe = await fetchUpstream(upstreamUrl, 'bytes=0-0')
+                const probe = await fetchUpstream(upstreamUrl, 'bytes=0-0', tvDesistiu.signal)
                 const totalSize = probe.headers.get('content-range')?.split('/')[1]
                     || probe.headers.get('content-length')
                     || undefined
@@ -554,7 +585,7 @@ async function ensureProxyServer(): Promise<number> {
                 return
             }
 
-            const upstreamResponse = await fetchUpstream(upstreamUrl, request.headers.range)
+            const upstreamResponse = await fetchUpstream(upstreamUrl, request.headers.range, tvDesistiu.signal)
             if (!upstreamResponse.ok && upstreamResponse.status !== 206) {
                 // O corpo de erro do provedor costuma ecoar o caminho da
                 // requisição — que no Xtream é /movie/USUARIO/SENHA/…. O proxy
