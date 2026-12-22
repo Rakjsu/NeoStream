@@ -812,6 +812,9 @@ let tmdbKeyEspelhada: string | null = null
  * a primeira janela viva, que pode ser o PiP ou outra janela. Sem registro (testes),
  * cai na primeira janela viva.
  */
+let statusIntervalId: ReturnType<typeof setInterval> | null = null
+let heartbeatIntervalId: ReturnType<typeof setInterval> | null = null
+
 let getRegisteredWindow: (() => BrowserWindow | null) | null = null
 
 function getMainWindow(): BrowserWindow | undefined {
@@ -851,27 +854,33 @@ export function setupWebRemote(getWin?: () => BrowserWindow | null): void {
     // Controle tab's progress bar advances (cheap: only when clients + casting).
     // Chromecast state is in-memory; DLNA needs SOAP round-trips, so its
     // snapshot is fetched async and cached for stateMessage.
-    setInterval(() => {
+    // Consulta SOAP ainda em voo: pula o tick em vez de empilhar outra (TV
+    // lenta leva mais de 2 s e as respostas se acumulavam).
+    let statusEmVoo = false
+    statusIntervalId = setInterval(() => {
         if (clients.size === 0) return
+        if (statusEmVoo) return
         if (isCastSessionActive()) {
             dlnaState = null
             broadcastState()
             return
         }
         if (isDlnaSessionActive()) {
+            statusEmVoo = true
             void getDlnaStatusSnapshot().then((status) => {
                 dlnaState = status ? dlnaStateFields(status) : null
                 airplayState = null
                 broadcastState()
-            })
+            }).finally(() => { statusEmVoo = false })
             return
         }
         if (isAirplaySessionActive()) {
+            statusEmVoo = true
             void getAirplayStatusSnapshot().then((status) => {
                 airplayState = status ? airplayStateFields(status) : null
                 dlnaState = null
                 broadcastState()
-            })
+            }).finally(() => { statusEmVoo = false })
             return
         }
         if (dlnaState || airplayState) {
@@ -882,7 +891,7 @@ export function setupWebRemote(getWin?: () => BrowserWindow | null): void {
     }, 2000)
 
     // Keepalive do WebSocket (independente do cast): detecta peer meio-morto.
-    setInterval(heartbeatTick, WS_PING_INTERVAL_MS)
+    heartbeatIntervalId = setInterval(heartbeatTick, WS_PING_INTERVAL_MS)
 
     // Mirror the renderer's player state (the tray listens too; multiple
     // listeners are fine) so new WS clients get the latest snapshot.
@@ -1589,5 +1598,10 @@ function stop(): void {
 }
 
 export function teardownWebRemote(): void {
+    // Os intervalos nascem no setup e vivem o app todo: limpa no fim.
+    if (statusIntervalId) clearInterval(statusIntervalId)
+    if (heartbeatIntervalId) clearInterval(heartbeatIntervalId)
+    statusIntervalId = null
+    heartbeatIntervalId = null
     stop()
 }
