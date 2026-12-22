@@ -218,7 +218,7 @@ describe('D127 — interruptores das Configuracoes', () => {
             }
         }
 
-        expect(total, 'esperava os 29 interruptores das 6 secoes livres').toBe(29)
+        expect(total, 'esperava os 28 interruptores das 6 secoes livres').toBe(28)
         expect(semNome, 'interruptores mudos para o leitor de tela').toEqual([])
         expect(nomeErrado, 'nome anunciado diferente do titulo visivel').toEqual([])
     })
@@ -296,8 +296,8 @@ describe('D127 — interruptores das Configuracoes', () => {
             }
         }
 
-        expect(total, 'esperava os 29 interruptores das 6 secoes livres').toBe(29)
-        expect(conferidos, 'esperava 27 interruptores focaveis (2 nascem disabled)').toBe(27)
+        expect(total, 'esperava os 28 interruptores das 6 secoes livres').toBe(28)
+        expect(conferidos, 'esperava 26 interruptores focaveis (2 nascem disabled)').toBe(26)
         expect(semAnel, 'interruptores em que o foco nao acende o anel').toEqual([])
     })
 

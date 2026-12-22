@@ -633,8 +633,6 @@
     "seconds": "segundos",
     "videoCodec": "Codificador de Vídeo",
     "videoCodecDesc": "Codec de vídeo preferido",
-    "skipIntro": "Pular intro automaticamente",
-    "skipIntroDesc": "Pular abertura de séries quando disponível",
     "subtitleLanguage": "Idioma das Legendas",
     "subtitleLanguageDesc": "Idioma preferido para download automático de legendas",
     "forcedSubtitles": "Legendas Forçadas",

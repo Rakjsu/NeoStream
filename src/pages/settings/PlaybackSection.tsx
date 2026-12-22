@@ -426,18 +426,6 @@ export function PlaybackSection() {
                     {saveAnimation === 'autoPlayNextEpisode' && <span className="save-indicator">{t('settings', 'saved')}</span>}
                 </div>
 
-                {/* Skip Intro Setting */}
-                <div className="setting-item">
-                    <div className="setting-info">
-                        <label>{t('playback', 'skipIntro')}</label>
-                        <p>{t('playback', 'skipIntroDesc')}</p>
-                    </div>
-                    <label className="toggle-switch">
-                        <input type="checkbox" defaultChecked aria-label={t('playback', 'skipIntro')} />
-                        <span className="toggle-slider"></span>
-                    </label>
-                </div>
-
                 {/* Click-Through Mode Setting */}
                 <div className="setting-item">
                     <div className="setting-info">

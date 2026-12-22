@@ -533,8 +533,6 @@
     "seconds": "seconds",
     "videoCodec": "Video Encoder",
     "videoCodecDesc": "Preferred video codec",
-    "skipIntro": "Skip intro automatically",
-    "skipIntroDesc": "Skip series opening when available",
     "subtitleLanguage": "Subtitle Language",
     "subtitleLanguageDesc": "Preferred language for automatic subtitle download",
     "forcedSubtitles": "Forced Subtitles",
