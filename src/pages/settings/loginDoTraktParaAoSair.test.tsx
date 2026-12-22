@@ -12,7 +12,7 @@ import pt from '../../locales/ui/pt.json'
  * para ao sair da tela e ao apertar Cancelar.
  */
 
-const consultas = vi.fn(async () => 'pending' as const)
+const consultas = vi.fn(async (): Promise<'pending' | 'ok'> => 'pending')
 const iniciar = vi.fn(async () => ({
     deviceCode: 'dev', userCode: 'ABC123', verificationUrl: 'https://exemplo.invalid/ativar',
     intervalSec: 0.01, expiresIn: 600,
@@ -29,6 +29,7 @@ vi.mock('../../services/traktService', () => ({
 }))
 vi.mock('../../services/traktBackfillService', () => ({ runTraktBackfill: vi.fn(async () => null) }))
 
+import { runTraktBackfill } from '../../services/traktBackfillService'
 import { ApiKeysSection } from './ApiKeysSection'
 
 let root: Root | null = null
@@ -43,6 +44,7 @@ beforeAll(async () => {
 beforeEach(() => {
     consultas.mockClear()
     iniciar.mockClear()
+    vi.mocked(runTraktBackfill).mockClear()
     ; (window as unknown as { ipcRenderer: unknown }).ipcRenderer = { invoke: vi.fn(async () => ({})), on: vi.fn(), off: vi.fn(), send: vi.fn() }
 })
 
@@ -87,5 +89,23 @@ describe('N085 — login do Trakt', () => {
         await espera(120)
         expect(consultas.mock.calls.length).toBe(depois)
         expect(Array.from(c.querySelectorAll('button')).some(b => b.textContent === pt.apiKeys.traktConnect)).toBe(true)
+    })
+
+    it('consulta ja em andamento que volta autorizada depois do Cancelar nao conecta nem manda historico', async () => {
+        let liberar: (r: 'ok') => void = () => undefined
+        consultas.mockImplementationOnce(() => new Promise<'pending' | 'ok'>(res => { liberar = res }))
+        container = document.createElement('div')
+        document.body.appendChild(container)
+        root = createRoot(container)
+        await act(async () => { root!.render(<ApiKeysSection />) })
+        const conectar = Array.from(container.querySelectorAll('button')).find(b => b.textContent === pt.apiKeys.traktConnect)!
+        await act(async () => { conectar.click() })
+        await vi.waitFor(() => expect(consultas.mock.calls.length).toBe(1))
+        const cancelar = Array.from(container.querySelectorAll('button')).find(b => b.textContent === pt.apiKeys.traktCancel)!
+        await act(async () => { cancelar.click() })
+        await act(async () => { liberar('ok') })
+        await espera(120)
+        expect(consultas.mock.calls.length).toBe(1)
+        expect(vi.mocked(runTraktBackfill)).not.toHaveBeenCalled()
     })
 })

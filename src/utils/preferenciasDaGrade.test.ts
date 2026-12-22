@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { chaveDaGrade, validarCategoria, validarOrdenacao } from './preferenciasDaGrade'
+import { categoriaLembradaExiste, chaveDaGrade, validarCategoria, validarOrdenacao } from './preferenciasDaGrade'
 
 /** N143 — o que a grade lembra (ordenacao e categoria) e validado ao ler. */
 describe('preferenciasDaGrade', () => {
@@ -31,5 +31,14 @@ describe('preferenciasDaGrade', () => {
         expect(validarCategoria('123', true)).toBeUndefined()
         expect(validarCategoria('CONTINUE_WATCHING', true)).toBe('CONTINUE_WATCHING')
         expect(validarCategoria('', true)).toBe('')
+    })
+
+    it('categoria lembrada que sumiu do catalogo (outra lista) e detectada', () => {
+        const itens = [{ category_id: '10' }, { category_id: ['20', '30'] }]
+        expect(categoriaLembradaExiste('10', itens)).toBe(true)
+        expect(categoriaLembradaExiste('30', itens)).toBe(true)
+        expect(categoriaLembradaExiste('99', itens)).toBe(false)
+        expect(categoriaLembradaExiste('FAVORITES', itens)).toBe(true)
+        expect(categoriaLembradaExiste('99', [])).toBe(true)
     })
 })

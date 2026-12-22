@@ -33,7 +33,7 @@ import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
 import { formatRemaining } from '../utils/formatRemaining';
 import { usePersistedState } from '../hooks/usePersistedState';
-import { chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
+import { categoriaLembradaExiste, chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
 interface VODStream {
     num: number;
     name: string;
@@ -121,6 +121,15 @@ export function VOD() {
     useEffect(() => {
         if (selectedCategory && blockedCategoryIds.has(selectedCategory)) setSelectedCategory('');
     }, [selectedCategory, blockedCategoryIds, setSelectedCategory]);
+
+    // Categoria lembrada de outra lista (id que nao existe neste catalogo):
+    // conferida UMA vez, quando o catalogo chega; depois a escolha e da pessoa.
+    const categoriaConferida = useRef(false);
+    useEffect(() => {
+        if (loading || categoriaConferida.current) return;
+        categoriaConferida.current = true;
+        if (!categoriaLembradaExiste(selectedCategory, streams)) setSelectedCategory('');
+    }, [loading, streams, selectedCategory, setSelectedCategory]);
 
     // Close any open previews when this page mounts
     useEffect(() => {

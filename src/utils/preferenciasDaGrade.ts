@@ -30,3 +30,17 @@ export function validarCategoria(valor: unknown, infantil: boolean): string | un
     if (infantil) return undefined;
     return /^[\w.-]+$/.test(valor) ? valor : undefined;
 }
+
+/**
+ * A categoria lembrada ainda existe neste catalogo? A pessoa pode ter trocado
+ * de lista desde a ultima vez: um id que nao existe aqui deixaria a grade
+ * vazia sem nada marcado no menu. Virtuais sempre valem; catalogo vazio (ainda
+ * nao carregou ou falhou) nao prova nada, entao tambem vale.
+ */
+export function categoriaLembradaExiste(
+    categoria: string,
+    itens: ReadonlyArray<{ category_id?: unknown }>,
+): boolean {
+    if (CATEGORIAS_VIRTUAIS.includes(categoria) || itens.length === 0) return true;
+    return itens.some(i => (Array.isArray(i.category_id) ? i.category_id : [i.category_id]).some(c => String(c) === categoria));
+}
