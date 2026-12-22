@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🔁 O cartao de erro do AsyncVideoPlayer nao pode ser beco sem saida.
@@ -23,7 +23,7 @@ import path from 'node:path'
  * chave de i18n continua verde.
  */
 const ARQUIVO = path.join(__dirname, '..', 'src', 'components', 'AsyncVideoPlayer.tsx')
-const fonte = fs.readFileSync(ARQUIVO, 'utf-8').replace(/\r\n/g, '\n')
+const fonte = lerArquivo(ARQUIVO)
 
 /** O corpo do `if (error) { ... }`, cortado antes do `if (loading`. */
 function cartaoDeErro(): string {

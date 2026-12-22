@@ -52,13 +52,9 @@ import {
     BACKUP_APP,
     BACKUP_VERSION,
 } from '../src/services/backupService'
+import { lerArquivo, lerFonte as ler } from './testHelpers/fonte'
 
 const RAIZ = path.join(__dirname, '..')
-
-/** Os fontes são CRLF; normalizar antes de procurar. */
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
 
 /** Zera o store: é a MÁQUINA DE DESTINO, onde nenhuma dessas listas existe. */
 function maquinaLimpa(): void {
@@ -165,7 +161,7 @@ describe('contrato entre main e renderer (o compilador não liga os dois)', () =
         let importadores = 0
         let exportadores = 0
         for (const arquivo of fontes) {
-            const fonte = fs.readFileSync(arquivo, 'utf-8').split('\r\n').join('\n')
+            const fonte = lerArquivo(arquivo)
             const rel = path.relative(RAIZ, arquivo)
             if (fonte.includes(`'backup:import-playlists'`)) {
                 importadores++

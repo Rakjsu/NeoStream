@@ -7,6 +7,7 @@ import { resetStorageJsonCache } from '../services/storageJsonCache'
 import { favoritesService } from '../services/favoritesService'
 import { FAV_CHECK_LIMIT } from '../hooks/useFavoritesHealthCheck'
 import pt from '../locales/ui/pt.json'
+import { esperar } from '../test/esperar'
 
 /**
  * 🩺 (#D175) "Verificar favoritos" disparava até 30 `create_link` seguidos no
@@ -100,14 +101,6 @@ function dublarIpc(credenciais: Credenciais, fonte: Fonte) {
 }
 
 /** Espera a CONDIÇÃO, com teto de tempo real — nunca um nº fixo de voltas. */
-async function esperar(condicao: () => boolean, oQue: string, limiteMs = 3000) {
-    const inicio = Date.now()
-    while (!condicao()) {
-        if (Date.now() - inicio > limiteMs) throw new Error(`nunca aconteceu: ${oQue}`)
-        await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    }
-}
-
 function botoes(): HTMLButtonElement[] {
     return Array.from(container!.querySelectorAll('button'))
 }

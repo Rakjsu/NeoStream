@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
+import { lerFonte as ler } from './testHelpers/fonte'
 
 /**
  * Guarda da divisao do Home.tsx em hooks e pecas (src/pages/home/).
@@ -8,8 +7,6 @@ import path from 'node:path'
  * teste cobria depois que o codigo trocou de arquivo. Le o fonte porque o
  * repositorio nao monta a Home inteira so para isto.
  */
-const raiz = path.resolve(__dirname, '..')
-const ler = (rel: string) => fs.readFileSync(path.join(raiz, rel), 'utf8').replace(/\r\n/g, '\n')
 
 describe('Home dividida: o que mudou de arquivo continua igual', () => {
     it('as fileiras sao funcoes chamadas inline, nao componentes (a rolagem do carrossel sobrevive)', () => {

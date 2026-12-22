@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * ⏺ Quem DESENHA `rec.recording` também ESCUTA o fim da gravação.
@@ -41,14 +42,14 @@ function fonteDaTelaDeDownloads(): string {
         .sort()
         .map(n => path.join(PASTA_DOWNLOADS, n))
     return [DOWNLOADS, ...pedacos]
-        .map(p => fs.readFileSync(p, 'utf-8').split('\r\n').join('\n'))
+        .map(p => lerArquivo(p))
         .join('\n')
 }
 const DVR_HANDLERS = path.join(__dirname, 'dvrHandlers.ts')
 const PRELOAD = path.join(__dirname, 'preload.ts')
 
 function fonte(arquivo: string): string {
-    return fs.readFileSync(arquivo, 'utf-8').split('\r\n').join('\n')
+    return lerArquivo(arquivo)
 }
 
 describe('gravação que termina sozinha perde o selo GRAVANDO', () => {

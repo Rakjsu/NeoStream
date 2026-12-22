@@ -16,7 +16,6 @@
  * o main.ts liga a guarda antes da primeira janela.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
 
 type Ouvinte = (...args: unknown[]) => void
@@ -37,6 +36,7 @@ vi.mock('electron', () => ({
 vi.mock('./logger', () => ({ default: { info: vi.fn(), warn: h.warn, error: vi.fn() } }))
 
 import { setupWindowGuard, ehNavegacaoDoApp, destinoExterno } from './windowGuard'
+import { lerArquivo } from './testHelpers/fonte'
 
 type RespostaDoOpen = { action: 'deny' | 'allow' }
 
@@ -204,7 +204,7 @@ describe('D138 — guarda de janelas', () => {
 })
 
 describe('D138 — main.ts liga a guarda antes da primeira janela', () => {
-    const main = fs.readFileSync(path.join(__dirname, 'main.ts'), 'utf8').replace(/\r\n/g, '\n')
+    const main = lerArquivo(path.join(__dirname, 'main.ts'))
 
     it('importa e chama setupWindowGuard() no topo, antes do whenReady/createWindow', () => {
         expect(main.includes("import { setupWindowGuard } from './windowGuard'")).toBe(true)

@@ -22,8 +22,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { act, createElement } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { MemoryRouter } from 'react-router-dom'
-import fs from 'node:fs'
-import path from 'node:path'
 
 // Store em memória (mesmo molde de electron/playlistManager.test.ts).
 vi.mock('./store', () => {
@@ -44,13 +42,7 @@ import { normalizeMac, STALKER_SENTINEL } from './stalkerProtocol'
 import { Welcome } from '../src/pages/Welcome'
 import { playlistService } from '../src/services/playlistService'
 import { languageService } from '../src/services/languageService'
-
-const RAIZ = path.join(__dirname, '..')
-
-/** Os fontes são CRLF; normalizar antes de procurar. */
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
+import { lerFonte as ler } from './testHelpers/fonte'
 
 /** O mesmo critério do handler `auth:check` (electron/ipcHandlers.ts). */
 function authCheck(): { authenticated: boolean } {

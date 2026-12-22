@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 🧹 Limpeza de pasta temporária em teste precisa tolerar handle preso.
@@ -75,7 +76,7 @@ describe('limpeza de pasta temporária nos testes', () => {
     it('toda remoção recursiva tolera arquivo preso (maxRetries)', () => {
         const semRetry: string[] = []
         for (const arquivo of [...arquivosDeTeste(path.join(RAIZ, 'electron')), ...arquivosDeTeste(path.join(RAIZ, 'src'))]) {
-            const fonte = semComentarios(fs.readFileSync(arquivo, 'utf-8').split('\r\n').join('\n'))
+            const fonte = semComentarios(lerArquivo(arquivo))
             for (const chamada of remocoes(fonte)) {
                 // Remoção de UM arquivo não sofre do problema (é o diretório
                 // que fica preso pelo filho aberto) e não aceita a opção.

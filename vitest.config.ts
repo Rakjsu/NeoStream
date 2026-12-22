@@ -24,7 +24,7 @@ export default defineConfig({
       enabled: process.env.COVERAGE === '1',
       provider: 'v8',
       include: ['electron/**/*.ts', 'src/services/**/*.{ts,tsx}', 'src/utils/**/*.{ts,tsx}'],
-      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts'],
+      exclude: ['**/*.test.{ts,tsx}', '**/*.d.ts', 'electron/testHelpers/**', 'src/test/**'],
       reporter: ['text-summary', 'json-summary'],
       reportsDirectory: 'coverage',
     },

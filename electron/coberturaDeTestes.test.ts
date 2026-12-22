@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { lerFonte as lerTexto } from './testHelpers/fonte'
 
 // N123: relatorio de cobertura so informativo. O que pode estragar sem ninguem
 // ver: o provider desalinhar do vitest (quebra o `vitest run` inteiro no CI),
@@ -11,7 +12,6 @@ import { createRequire } from 'node:module'
 const RAIZ = path.resolve(__dirname, '..')
 const require = createRequire(import.meta.url)
 const lerJson = (arq: string) => JSON.parse(fs.readFileSync(path.join(RAIZ, arq), 'utf-8')) as Record<string, any> // eslint-disable-line @typescript-eslint/no-explicit-any
-const lerTexto = (...partes: string[]) => fs.readFileSync(path.join(RAIZ, ...partes), 'utf-8').split('\r\n').join('\n')
 
 describe('cobertura de testes (N123)', () => {
     it('o provider v8 tem a MESMA versao do vitest instalado', () => {

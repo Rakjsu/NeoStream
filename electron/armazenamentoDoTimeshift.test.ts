@@ -79,6 +79,7 @@ vi.mock('node:http', () => ({
 
 import { setupStorageManager } from './storageManager'
 import { setupTimeshiftHandlers, teardownTimeshift } from './timeshiftHandlers'
+import { lerArquivo } from './testHelpers/fonte'
 
 interface RespostaUso { success: boolean; areas?: { area: string; bytes: number }[] }
 interface RespostaSimples { success: boolean; error?: string }
@@ -142,9 +143,7 @@ describe('o buffer do timeshift na tela de Armazenamento', () => {
         // tamanho, mas se `DiagnosticsSection` nao conhecer a chave a linha
         // nao aparece, ou aparece sem o botao de limpar -- e o defeito
         // continua inteiro pra quem olha a tela de Armazenamento.
-        const fonte = fs.readFileSync(
-            path.join(__dirname, '..', 'src', 'pages', 'settings', 'DiagnosticsSection.tsx'), 'utf-8'
-        ).split('\r\n').join('\n')
+        const fonte = lerArquivo(path.join(__dirname, '..', 'src', 'pages', 'settings', 'DiagnosticsSection.tsx'))
 
         const linha = fonte.split('\n').find(l => l.trimStart().startsWith('timeshift:'))
         expect(linha, 'DiagnosticsSection nao tem linha para a area timeshift').toBeTruthy()

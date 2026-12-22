@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import fs from 'node:fs'
 import path from 'node:path'
+import { lerArquivo } from './testHelpers/fonte'
 
 /**
  * 📜 Escolher uma Apple TV tem que fechar a janela e parar o PC.
@@ -21,7 +21,7 @@ import path from 'node:path'
  */
 const SRC = path.join(__dirname, '..', 'src')
 const lerFonte = (...partes: string[]) =>
-    fs.readFileSync(path.join(SRC, ...partes), 'utf-8').split('\r\n').join('\n')
+    lerArquivo(path.join(SRC, ...partes))
 
 const hook = lerFonte('hooks', 'useAirPlay.ts')
 const seletor = lerFonte('components', 'CastDeviceSelector.tsx')

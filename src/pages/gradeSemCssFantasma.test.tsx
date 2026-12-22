@@ -6,6 +6,7 @@ import { Series } from './Series'
 import { VOD } from './VOD'
 import { resetStorageJsonCache } from '../services/storageJsonCache'
 import { indexedDBCache } from '../services/indexedDBCache'
+import { esperar } from '../test/esperar'
 
 /**
  * 🧹 (#D050) As grades de Filmes e Séries injetavam, num `<style>` GLOBAL, ~450
@@ -102,14 +103,6 @@ let root: Root | null = null
 let container: HTMLDivElement | null = null
 let folhaDoCard: HTMLStyleElement | null = null
 let folhaDoPlayer: HTMLStyleElement | null = null
-
-async function esperar(condicao: () => boolean, oQue: string, limiteMs = 3000) {
-    const inicio = Date.now()
-    while (!condicao()) {
-        if (Date.now() - inicio > limiteMs) throw new Error(`nunca aconteceu: ${oQue}`)
-        await act(async () => { await new Promise(r => setTimeout(r, 10)) })
-    }
-}
 
 function cards(): HTMLElement[] {
     return Array.from(container!.querySelectorAll('.hover-preview-card')) as HTMLElement[]

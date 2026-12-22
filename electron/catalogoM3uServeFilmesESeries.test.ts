@@ -18,8 +18,6 @@
  *     só canal ao vivo. Esta é a parte que reprova o código de hoje.
  */
 import { describe, it, expect, vi, beforeAll } from 'vitest'
-import fs from 'node:fs'
-import path from 'node:path'
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>
 type Resposta = { success: boolean; data?: Array<Record<string, unknown>>; error?: string }
@@ -100,13 +98,7 @@ vi.mock('axios', () => {
 
 import { setupIpcHandlers } from './ipcHandlers'
 import { saveAndActivatePlaylist } from './playlistManager'
-
-const RAIZ = path.join(__dirname, '..')
-
-/** Os fontes são CRLF; normalizar antes de procurar. */
-function ler(rel: string): string {
-    return fs.readFileSync(path.join(RAIZ, rel), 'utf-8').split('\r\n').join('\n')
-}
+import { lerFonte as ler } from './testHelpers/fonte'
 
 /** Recorta um trecho entre duas âncoras, falhando FECHADO se alguma sumir. */
 function trecho(fonte: string, de: string, ate: string, oQue: string): string {

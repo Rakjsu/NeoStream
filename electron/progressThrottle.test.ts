@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
-import { readFileSync } from 'node:fs'
 import path from 'node:path'
 import { criarLimitadorDeProgresso } from './progressThrottle'
+import { lerArquivo } from './testHelpers/fonte'
 
 describe('criarLimitadorDeProgresso (#N072)', () => {
     it('avisa o 1º pedaço e depois no máximo a cada 500 ms', () => {
@@ -17,7 +17,7 @@ describe('criarLimitadorDeProgresso (#N072)', () => {
 })
 
 describe('download de conexão única (#N072)', () => {
-    const src = readFileSync(path.join(__dirname, 'downloadHandlers.ts'), 'utf-8').split('\r\n').join('\n')
+    const src = lerArquivo(path.join(__dirname, 'downloadHandlers.ts'))
     const ini = src.indexOf('function singleDownload')
     const corpo = src.slice(ini, src.indexOf('export function setupDownloadHandlers', ini))
 
