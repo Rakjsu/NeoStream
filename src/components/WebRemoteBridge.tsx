@@ -15,6 +15,8 @@ import { applyRemoteEpisodeProgress, applyRemoteMovieProgress, localProfileTag }
 import { parentalService } from '../services/parentalService';
 import { profileService } from '../services/profileService';
 import { indexedDBCache } from '../services/indexedDBCache';
+import { getActivePlaylistId } from '../services/activePlaylistService';
+import { CATALOG_REFRESH_EVENT } from '../services/catalogRefreshService';
 import { asList } from '../utils/catalogPayload';
 import { diaLocal } from '../utils/diaLocal';
 import {
@@ -170,6 +172,28 @@ interface ListaIndexada<T> { itens: T[]; nomes: string[] }
 
 const LISTA_VAZIA: ListaIndexada<never> = { itens: [], nomes: [] };
 
+/**
+ * Perfil + playlist de agora. A lista guardada so vale no contexto em que foi
+ * baixada: outro perfil ou outra playlist derruba a guardada na hora (N154),
+ * sem esperar o prazo.
+ */
+const contextoDasListas = (): string => `${profileService.getActiveProfile()?.id ?? ''}|${getActivePlaylistId()}`;
+
+/** Indice id -> item de cada lista, montado UMA vez por lista (N154). */
+const indicesPorId = new WeakMap<object, Map<string, unknown>>();
+const acharPorId = <T,>(lista: ListaIndexada<T>, campo: 'stream_id' | 'series_id', id: string): T | undefined => {
+    let indice = indicesPorId.get(lista);
+    if (!indice) {
+        indice = new Map();
+        for (const item of lista.itens) {
+            const chave = (item as Record<string, unknown> | null | undefined)?.[campo];
+            if (chave !== undefined && chave !== null && !indice.has(String(chave))) indice.set(String(chave), item);
+        }
+        indicesPorId.set(lista, indice);
+    }
+    return indice.get(id) as T | undefined;
+};
+
 /** Registro de um download recebido do celular (payload do main, item 12). */
 interface TransferEntry {
     id?: string;
@@ -281,9 +305,8 @@ export function WebRemoteBridge() {
         const liveChannelAllowed = async (channelId: string): Promise<boolean> => {
             const liveGate = await loadLiveGate();
             if (liveGate.blockedCategoryIds.size === 0 && liveGate.allowedCategoryIds === null) return true;
-            const res = await window.ipcRenderer.invoke('streams:get-live').catch(() => null) as
-                { success: boolean; data?: LiveChannel[] } | null;
-            const found = (res?.success ? res.data ?? [] : []).find(c => String(c.stream_id) === channelId);
+            // Lista guardada (D106/N154): checar um canal nao baixa nem varre o catalogo de novo.
+            const found = acharPorId(await listaDaBusca<LiveChannel>('streams:get-live'), 'stream_id', channelId);
             if (!found) return false;
             return isLiveCategoryVisible(String(found.category_id ?? ''), liveGate);
         };
@@ -291,9 +314,7 @@ export function WebRemoteBridge() {
         const seriesAllowed = async (seriesId: string): Promise<boolean> => {
             const gate = await loadCatalogGate('series');
             if (isContentGateOff(gate.state)) return true;
-            const res = await window.ipcRenderer.invoke('streams:get-series').catch(() => null) as
-                { success: boolean; data?: SeriesItem[] } | null;
-            const found = (res?.success ? res.data ?? [] : []).find(s => String(s.series_id) === seriesId);
+            const found = acharPorId(await listaDaBusca<SeriesItem>('streams:get-series'), 'series_id', seriesId);
             if (!found) return false; // fora do catálogo desta conta: nada a liberar
             return passesGate(gate, found.name || '', seriesCategoryIds(found));
         };
@@ -304,14 +325,21 @@ export function WebRemoteBridge() {
         const listasDaBusca = new Map<CanalDaBusca, {
             lista: Promise<ListaIndexada<unknown>>;
             prazo: ReturnType<typeof setTimeout>;
+            contexto: string;
         }>();
         const esquecerLista = (canal: CanalDaBusca) => {
             clearTimeout(listasDaBusca.get(canal)?.prazo);
             listasDaBusca.delete(canal);
         };
+        const esquecerTodasAsListas = () => {
+            for (const canal of [...listasDaBusca.keys()]) esquecerLista(canal);
+        };
+        // Catalogo atualizado (refresh periodico): a lista guardada ja e velha.
+        window.addEventListener(CATALOG_REFRESH_EVENT, esquecerTodasAsListas);
         const listaDaBusca = <T,>(canal: CanalDaBusca): Promise<ListaIndexada<T>> => {
             const guardada = listasDaBusca.get(canal);
-            if (guardada) return guardada.lista as Promise<ListaIndexada<T>>;
+            if (guardada && guardada.contexto === contextoDasListas()) return guardada.lista as Promise<ListaIndexada<T>>;
+            if (guardada) esquecerLista(canal); // outro perfil/playlist (N154)
             const lista = (window.ipcRenderer.invoke(canal) as Promise<{ success?: boolean; data?: unknown } | null>)
                 .catch(() => null)
                 .then((result): ListaIndexada<unknown> => {
@@ -324,7 +352,11 @@ export function WebRemoteBridge() {
                     const itens = asList<{ name?: unknown }>(result.data);
                     return { itens, nomes: itens.map(item => String(item?.name ?? '').toLowerCase()) };
                 });
-            listasDaBusca.set(canal, { lista, prazo: setTimeout(() => listasDaBusca.delete(canal), LISTA_DA_BUSCA_TTL_MS) });
+            listasDaBusca.set(canal, {
+                lista,
+                prazo: setTimeout(() => listasDaBusca.delete(canal), LISTA_DA_BUSCA_TTL_MS),
+                contexto: contextoDasListas(),
+            });
             return lista as Promise<ListaIndexada<T>>;
         };
 
@@ -552,28 +584,22 @@ export function WebRemoteBridge() {
             const seriesGate = await loadCatalogGate('series');
             const seriesGateOn = !isContentGateOff(seriesGate.state);
 
-            const vodRes = await window.ipcRenderer.invoke('streams:get-vod').catch(() => null) as
-                { success: boolean; data?: VodMovie[] } | null;
-            const vod = (vodRes?.success ? (vodRes.data ?? []) : [])
-                .filter(m => passesGate(movieGate, m.name || '', toCategoryIds(m.category_id)));
-            const vodById = new Map<string, VodMovie>();
-            for (const m of vod) { vodById.set(String(m.stream_id), m); moviesRef.current.set(String(m.stream_id), m); }
-
-            const seriesRes = await window.ipcRenderer.invoke('streams:get-series').catch(() => null) as
-                { success: boolean; data?: SeriesItem[] } | null;
-            const coverBySeries = new Map<string, string>();
-            const allowedSeriesIds = new Set<string>();
-            for (const s of seriesRes?.success ? (seriesRes.data ?? []) : []) {
-                coverBySeries.set(String(s.series_id), s.cover || '');
-                if (passesGate(seriesGate, s.name || '', seriesCategoryIds(s))) allowedSeriesIds.add(String(s.series_id));
-            }
+            // Listas guardadas (D106/N154) e so os itens em andamento sao
+            // consultados por id: nada de baixar nem varrer o catalogo todo.
+            const vodLista = await listaDaBusca<VodMovie>('streams:get-vod');
+            const seriesLista = await listaDaBusca<SeriesItem>('streams:get-series');
+            const filmeLiberado = (id: string): VodMovie | undefined => {
+                const m = acharPorId(vodLista, 'stream_id', id);
+                return m && passesGate(movieGate, m.name || '', toCategoryIds(m.category_id)) ? m : undefined;
+            };
 
             const items: { kind: 'movie' | 'series'; castId: string; name: string; cover: string; pct: number; at: number }[] = [];
 
             for (const id of movieProgressService.getMoviesInProgress()) {
                 const p = movieProgressService.getMoviePositionById(id);
                 if (!p || p.completed) continue;
-                const movie = vodById.get(String(id));
+                const movie = filmeLiberado(String(id));
+                if (movie) moviesRef.current.set(String(id), movie);
                 if (movieGateOn && !movie) continue; // fora da lista liberada
                 resumeRef.current.set('movie:' + id, p.currentTime || 0);
                 items.push({
@@ -583,7 +609,9 @@ export function WebRemoteBridge() {
             }
 
             for (const [seriesId, sp] of watchProgressService.getContinueWatching()) {
-                if (seriesGateOn && !allowedSeriesIds.has(String(seriesId))) continue;
+                const serie = acharPorId(seriesLista, 'series_id', String(seriesId));
+                const serieLiberada = !!serie && passesGate(seriesGate, serie.name || '', seriesCategoryIds(serie));
+                if (seriesGateOn && !serieLiberada) continue;
                 const info = await window.ipcRenderer.invoke('series:get-info', { seriesId }).catch(() => null) as
                     { success: boolean; info?: { episodes?: Record<string, Episode[]> } } | null;
                 const seasonEps = info?.success ? (info.info?.episodes?.[String(sp.lastWatchedSeason)] ?? []) : [];
@@ -600,7 +628,7 @@ export function WebRemoteBridge() {
                 resumeRef.current.set('ep:' + episodeId, cur);
                 items.push({
                     kind: 'series', castId: episodeId, name: `${sp.seriesName} · ${tag}`,
-                    cover: coverBySeries.get(seriesId) || '', pct: dur > 0 ? Math.round((cur / dur) * 100) : 0, at: sp.lastWatchedAt || 0,
+                    cover: serie?.cover || '', pct: dur > 0 ? Math.round((cur / dur) * 100) : 0, at: sp.lastWatchedAt || 0,
                 });
             }
 
@@ -617,15 +645,12 @@ export function WebRemoteBridge() {
             // afinidade não pode sugerir o que a grade esconde.
             const movieGate = await loadCatalogGate('movie');
             const seriesGate = await loadCatalogGate('series');
-            const vodRes = await window.ipcRenderer.invoke('streams:get-vod').catch(() => null) as
-                { success: boolean; data?: VodMovie[] } | null;
-            const vod = (vodRes?.success ? (vodRes.data ?? []) : [])
+            // Listas guardadas (D106/N154): sem baixar o catalogo de novo.
+            const vod = (await listaDaBusca<VodMovie>('streams:get-vod')).itens
                 .filter(m => passesGate(movieGate, m.name || '', toCategoryIds(m.category_id)));
             // Register the movies so a castMovie for a recommended id resolves.
             for (const m of vod) moviesRef.current.set(String(m.stream_id), m);
-            const seriesRes = await window.ipcRenderer.invoke('streams:get-series').catch(() => null) as
-                { success: boolean; data?: SeriesItem[] } | null;
-            const series = (seriesRes?.success ? (seriesRes.data ?? []) : [])
+            const series = (await listaDaBusca<SeriesItem>('streams:get-series')).itens
                 .filter(s => passesGate(seriesGate, s.name || '', seriesCategoryIds(s)));
             const groups = await getHomeRecommendations(
                 vod as unknown as RecMovie[],
@@ -979,7 +1004,8 @@ export function WebRemoteBridge() {
             window.ipcRenderer.off('media:control', handler);
             window.removeEventListener('progress:sample', onLocalProgressSample);
             clearInterval(historyPoll);
-            for (const canal of [...listasDaBusca.keys()]) esquecerLista(canal);
+            window.removeEventListener(CATALOG_REFRESH_EVENT, esquecerTodasAsListas);
+            esquecerTodasAsListas();
         };
     }, []);
 
