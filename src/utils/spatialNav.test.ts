@@ -26,3 +26,17 @@ describe('pickSpatialTarget', () => {
         expect(pickSpatialTarget(grid[0], [], 'down')).toBe(-1);
     });
 });
+
+describe('pickSpatialTarget: tolerancia (#N149)', () => {
+    const atual = { left: 0, top: 0, right: 10, bottom: 10 };
+    // Centro 3 px a direita do atual: acima da folga de 1 px, dentro da de 4.
+    const quaseAoLado = { left: 3, top: 0, right: 13, bottom: 10 };
+
+    it('padrao de 1 px aceita quem esta a 3 px', () => {
+        expect(pickSpatialTarget(atual, [quaseAoLado], 'right')).toBe(0);
+    });
+
+    it('folga de 4 px (a do controle) ignora quem esta a 3 px', () => {
+        expect(pickSpatialTarget(atual, [quaseAoLado], 'right', 4)).toBe(-1);
+    });
+});

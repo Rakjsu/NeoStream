@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { pickSpatialTarget } from '../utils/spatialNav';
 
 /**
  * Couch-mode navigation with a gamepad (Xbox/PS layout via the Gamepad API).
@@ -74,34 +75,16 @@ function moveFocus(dir: 'up' | 'down' | 'left' | 'right', scope: ParentNode = do
         return;
     }
 
-    const cur = current.getBoundingClientRect();
-    const cx = cur.left + cur.width / 2;
-    const cy = cur.top + cur.height / 2;
-
-    let best: HTMLElement | null = null;
-    let bestScore = Infinity;
-    for (const el of candidates) {
-        if (el === current) continue;
-        const r = el.getBoundingClientRect();
-        const x = r.left + r.width / 2;
-        const y = r.top + r.height / 2;
-        const dx = x - cx;
-        const dy = y - cy;
-        // Must lie in the direction's half-plane.
-        if (dir === 'up' && dy >= -4) continue;
-        if (dir === 'down' && dy <= 4) continue;
-        if (dir === 'left' && dx >= -4) continue;
-        if (dir === 'right' && dx <= 4) continue;
-        // Distance along the axis + heavy penalty for lateral offset.
-        const along = (dir === 'up' || dir === 'down') ? Math.abs(dy) : Math.abs(dx);
-        const lateral = (dir === 'up' || dir === 'down') ? Math.abs(dx) : Math.abs(dy);
-        const score = along + lateral * 2.5;
-        if (score < bestScore) {
-            bestScore = score;
-            best = el;
-        }
-    }
-    if (best) focusEl(best);
+    // Mesma geometria do teclado (utils/spatialNav); o controle sempre aceitou
+    // 4 px de folga no eixo principal, por isso a tolerancia explicita.
+    const pool = candidates.filter(el => el !== current);
+    const index = pickSpatialTarget(
+        current.getBoundingClientRect(),
+        pool.map(el => el.getBoundingClientRect()),
+        dir,
+        4
+    );
+    if (index >= 0) focusEl(pool[index]);
 }
 
 function focusEl(el: HTMLElement) {

@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { isWatchBlockedNow } from '../services/watchGateService';
 import type { FalhaDoCastDlna } from '../services/falhaDoCastDlna';
+import type { CastHookBase } from '../types/cast';
 
 export interface DLNADevice {
     id: string;
@@ -75,34 +76,6 @@ function toDLNADevice(device: DLNADeviceResult, fallbackSource: DLNADevice['sour
 
 function getErrorMessage(error: unknown, fallback: string): string {
     return error instanceof Error ? error.message : fallback;
-}
-
-export interface CastQueueEntry {
-    itemId: number;
-    title: string;
-}
-
-export interface CastStatus {
-    state: string;
-    position: number;
-    duration: number;
-    volume: number | null;
-    title: string;
-    deviceId: string;
-    /** Present only for a Chromecast queue (QUEUE_LOAD); empty otherwise. */
-    queue?: CastQueueEntry[];
-    currentItemId?: number | null;
-    /** Chromecast only: the current media carries a WebVTT track (💬 toggle). */
-    subtitleAvailable?: boolean;
-    subtitleEnabled?: boolean;
-    /** Chromecast only: switchable audio renditions (HLS multi-audio). */
-    audioTracks?: { trackId: number; name: string; language: string }[];
-    activeAudioTrackId?: number | null;
-}
-
-interface CastStatusResult extends Partial<CastStatus> {
-    success: boolean;
-    error?: string;
 }
 
 export function useDLNA(videoUrl: string, videoTitle: string, subtitleVtt?: string | null) {
@@ -197,7 +170,7 @@ export function useDLNA(videoUrl: string, videoTitle: string, subtitleVtt?: stri
     }, [loadDevices]);
 
     // Cast to device
-    const castToDevice = async (device: DLNADevice) => {
+    const castToDevice = useCallback(async (device: DLNADevice) => {
         setError(null);
         ultimaFalhaRef.current = null;
         // ⏰ Trava de tempo de tela / janela de horário (mesma do player).
@@ -226,10 +199,10 @@ export function useDLNA(videoUrl: string, videoTitle: string, subtitleVtt?: stri
             console.error('DLNA cast error:', error);
             return false;
         }
-    };
+    }, [videoUrl, videoTitle, subtitleVtt]);
 
     // Stop casting
-    const stopCasting = async () => {
+    const stopCasting = useCallback(async () => {
         if (!currentDevice) return;
 
         try {
@@ -241,7 +214,7 @@ export function useDLNA(videoUrl: string, videoTitle: string, subtitleVtt?: stri
         } catch (error) {
             console.error('DLNA stop error:', error);
         }
-    };
+    }, [currentDevice]);
 
     return {
         devices,
@@ -256,22 +229,5 @@ export function useDLNA(videoUrl: string, videoTitle: string, subtitleVtt?: stri
         addDevice,
         removeDevice,
         loadDevices
-    };
+    } satisfies CastHookBase<DLNADevice>;
 }
-
-// ===== Cast remote-control helpers (active session lives in the main process) =====
-
-export const castControls = {
-    pause: () => window.ipcRenderer.invoke('dlna:pause') as Promise<DLNACommandResult>,
-    resume: () => window.ipcRenderer.invoke('dlna:resume') as Promise<DLNACommandResult>,
-    seek: (seconds: number) => window.ipcRenderer.invoke('dlna:seek', { seconds }) as Promise<DLNACommandResult>,
-    setVolume: (volume: number) => window.ipcRenderer.invoke('dlna:set-volume', { volume }) as Promise<DLNACommandResult>,
-    stop: (deviceId: string) => window.ipcRenderer.invoke('dlna:stop', { deviceId }) as Promise<DLNACommandResult>,
-    getStatus: () => window.ipcRenderer.invoke('dlna:get-status') as Promise<CastStatusResult>,
-    // DLNA has no queue nor mid-cast track editing — no-ops, kept for
-    // signature parity with chromecastControls.
-    queueJump: (): Promise<DLNACommandResult> => Promise.resolve({ success: false }),
-    queueSkip: (): Promise<DLNACommandResult> => Promise.resolve({ success: false }),
-    setSubtitleEnabled: (): Promise<DLNACommandResult> => Promise.resolve({ success: false }),
-    setAudioTrack: (): Promise<DLNACommandResult> => Promise.resolve({ success: false }),
-};

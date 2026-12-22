@@ -34,7 +34,17 @@ export function useAmbientLight(videoRef: RefObject<HTMLVideoElement | null>, en
         const context = canvas.getContext('2d', { willReadFrequently: true });
         if (!context) return;
 
-        const timer = window.setInterval(() => {
+        // Canvas "tainted" (stream sem CORS) nao melhora com o tempo: no primeiro
+        // erro o laco para e esse src fica marcado como indisponivel (#N111).
+        // Se o video trocar de src (novo `loadstart`), tenta de novo.
+        let timer: number | null = null;
+        let srcBloqueado: string | null = null;
+
+        const parar = () => {
+            if (timer !== null) window.clearInterval(timer);
+            timer = null;
+        };
+        const amostrar = () => {
             const video = videoRef.current;
             if (!video || video.readyState < 2 || video.videoWidth === 0) return;
             try {
@@ -42,11 +52,31 @@ export function useAmbientLight(videoRef: RefObject<HTMLVideoElement | null>, en
                 const { data } = context.getImageData(0, 0, SAMPLE_SIZE, SAMPLE_SIZE);
                 setColor(averageColor(data));
             } catch {
-                // Canvas tainted (stream sem CORS): fica na vinheta neutra.
+                // Fica na vinheta neutra e deixa de desenhar neste src.
+                srcBloqueado = video.currentSrc || video.src || '';
+                parar();
                 setColor(null);
             }
-        }, INTERVAL_MS);
-        return () => window.clearInterval(timer);
+        };
+        const iniciar = () => {
+            if (timer === null) timer = window.setInterval(amostrar, INTERVAL_MS);
+        };
+        const aoTrocarDeSrc = () => {
+            const video = videoRef.current;
+            const atual = video ? (video.currentSrc || video.src || '') : '';
+            if (srcBloqueado !== null && atual !== srcBloqueado) {
+                srcBloqueado = null;
+                iniciar();
+            }
+        };
+
+        iniciar();
+        const videoAtual = videoRef.current;
+        videoAtual?.addEventListener('loadstart', aoTrocarDeSrc);
+        return () => {
+            parar();
+            videoAtual?.removeEventListener('loadstart', aoTrocarDeSrc);
+        };
     }, [videoRef, enabled]);
 
     return color;

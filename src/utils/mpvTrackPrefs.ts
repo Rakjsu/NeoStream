@@ -5,6 +5,8 @@
  * whose track ids may differ per file.
  */
 
+import { lerMapaDePrefs, gravarNoMapaDePrefs } from './mapaDePrefs';
+
 export interface MpvTrackLike {
     id: number;
     type: 'audio' | 'sub';
@@ -55,4 +57,18 @@ export function choosePreferredTracks(
     }
 
     return result;
+}
+
+const ehTrackPref = (valor: unknown): valor is TrackPref =>
+    !!valor && typeof valor === 'object' && !Array.isArray(valor);
+
+/** Preferencia salva deste conteudo no mapa `storageKey` (null se nao ha). */
+export function lerTrackPref(storageKey: string, contentKey: string): TrackPref | null {
+    return lerMapaDePrefs(storageKey, ehTrackPref)[contentKey] ?? null;
+}
+
+/** Mescla `patch` na preferencia do conteudo; o mapa tem teto (#N151). */
+export function gravarTrackPref(storageKey: string, contentKey: string, patch: Partial<TrackPref>): void {
+    const atual = lerTrackPref(storageKey, contentKey);
+    gravarNoMapaDePrefs(storageKey, ehTrackPref, contentKey, { audioLang: null, subLang: null, ...atual, ...patch });
 }
