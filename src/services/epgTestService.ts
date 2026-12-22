@@ -25,6 +25,9 @@ export interface EpgTestProgress {
  *  para achar o canal (epgService.fetchFromProvider, #D036). */
 type TestChannel = { name: string; stream_id: number; epg_channel_id?: string };
 
+/** Canais testados ao mesmo tempo (baixo: o provedor limita conexoes simultaneas). */
+const EPG_TEST_PARALELO = 3;
+
 type TestMode = 'full' | 'continue' | 'retryFailed';
 type TestStatus = 'idle' | 'running' | 'paused' | 'completed';
 
@@ -213,8 +216,8 @@ class EpgTestService {
                 if (this._results && this._results.notWorking.length > 0) {
                     working = [...this._results.working];
                     scannedChannels = this._results.scannedChannels || [];
-                    const failedChannelNames = this._results.notWorking.map(c => c.channel.toLowerCase());
-                    channelsToTest = allChannels.filter(c => failedChannelNames.includes(c.name.toLowerCase()));
+                    const failedChannelNames = new Set(this._results.notWorking.map(c => c.channel.toLowerCase()));
+                    channelsToTest = allChannels.filter(c => failedChannelNames.has(c.name.toLowerCase()));
                     notWorking = []; // Clear only if we have channels to test
                 } else {
                     this._status = 'idle';
@@ -223,43 +226,36 @@ class EpgTestService {
                 }
             }
 
-            // Test each channel
-            for (let i = startIndex; i < channelsToTest.length; i++) {
-                // Check if paused
-                if (this._isPaused) {
-                    const partialResults: EpgTestResult = {
-                        working,
-                        notWorking,
-                        summary: { total, working: working.length, notWorking: notWorking.length },
-                        timestamp: Date.now(),
-                        isPartial: true,
-                        scannedChannels,
-                        lastScannedIndex: mode === 'continue' ? i : allChannels.findIndex(c => c.name === channelsToTest[i].name)
-                    };
-                    this._results = partialResults;
-                    this._lastTestDate = new Date().toLocaleString(languageService.getLocale());
-                    this._status = 'paused';
-                    localStorage.setItem('epg_test_results', JSON.stringify(partialResults));
-                    this.notifyListeners();
-                    return;
-                }
+            // Estruturas de busca O(1): antes, scannedChannels.includes, working.filter,
+            // notWorking.filter e allChannels.findIndex rodavam POR CANAL (quadratico
+            // em listas de milhares de canais). Map guarda a ordem de insercao e
+            // delete+set manda o canal repetido para o fim, como o filter+push fazia.
+            const workingMap = new Map(working.map(w => [w.channel, w]));
+            const notWorkingMap = new Map(notWorking.map(n => [n.channel, n]));
+            const scannedSet = new Set(scannedChannels);
+            const primeiroIndice = new Map<string, number>();
+            allChannels.forEach((c, idx) => { if (!primeiroIndice.has(c.name)) primeiroIndice.set(c.name, idx); });
 
-                const channel = channelsToTest[i];
-                this._progress = { current: i + 1, total: channelsToTest.length, currentChannel: channel.name };
-                this.notifyListeners();
+            const montarResultado = (isPartial: boolean, lastScannedIndex: number): EpgTestResult => ({
+                working: Array.from(workingMap.values()),
+                notWorking: Array.from(notWorkingMap.values()),
+                summary: { total, working: workingMap.size, notWorking: notWorkingMap.size },
+                timestamp: Date.now(),
+                isPartial,
+                scannedChannels,
+                lastScannedIndex
+            });
 
-                // Skip if already scanned (for continue mode)
-                if (scannedChannels.includes(channel.name)) {
-                    continue;
-                }
-
+            // Testa um canal sem tocar no estado compartilhado: devolve o veredito
+            // e quem aplica e o laco, na ordem da lista.
+            const testarCanal = async (channel: TestChannel) => {
                 // Detect source and EPG ID
                 const ptId = epgService.getOpenEpgPortugalId(channel.name);
                 const arId = epgService.getOpenEpgArgentinaId(channel.name);
                 const usaId = epgService.getOpenEpgUSAId(channel.name);
 
-                let source = '';
-                let epgId = '';
+                let source: string;
+                let epgId: string;
                 const country = this.detectCountry(channel.name, ptId, arId, usaId);
 
                 if (ptId) {
@@ -279,23 +275,11 @@ class EpgTestService {
                 try {
                     const programs = await epgService.fetchChannelEPG(channel.epg_channel_id || '', channel.name, channel.stream_id);
                     if (programs.length > 0) {
-                        // Remove if exists (for full rescan)
-                        working = working.filter(w => w.channel !== channel.name);
-                        notWorking = notWorking.filter(n => n.channel !== channel.name);
-
-                        working.push({
-                            channel: channel.name,
-                            source,
-                            epgId,
-                            programCount: programs.length,
-                            country
-                        });
-                    } else {
-                        // Remove if exists (for full rescan)
-                        working = working.filter(w => w.channel !== channel.name);
-                        notWorking = notWorking.filter(n => n.channel !== channel.name);
-
-                        notWorking.push({
+                        return { ok: true as const, item: { channel: channel.name, source, epgId, programCount: programs.length, country } };
+                    }
+                    return {
+                        ok: false as const,
+                        item: {
                             channel: channel.name,
                             source,
                             epgId,
@@ -305,52 +289,70 @@ class EpgTestService {
                             // proprio cravado em portugues.
                             reason: languageService.t('epg', 'noEpgData'),
                             country
-                        });
-                    }
+                        }
+                    };
                 } catch (error) {
-                    working = working.filter(w => w.channel !== channel.name);
-                    notWorking = notWorking.filter(n => n.channel !== channel.name);
+                    return {
+                        ok: false as const,
+                        item: { channel: channel.name, source, epgId, reason: `Erro: ${(error as Error).message}`, country }
+                    };
+                }
+            };
 
-                    notWorking.push({
-                        channel: channel.name,
-                        source,
-                        epgId,
-                        reason: `Erro: ${(error as Error).message}`,
-                        country
-                    });
+            // Test each channel, EPG_TEST_PARALELO por vez (baixo de proposito: o
+            // provedor limita conexoes simultaneas). A pausa e checada entre lotes.
+            for (let i = startIndex; i < channelsToTest.length; i += EPG_TEST_PARALELO) {
+                // Check if paused
+                if (this._isPaused) {
+                    const partialResults = montarResultado(
+                        true,
+                        mode === 'continue' ? i : (primeiroIndice.get(channelsToTest[i].name) ?? -1)
+                    );
+                    this._results = partialResults;
+                    this._lastTestDate = new Date().toLocaleString(languageService.getLocale());
+                    this._status = 'paused';
+                    localStorage.setItem('epg_test_results', JSON.stringify(partialResults));
+                    this.notifyListeners();
+                    return;
                 }
 
-                scannedChannels.push(channel.name);
-
-                // Update results after each channel
-                const currentResults: EpgTestResult = {
-                    working,
-                    notWorking,
-                    summary: { total, working: working.length, notWorking: notWorking.length },
-                    timestamp: Date.now(),
-                    isPartial: true,
-                    scannedChannels,
-                    lastScannedIndex: mode === 'continue' ? i + 1 : allChannels.findIndex(c => c.name === channelsToTest[i].name) + 1
-                };
-                this._results = currentResults;
+                const lote = channelsToTest.slice(i, i + EPG_TEST_PARALELO);
+                const ultimo = lote[lote.length - 1];
+                this._progress = { current: i + lote.length, total: channelsToTest.length, currentChannel: ultimo.name };
                 this.notifyListeners();
 
-                // Save to localStorage every 50 channels
-                if ((i + 1) % 50 === 0) {
-                    localStorage.setItem('epg_test_results', JSON.stringify(currentResults));
+                // Skip if already scanned (for continue mode)
+                const pendentes = lote.filter(c => !scannedSet.has(c.name));
+                const veredito = await Promise.all(pendentes.map(testarCanal));
+
+                for (const v of veredito) {
+                    // Remove if exists (for full rescan)
+                    workingMap.delete(v.item.channel);
+                    notWorkingMap.delete(v.item.channel);
+                    if (v.ok) workingMap.set(v.item.channel, v.item);
+                    else notWorkingMap.set(v.item.channel, v.item);
+                    scannedChannels.push(v.item.channel);
+                    scannedSet.add(v.item.channel);
+                }
+
+                // Update results after each lote (so pulados nao mexem no resultado)
+                if (pendentes.length > 0) {
+                    const currentResults = montarResultado(
+                        true,
+                        mode === 'continue' ? i + lote.length : (primeiroIndice.get(ultimo.name) ?? -1) + 1
+                    );
+                    this._results = currentResults;
+                    this.notifyListeners();
+
+                    // Save to localStorage every 50 channels
+                    if (Math.floor((i + lote.length) / 50) > Math.floor(i / 50)) {
+                        localStorage.setItem('epg_test_results', JSON.stringify(currentResults));
+                    }
                 }
             }
 
             // Completed
-            const finalResults: EpgTestResult = {
-                working,
-                notWorking,
-                summary: { total, working: working.length, notWorking: notWorking.length },
-                timestamp: Date.now(),
-                isPartial: false,
-                scannedChannels,
-                lastScannedIndex: allChannels.length
-            };
+            const finalResults = montarResultado(false, allChannels.length);
 
             this._results = finalResults;
             this._lastTestDate = new Date().toLocaleString(languageService.getLocale());
