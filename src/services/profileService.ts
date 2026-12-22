@@ -16,6 +16,29 @@ async function novoPinHash(pin: string): Promise<{ pin: string; pinSalt: string 
     return { pin: await hashPinSalgado(pin, pinSalt), pinSalt };
 }
 
+/**
+ * 🔒 Fecha as janelas que o RELOAD da troca de perfil não leva junto.
+ *
+ * O PiP externo e a janela destacada de multi-view são outras janelas (outros
+ * renderers): `window.location.reload()` só recarrega a principal, e elas
+ * seguiam tocando o conteúdo do perfil ANTERIOR. Ao entrar num perfil infantil
+ * (ou em qualquer perfil com o controle parental ligado) elas fecham. Entre
+ * perfis adultos sem parental nada muda.
+ *
+ * Melhor esforço: falha de IPC (canal ausente num preload antigo, janela já
+ * fechada) nunca trava a troca. Vale para toda porta de entrada, porque mora
+ * no `setActiveProfile` (e na sessão de convidado, que é outra porta).
+ */
+function fecharJanelasDestacadas(perfil: Profile): void {
+    if (!perfil.isKids && !parentalService.getConfig().enabled) return;
+    for (const canal of ['pip:close', 'multiview:close']) {
+        try {
+            const pedido = window.ipcRenderer?.invoke(canal) as Promise<unknown> | undefined;
+            void pedido?.catch(() => undefined);
+        } catch { /* sem IPC (testes, preload antigo): a troca segue */ }
+    }
+}
+
 // Get all data from storage
 // getActiveProfile() é chamado várias vezes por card das grades (todo serviço
 // de estado do usuário começa por ele), então a leitura passa pelo cache de
@@ -193,6 +216,7 @@ export const profileService = {
         // FECHADO é o lado certo de um portão parental, e a comparação
         // `activeProfileId !== profileId` só economizaria uma escrita.
         parentalService.lockSession();
+        fecharJanelasDestacadas(profile);
 
         // Profile-personalized accent: switching profiles re-themes the app —
         // como CAMADA. Chamar `setTheme` aqui reescrevia a cor que o dono
@@ -249,6 +273,7 @@ export const profileService = {
         // 🔒 Entrar como convidado é trocar de perfil, só que por outra porta:
         // a liberação de conteúdo do dono não vai junto (ver setActiveProfile).
         parentalService.lockSession();
+        fecharJanelasDestacadas(guest);
         return guest;
     },
 

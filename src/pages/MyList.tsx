@@ -1,16 +1,41 @@
 // 📚 Item 27 + 🎞️ Item 30: "Minha lista" — Favoritos, Ver depois e a Fila
 // manual de reprodução numa página única com abas.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Favorites } from './Favorites';
 import { WatchLater } from './WatchLater';
 import { queueService, type QueuedItem } from '../services/queueService';
 import { useLanguage } from '../services/languageService';
+import { usePortaoDasListas } from '../hooks/usePortaoDasListas';
 import { resolveMyListTab, MY_LIST_TAB_KEY, type MyListTab } from './myListTab';
 
 function QueuePanel() {
     const { t } = useLanguage();
-    const [items, setItems] = useState<QueuedItem[]>(() => queueService.getAll());
+    // 🔒 `todos` é a fila SALVA; `items` é o que este perfil pode ver. Mover e
+    // remover agem por id na fila salva, sem bagunçar os escondidos.
+    const [todos, setTodos] = useState<QueuedItem[]>(() => queueService.getAll());
+    const { pronto, podeVer } = usePortaoDasListas();
+    const items = useMemo(() => todos.filter(item => podeVer('movie', item.id, item.name)), [todos, podeVer]);
+
+    // Mover um passo VISÍVEL: pula os escondidos que estiverem no caminho.
+    const mover = (id: string, direcao: -1 | 1) => {
+        const lista = queueService.getAll();
+        const origem = lista.findIndex(item => item.id === id);
+        let destino = origem + direcao;
+        while (destino >= 0 && destino < lista.length && !podeVer('movie', lista[destino].id, lista[destino].name)) destino += direcao;
+        if (origem < 0 || destino < 0 || destino >= lista.length) return;
+        let atual = lista;
+        for (let passo = Math.abs(destino - origem); passo > 0; passo--) atual = queueService.move(id, direcao);
+        setTodos(atual);
+    };
+
+    if (!pronto) {
+        return (
+            <div style={{ padding: 60, textAlign: 'center', color: 'rgba(255,255,255,0.6)' }}>
+                {t('common', 'loading')}
+            </div>
+        );
+    }
 
     if (items.length === 0) {
         return (
@@ -41,9 +66,9 @@ function QueuePanel() {
                     <span style={{ color: 'var(--ns-accent-light, #a78bfa)', fontWeight: 800, width: 24, textAlign: 'center' }}>{index + 1}</span>
                     {item.cover && <img src={item.cover} alt="" style={{ width: 34, height: 50, objectFit: 'cover', borderRadius: 6 }} />}
                     <span style={{ flex: 1, color: 'white', fontSize: 14, fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.name}</span>
-                    <button style={buttonStyle} title="↑" onClick={() => setItems(queueService.move(item.id, -1))}>↑</button>
-                    <button style={buttonStyle} title="↓" onClick={() => setItems(queueService.move(item.id, 1))}>↓</button>
-                    <button style={{ ...buttonStyle, color: '#f87171' }} title="✕" onClick={() => setItems(queueService.remove(item.id))}>✕</button>
+                    <button style={buttonStyle} title="↑" onClick={() => mover(item.id, -1)}>↑</button>
+                    <button style={buttonStyle} title="↓" onClick={() => mover(item.id, 1)}>↓</button>
+                    <button style={{ ...buttonStyle, color: '#f87171' }} title="✕" onClick={() => setTodos(queueService.remove(item.id))}>✕</button>
                 </div>
             ))}
         </div>

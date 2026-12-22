@@ -24,6 +24,11 @@ interface Entrada { name: string; categoryIds: string[] }
 export interface PortaoDasListas {
     /** false só enquanto o portão carrega: a tela espera em vez de dizer "lista vazia". */
     pronto: boolean;
+    /**
+     * Há filtro valendo? Quem apaga em massa ("limpar tudo") só apaga o que a
+     * pessoa está vendo: o que o filtro esconde não é dela para limpar.
+     */
+    filtrando: boolean;
     /** O perfil pode VER este título na lista? */
     podeVer: (tipo: TipoDeTitulo, id: string | number, nome: string) => boolean;
     /**
@@ -98,5 +103,5 @@ export function usePortaoDasListas(): PortaoDasListas {
         });
     }, [isKidsProfile, avisar, t]);
 
-    return { pronto: desligado || carga !== null, podeVer, aoClicar, aviso };
+    return { pronto: desligado || carga !== null, filtrando: !desligado, podeVer, aoClicar, aviso };
 }

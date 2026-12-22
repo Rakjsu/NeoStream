@@ -7,6 +7,7 @@ import { useLanguage } from '../services/languageService';
 import { ConfirmClear } from '../components/ConfirmClear';
 import { pedirAberturaDeFicha } from '../services/abrirFicha';
 import { indexarSoOsDoHistorico } from './historicoMetadados';
+import { usePortaoDasListas } from '../hooks/usePortaoDasListas';
 
 interface SeriesData {
     series_id: number | string;
@@ -56,6 +57,10 @@ function lerHistoricoBruto() {
 export function History() {
     const navigate = useNavigate();
     const { t } = useLanguage();
+    // 🔒 Só aparece o que este perfil pode ver (por id de filme/série): o
+    // histórico guarda só ids, e o que passou antes de o filtro ligar ficava
+    // listado. O clique já delega à grade, que checa de novo.
+    const { pronto, filtrando, podeVer } = usePortaoDasListas();
 
     // Reference timestamp for the Today/Yesterday groups (stable per mount)
     const [now] = useState(() => Date.now());
@@ -122,6 +127,7 @@ export function History() {
         const list: HistoryEntry[] = [];
 
         brutos.filmes.forEach((movie) => {
+            if (!podeVer('movie', movie.movieId, movie.movieName ?? '')) return;
             const meta = moviesById.get(String(movie.movieId));
             const finished = movie.completed || movie.progress >= 95;
             list.push({
@@ -136,6 +142,8 @@ export function History() {
         });
 
         brutos.episodios.forEach((ep) => {
+            // O nome do episódio não é o da série: julga só pelo catálogo.
+            if (!podeVer('series', ep.seriesId, '')) return;
             const meta = seriesById.get(String(ep.seriesId));
             const seriesName = meta?.name || t('history', 'serie');
             const progressPercent = !ep.completed && ep.currentTime && ep.duration
@@ -156,7 +164,7 @@ export function History() {
 
         list.sort((a, b) => b.watchedAt - a.watchedAt);
         return list;
-    }, [brutos, moviesById, seriesById, t]);
+    }, [brutos, moviesById, seriesById, t, podeVer]);
 
     const dayGroups = useMemo<DayGroup[]>(() => {
         const startOfDay = (timestamp: number) => {
@@ -225,8 +233,16 @@ export function History() {
 
     /** Apaga TUDO: os dois `clearAllProgress()` que ja existiam sem chamador. */
     const handleClearAll = () => {
-        movieProgressService.clearAllProgress();
-        watchProgressService.clearAllProgress();
+        if (filtrando) {
+            // Com filtro valendo só apaga as linhas que a pessoa vê.
+            entries.forEach(entry => {
+                if (entry.kind === 'movie') movieProgressService.clearMovieProgress(entry.movieId);
+                else watchProgressService.clearEpisodeProgress(entry.seriesId, entry.seasonNumber, entry.episodeNumber);
+            });
+        } else {
+            movieProgressService.clearAllProgress();
+            watchProgressService.clearAllProgress();
+        }
         setConfirmarLimpeza(false);
         recarregar();
     };
@@ -236,6 +252,22 @@ export function History() {
             <span>{entry.title.trim().charAt(0).toUpperCase() || '🎬'}</span>
         </div>
     );
+
+    // Enquanto o portão carrega não se sabe o que mostrar: nem linhas que
+    // piscam conteúdo escondido, nem "histórico vazio" que não é verdade.
+    if (!pronto) {
+        return (
+            <>
+                <style>{historyStyles}</style>
+                <div className="history-page">
+                    <div className="history-backdrop" />
+                    <div className="history-empty-state">
+                        <p className="history-empty-text">{t('common', 'loading')}</p>
+                    </div>
+                </div>
+            </>
+        );
+    }
 
     // Empty State
     if (entries.length === 0) {

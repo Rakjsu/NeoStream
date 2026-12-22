@@ -173,6 +173,14 @@ export function setupPipHandlers(janelaOuGetter: BrowserWindow | (() => BrowserW
         return { success: true };
     });
 
+    // Fecha o multi-view destacado: a troca para um perfil infantil (ou com
+    // parental) não pode deixar essa janela tocando o conteúdo do perfil anterior.
+    ipcMain.handle('multiview:close', () => {
+        if (multiViewWindow && !multiViewWindow.isDestroyed()) multiViewWindow.close();
+        multiViewWindow = null;
+        return true;
+    });
+
     ipcMain.handle('pip:open', async (_event, content: PipContent) => {
         // Store current content
         currentPipContent = content;

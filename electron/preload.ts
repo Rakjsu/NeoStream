@@ -161,6 +161,7 @@ const invokeChannels = new Set([
     'timeshift:start',
     'timeshift:stop',
     'multiview:open',
+    'multiview:close',
     'streams:get-live',
     'system:get-config',
     'system:set-config',

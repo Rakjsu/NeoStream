@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { favoritesService, type FavoriteItem } from '../services/favoritesService';
 import { playlistService, type PlaylistSummary } from '../services/playlistService';
@@ -10,6 +10,8 @@ import { PerguntaDeRetomada } from '../components/PerguntaDeRetomada';
 import { usePlayFlow } from '../hooks/usePlayFlow';
 import { LazyImage } from '../components/LazyImage';
 import { ConfirmClear } from '../components/ConfirmClear';
+import { KidsBlockToast } from '../components/KidsBlockToast';
+import { usePortaoDasListas } from '../hooks/usePortaoDasListas';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
@@ -33,7 +35,15 @@ const loadCatalogFavorites = (): CatalogFavorite[] =>
     );
 
 export function Favorites() {
-    const [items, setItems] = useState<CatalogFavorite[]>(loadCatalogFavorites);
+    // 🔒 `todos` é o que está SALVO; `items` é o que este perfil pode ver. Os
+    // favoritos de antes de o filtro ligar (ou de outro perfil adulto) ficam
+    // guardados, mas não aparecem, não contam e não abrem.
+    const [todos, setTodos] = useState<CatalogFavorite[]>(loadCatalogFavorites);
+    const { pronto, filtrando, podeVer, aoClicar, aviso } = usePortaoDasListas();
+    const items = useMemo(
+        () => todos.filter(item => podeVer(item.type, item.id, item.title)),
+        [todos, podeVer]
+    );
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<'all' | 'movies' | 'series'>('all');
     const navigate = useNavigate();
@@ -58,12 +68,12 @@ export function Favorites() {
     const [resumoCopia, setResumoCopia] = useState<string | null>(null);
 
     const loadItems = useCallback(() => {
-        setItems(loadCatalogFavorites());
+        setTodos(loadCatalogFavorites());
     }, []);
 
     // Só quando a tela está vazia: é o único momento em que a oferta faz
     // sentido, e evita um IPC em toda visita à aba cheia.
-    const telaVazia = items.length === 0;
+    const telaVazia = pronto && items.length === 0;
     useEffect(() => {
         // Só sai — não zera. A lista de origens fica obsoleta depois da cópia,
         // mas ela só é RENDERIZADA na tela vazia, e zerar aqui seria um
@@ -116,7 +126,11 @@ export function Favorites() {
                 },
                 (id, type) => favoritesService.has(id, type),
             );
-            const entraram = favoritesService.addMany(copiar);
+            // Com filtro valendo só entra o que o perfil pode ver (canal não
+            // passa por este portão: favorito de canal mora na TV ao vivo).
+            const entraram = favoritesService.addMany(
+                copiar.filter(fav => fav.type === 'channel' || podeVer(fav.type, fav.id, fav.title))
+            );
             loadItems();
             // `semPar` e `jaEstavam` significam coisas OPOSTAS e não podem ser
             // somados: semPar é o que este provedor não tem, jaEstavam é o que
@@ -165,18 +179,22 @@ export function Favorites() {
     const seriesProgressById = watchProgressService.getSeriesProgressIndex();
 
     const handleItemClick = (item: CatalogFavorite) => {
-        setSelectedContent({
+        // Mesma checagem das grades: com filtro valendo consulta a
+        // classificação antes de abrir; sem filtro abre na hora.
+        aoClicar(item.type, item.title, () => setSelectedContent({
             id: item.id,
             type: item.type,
             name: item.title,
             cover: item.poster || ''
-        });
+        }));
     };
 
     const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
     const fecharConfirmacao = useCallback(() => setConfirmarLimpeza(false), []);
     const clearAll = () => {
-        favoritesService.clear();
+        // Com filtro valendo só apaga o que a pessoa vê.
+        if (filtrando) items.forEach(item => favoritesService.remove(item.id, item.type));
+        else favoritesService.clear();
         setConfirmarLimpeza(false);
         loadItems();
     };
@@ -186,6 +204,22 @@ export function Favorites() {
 
     const displayItems = activeTab === 'all' ? items :
         activeTab === 'movies' ? movies : series;
+
+    // Enquanto o portão carrega não se sabe o que mostrar: nem lista que pisca
+    // conteúdo escondido, nem "lista vazia" que não é verdade.
+    if (!pronto) {
+        return (
+            <>
+                <style>{favoritesStyles}</style>
+                <div className="favorites-page">
+                    <div className="favorites-backdrop" />
+                    <div className="empty-state">
+                        <p className="empty-text">{t('common', 'loading')}</p>
+                    </div>
+                </div>
+            </>
+        );
+    }
 
     // Empty State
     if (items.length === 0) {
@@ -448,6 +482,7 @@ export function Favorites() {
                 />
             )}
 
+            {aviso && <KidsBlockToast message={aviso} />}
             <PerguntaDeRetomada pendingPlay={pendingPlay} onRetomar={retomar} onRecomecar={recomecar} onCancelar={cancelar} />
             <ConfirmClear
                 aberto={confirmarLimpeza}
