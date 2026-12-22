@@ -112,7 +112,7 @@ function isProgressTombstoned(
 }
 
 /** Union of two tombstone maps, newest deletion wins per item. */
-export function mergeTombstoneMaps(a: TombstoneMap, b: TombstoneMap): TombstoneMap {
+function mergeTombstoneMaps(a: TombstoneMap, b: TombstoneMap): TombstoneMap {
     const merged: TombstoneMap = {};
     for (const source of [a, b]) {
         for (const [storageKey, items] of Object.entries(source ?? {})) {
