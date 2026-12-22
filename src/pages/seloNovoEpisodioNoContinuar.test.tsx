@@ -252,6 +252,24 @@ describe('selo "Novo Ep!" no Continuar assistindo da Home', () => {
         expect(temSelo(cardDoContinuar(FILME.name))).toBe(false);
     }, 15000);
 
+    it('tocar direto pelo mini player (sem passar pela ficha) consome o selo; o filme de mesmo id nao', async () => {
+        const expandir = (contentType: 'movie' | 'series') => act(async () => {
+            window.dispatchEvent(new CustomEvent('miniPlayerExpand', {
+                detail: { contentId: String(SERIE_COM_NOVO.series_id), contentType, currentTime: 60, seasonNumber: 1, episodeNumber: 3, title: 'x' },
+            }));
+        });
+        const vistoEm = () => (JSON.parse(localStorage.getItem(playlistScopedKey('neostream_series_seen', PERFIL)) ?? '{}') as Record<string, number>)[String(SERIE_COM_NOVO.series_id)];
+        semear([SERIE_COM_NOVO, SERIE_SEM_NOVO]);
+        await montarHome([SERIE_COM_NOVO.name, SERIE_SEM_NOVO.name, FILME.name]);
+        await esperarDeteccao(SERIE_COM_NOVO.name);
+
+        await expandir('movie');
+        expect(vistoEm()).toBe(VISTO_EM);
+
+        await expandir('series');
+        await esperar(() => vistoEm() > VISTO_EM + 3600, 'a serie ser marcada como vista ao tocar');
+    }, 15000);
+
     it('a serie que ficou fora do corte de 20 da fileira Novos episodios mantem o selo no continuar', async () => {
         semear([SERIE_COM_NOVO, ...VINTE_MAIS_RECENTES]);
         const avisos = vi.spyOn(newEpisodeNotifier, 'maybeNotify');

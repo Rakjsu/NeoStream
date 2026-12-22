@@ -38,6 +38,7 @@ import { canGoNextEpisode, canGoPreviousEpisode, episodioAnterior, proximoEpisod
 import { renderContentSection } from './home/renderContentSection';
 import { useExpiryBanner } from './home/useExpiryBanner';
 import { useMiniPlayerExpand } from './home/useMiniPlayerExpand';
+import { newEpisodesService } from '../services/newEpisodesService';
 import { useNovosEpisodios } from './home/useNovosEpisodios';
 import { useRecomendacoes } from './home/useRecomendacoes';
 import { useSaidasDoCatalogo } from './home/useSaidasDoCatalogo';
@@ -365,6 +366,14 @@ export function Home() {
 
     // Followed series with new episodes — feeds the "Novos episódios" row.
     const { updatedSeries, updatedSeriesIds } = useNovosEpisodios(allSeries, refreshTrigger, t);
+
+    // Série que abre direto no player ("Retomar ao abrir" e o mini player expandido)
+    // não passa pela ficha: tocar também consome o selo de episódio novo. O selo da tela
+    // se atualiza no refreshTrigger que o fechar do player já dispara.
+    const serieTocandoId = playingContent?.type === 'series' ? String(playingContent.id) : null;
+    useEffect(() => {
+        if (serieTocandoId) newEpisodesService.markSeen(serieTocandoId);
+    }, [serieTocandoId]);
 
     // Recomendações personalizadas ("Porque você assistiu X").
     const [recommendationGroups, setRecommendationGroups] = useRecomendacoes(allMovies, allSeries);
@@ -711,7 +720,11 @@ export function Home() {
             {
                 selectedContent && (
                     <ContentDetailModal
-                        onClose={() => setSelectedContent(null)}
+                        onClose={() => {
+                            // A ficha de série consome o selo de episódio novo: recalcula o selo da Início.
+                            if (selectedContent.type === 'series') setRefreshTrigger(prev => prev + 1);
+                            setSelectedContent(null);
+                        }}
                         contentId={selectedContent.id}
                         contentType={selectedContent.type}
                         contentData={selectedContent}

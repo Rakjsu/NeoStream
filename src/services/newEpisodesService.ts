@@ -102,7 +102,13 @@ export const newEpisodesService = {
     /** User opened the series — updates stop being "new". */
     markSeen(seriesId: string | number, lastModified?: string): void {
         const seen = loadSeen();
-        seen[String(seriesId)] = Math.max(parseLastModified(lastModified), Math.floor(Date.now() / 1000));
+        // Nunca recua: a tela Séries marca com o last_modified do provedor, que
+        // pode estar adiantado, e a ficha marca logo depois sem conhecê-lo.
+        seen[String(seriesId)] = Math.max(
+            seen[String(seriesId)] ?? 0,
+            parseLastModified(lastModified),
+            Math.floor(Date.now() / 1000)
+        );
         saveSeen(seen);
     }
 };

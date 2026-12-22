@@ -32,7 +32,9 @@ export function matchCatalogByTitles<T extends { name: string }>(
             out.push(item);
         } else {
             for (const title of wanted) {
-                if (norm.startsWith(title + ' ')) {
+                // A sobra tem de ser ruído de provedor ("4K", "2002 dublado"): "toy story 2"
+                // não é "Toy Story" — o ator da busca @nome não fez a sequência.
+                if (norm.startsWith(title + ' ') && sobraEhRuidoDoProvedor(norm.slice(title.length + 1))) {
                     out.push(item);
                     break;
                 }
@@ -78,7 +80,12 @@ export function sobraEhRuidoDoProvedor(sobra: string, ano?: number): boolean {
 }
 
 /** Um título TMDB a achar no catálogo; `release_date` (AAAA-MM-DD) quando o TMDB traz. */
-export interface TituloProcurado { title: string; release_date?: string; }
+export interface TituloProcurado {
+    title: string;
+    release_date?: string;
+    /** Quem chama já descartou o item de nome igual (ano errado): procurar só entre os prefixos. */
+    ignorarIgual?: boolean;
+}
 
 /** Ano de lançamento de uma data do TMDB ("2023-07-19" → 2023); vazio/lixo → undefined. */
 function anoDoLancamento(data: string | undefined): number | undefined {
@@ -117,7 +124,7 @@ export function resolveCatalogIds(
         const norm = normalizarTituloDoProvedor(p.title);
         if (!norm) return;
         const exato = index.get(norm);
-        if (exato !== undefined) { ids[i] = exato; return; }
+        if (exato !== undefined && !p.ignorarIgual) { ids[i] = exato; return; }
         // Mesmo piso do matchCatalogByTitles: título curto demais no prefixo
         // é falso positivo em massa.
         if (norm.length < 3) return;
