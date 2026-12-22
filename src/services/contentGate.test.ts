@@ -12,6 +12,7 @@ import {
     toCategoryIds,
     type ContentGateState,
     isLiveChannelVisible,
+    marcadosComVariantes,
 } from './contentGate'
 
 const state = (over: Partial<ContentGateState> = {}): ContentGateState => ({
@@ -306,5 +307,28 @@ describe('N013 - normalizeContentName com nome numérico/null', () => {
         expect(normalizeContentName(2012)).toBe('2012')
         expect(normalizeContentName(null)).toBe('')
         expect(normalizeContentName(undefined)).toBe('')
+    })
+})
+
+describe('marcadosComVariantes (👶 no card vale para as qualidades do card)', () => {
+    const grupo = [{ stream_id: 1 }, { stream_id: 2 }, { stream_id: '3' }]
+    const outro = [{ stream_id: 8 }, { stream_id: 9 }]
+
+    it('marcado um do grupo, o grupo inteiro conta; os outros grupos não', () => {
+        expect([...marcadosComVariantes(new Set(['2']), [grupo, outro])].sort()).toEqual(['1', '2', '3'])
+    })
+
+    it('canal marcado sem grupo continua só ele', () => {
+        expect([...marcadosComVariantes(new Set(['50']), [grupo])]).toEqual(['50'])
+    })
+
+    it('lista vazia continua vazia (= sem whitelist por canal)', () => {
+        expect(marcadosComVariantes(new Set(), [grupo]).size).toBe(0)
+    })
+
+    it('não altera o conjunto recebido', () => {
+        const marcados = new Set(['1'])
+        marcadosComVariantes(marcados, [grupo])
+        expect([...marcados]).toEqual(['1'])
     })
 })

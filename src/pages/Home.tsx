@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { watchProgressService } from '../services/watchProgressService';
 import { consumeTmdbOnboardingPending, hasTmdbApiKey } from '../services/tmdbKey';
 import { movieProgressService } from '../services/movieProgressService';
@@ -13,7 +13,7 @@ import { parentalService } from '../services/parentalService';
 import { descreverItemDaHome, useHomeContentGate } from '../hooks/useHomeContentGate';
 import { useContagemDeCanaisInfantil } from '../hooks/useContagemDeCanaisInfantil';
 import { indexedDBCache } from '../services/indexedDBCache';
-import { isContentGateOff, normalizeContentName } from '../services/contentGate';
+import { contentKeysOf, isContentGateOff, normalizeContentName } from '../services/contentGate';
 import { searchMovieByName, searchSeriesByName, isKidsFriendly } from '../services/tmdb';
 import { infantilPodeAbrir } from '../services/liberacaoInfantil';
 import { blockedRecommendationsService } from '../services/blockedRecommendationsService';
@@ -417,12 +417,15 @@ export function Home() {
     }, [isKidsProfile]);
 
     // Handle content click with Kids profile verification
+    // `aoLiberar` troca o que acontece quando o título passa (padrão: abrir a
+    // ficha) — a troca de versão no player usa a MESMA checagem do card.
     const handleContentClick = async (
         contentId: string,
         contentType: 'series' | 'movie',
         name: string,
         cover: string,
-        rating?: string
+        rating?: string,
+        aoLiberar: () => void = () => setSelectedContent({ id: contentId, type: contentType, name, cover, rating })
     ) => {
         // Mesma chave que o IndexedDB grava: dono único em contentGate.
         const itemKey = `${contentType}_${normalizeContentName(name)}`;
@@ -481,7 +484,7 @@ export function Home() {
             sessionUnlocked: parentalService.isSessionUnlocked(),
         });
         if (portaoDesligado) {
-            setSelectedContent({ id: contentId, type: contentType, name, cover, rating });
+            aoLiberar();
             void (async () => {
                 const emCache = contentType === 'movie'
                     ? await indexedDBCache.getCachedMovie(name)
@@ -510,7 +513,7 @@ export function Home() {
                 return;
             }
             // Cached and allowed - proceed
-            setSelectedContent({ id: contentId, type: contentType, name, cover, rating });
+            aoLiberar();
             return;
         }
 
@@ -526,13 +529,26 @@ export function Home() {
             }
 
             // Allow access
-            setSelectedContent({ id: contentId, type: contentType, name, cover, rating });
+            aoLiberar();
         } catch (error) {
             console.error('Error checking content rating:', error);
             // On error, allow access but don't cache
-            setSelectedContent({ id: contentId, type: contentType, name, cover, rating });
+            aoLiberar();
         }
     };
+
+    // 🔒 O menu de versões do player recebia o catálogo cru: a versão que as
+    // fileiras escondem (categoria bloqueada, oculta do perfil) aparecia nele e
+    // tocava. Mesmo julgamento das fileiras (renderContentSection); só é
+    // montado com filme tocando.
+    const filmeTocando = playingContent?.type === 'movie';
+    const filmesDoPlayer = useMemo(
+        () => (filmeTocando
+            ? allMovies.filter(m => passaNoPortao(descreverItemDaHome(m, 'movie'))
+                && !(isKidsProfile && contentKeysOf(m.name).some(chave => hiddenItems.has(`movie_${chave}`))))
+            : undefined),
+        [filmeTocando, allMovies, passaNoPortao, isKidsProfile, hiddenItems]
+    );
 
     // Remove from continue watching
     const removeFromContinue = (itemId: string, itemType: 'series' | 'movie') => {
@@ -770,13 +786,15 @@ export function Home() {
                         onPreviousEpisode={playingContent.type === 'series' ? handlePreviousEpisode : undefined}
                         canGoNext={playingContent.type === 'series' ? canGoNextEpisode(playingContent, seriesEpisodeData) : false}
                         canGoPrevious={playingContent.type === 'series' ? canGoPreviousEpisode(playingContent, seriesEpisodeData) : false}
-                        allMovies={playingContent.type === 'movie' ? allMovies : undefined}
+                        allMovies={filmesDoPlayer}
                         onSwitchVersion={playingContent.type === 'movie' ? (newMovie, currentTime) => {
-                            setPlayingContent({
-                                id: String(newMovie.stream_id),
-                                type: 'movie',
-                                name: newMovie.name,
-                                resumeTime: currentTime
+                            const id = String(newMovie.stream_id);
+                            void handleContentClick(id, 'movie', newMovie.name, '', undefined, () => {
+                                // A checagem pode esperar a TMDB: player fechado
+                                // (ou em outro título) nesse meio-tempo não reabre.
+                                setPlayingContent(atual => (atual === playingContent
+                                    ? { id, type: 'movie', name: newMovie.name, resumeTime: currentTime }
+                                    : atual));
                             });
                         } : undefined}
                     />

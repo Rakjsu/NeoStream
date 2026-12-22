@@ -194,7 +194,11 @@ export function useContentFiltering<T>({
     };
 
     // Handle content card click - check Kids filter and Parental Control, always cache for future use
-    const handleItemClick = async (item: T): Promise<void> => {
+    // `aoLiberar` troca o que acontece quando o título passa (padrão: abrir a
+    // ficha). Existe para a troca de VERSÃO — na ficha e no player — responder
+    // pela mesma checagem do card: outra versão é outro título do provedor
+    // (nome, categoria e classificação próprios), não uma extensão do que abriu.
+    const handleItemClick = async (item: T, aoLiberar: (item: T) => void = onAllowed): Promise<void> => {
         const name = getItemName(item);
         const normalizedName = normalizeName(name);
 
@@ -209,7 +213,7 @@ export function useContentFiltering<T>({
 
         // If no restrictions, just open and cache in background
         if (!isKidsProfile && !isParentalActive) {
-            onAllowed(item);
+            aoLiberar(item);
 
             // Background caching for cross-profile benefit
             (async () => {
@@ -238,7 +242,7 @@ export function useContentFiltering<T>({
             if (isKidsProfile) {
                 // Classificação infantil OU liberado pelo responsável (D115).
                 if (await infantilPodeAbrir(contentType, name, certification)) {
-                    onAllowed(item);
+                    aoLiberar(item);
                 } else {
                     avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
                     // Mesma regra: sem classificação, bloqueia agora e pronto.
@@ -263,7 +267,7 @@ export function useContentFiltering<T>({
             }
 
             // Allow access
-            onAllowed(item);
+            aoLiberar(item);
         } catch (error) {
             console.error(`Error checking ${contentType} rating:`, error);
             // Falha FECHADA: com filtro valendo, erro na checagem nao abre o
@@ -271,7 +275,7 @@ export function useContentFiltering<T>({
             if (isKidsProfile || isParentalActive) {
                 avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
             } else {
-                onAllowed(item);
+                aoLiberar(item);
             }
         } finally {
             setCheckingItem(null);
