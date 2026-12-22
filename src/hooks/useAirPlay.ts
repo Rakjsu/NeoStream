@@ -1,6 +1,7 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import type { CastStatus } from './useDLNA';
 import { isWatchBlockedNow } from '../services/watchGateService';
+import { useDescobertaPeriodica, registrarFalhaDaDescoberta } from './useDescobertaPeriodica';
 
 export interface AirPlayDevice {
     id: string;
@@ -29,6 +30,7 @@ export function useAirPlay(videoUrl: string, videoTitle: string) {
     const [devices, setDevices] = useState<AirPlayDevice[]>([]);
     const [isCasting, setIsCasting] = useState(false);
     const [currentDevice, setCurrentDevice] = useState<AirPlayDevice | null>(null);
+    const jaFalhouRef = useRef(false);
 
     // Discover AirPlay devices via IPC
     const discoverDevices = useCallback(async () => {
@@ -45,25 +47,15 @@ export function useAirPlay(videoUrl: string, videoTitle: string) {
                     available: true
                 }));
                 setDevices(airplayDevices);
+                jaFalhouRef.current = false;
             }
         } catch (error) {
-            console.error('❌ AirPlay discovery error:', error);
+            jaFalhouRef.current = registrarFalhaDaDescoberta('AirPlay', error, jaFalhouRef.current);
         }
     }, []);
 
-    // Start discovery on mount
-    useEffect(() => {
-        const discoveryTimeout = setTimeout(() => {
-            void discoverDevices();
-        }, 0);
-
-        // Refresh every 30 seconds
-        const interval = setInterval(discoverDevices, 30000);
-        return () => {
-            clearTimeout(discoveryTimeout);
-            clearInterval(interval);
-        };
-    }, [discoverDevices]);
+    // Descobre ao montar e a cada 30 s (pausa com a janela oculta, #N106).
+    useDescobertaPeriodica(discoverDevices, 30000);
 
     // Devolve o sucesso ao chamador, como `useChromecast.castToDevice`. O
     // `airplay:cast` NUNCA rejeita (o handler do main devolve

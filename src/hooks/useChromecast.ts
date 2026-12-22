@@ -1,5 +1,6 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { isWatchBlockedNow } from '../services/watchGateService';
+import { useDescobertaPeriodica, registrarFalhaDaDescoberta } from './useDescobertaPeriodica';
 
 // Chromecast devices via the main-process castv2 client (castHandlers.ts).
 // Mirrors useAirPlay's surface so CastDeviceSelector treats all cast targets
@@ -36,6 +37,7 @@ export interface CastContext {
 export function useChromecast(videoUrl: string, videoTitle: string, isLive = false, subtitleVtt?: string | null, castContext?: CastContext) {
     const [devices, setDevices] = useState<ChromecastDevice[]>([]);
     const [isCasting, setIsCasting] = useState(false);
+    const jaFalhouRef = useRef(false);
 
     const discoverDevices = useCallback(async () => {
         try {
@@ -49,20 +51,14 @@ export function useChromecast(videoUrl: string, videoTitle: string, isLive = fal
                     model: d.model,
                     available: true
                 })));
+                jaFalhouRef.current = false;
             }
         } catch (error) {
-            console.error('❌ Chromecast discovery error:', error);
+            jaFalhouRef.current = registrarFalhaDaDescoberta('Chromecast', error, jaFalhouRef.current);
         }
     }, []);
 
-    useEffect(() => {
-        const timer = setTimeout(() => { void discoverDevices(); }, 0);
-        const interval = setInterval(() => { void discoverDevices(); }, 10000);
-        return () => {
-            clearTimeout(timer);
-            clearInterval(interval);
-        };
-    }, [discoverDevices]);
+    useDescobertaPeriodica(discoverDevices, 10000);
 
     const castToDevice = useCallback(async (device: ChromecastDevice): Promise<boolean> => {
         // ⏰ Mandar pra TV é sair do alcance do player: a trava de tempo de
