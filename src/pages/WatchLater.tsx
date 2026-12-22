@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { watchLaterService, type WatchLaterItem } from '../services/watchLater';
 import { fetchTraktWatchlist } from '../services/traktService';
@@ -14,11 +14,26 @@ import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
 import { formatRemaining } from '../utils/formatRemaining';
 import { useFlashMessage } from '../hooks/useFlashMessage';
+import { KidsBlockToast } from '../components/KidsBlockToast';
+import { usePortaoDasListas } from '../hooks/usePortaoDasListas';
+import { checarClique, estadoDoPortao } from '../services/checagemDoClique';
+import { isContentGateOff } from '../services/contentGate';
+import { profileService } from '../services/profileService';
 
 export function WatchLater() {
-    const [items, setItems] = useState<WatchLaterItem[]>(() => watchLaterService.getAll());
+    // 🔒 `todos` é o que está SALVO (e a posição real de cada um); `items` é o
+    // que este perfil pode ver. O que o filtro esconde fica guardado na lista,
+    // mas não aparece, não conta, não abre e não vai para a TV.
+    const [todos, setItems] = useState<WatchLaterItem[]>(() => watchLaterService.getAll());
+    const { pronto, filtrando, podeVer, aoClicar, aviso } = usePortaoDasListas();
+    const items = useMemo(
+        () => todos.filter(item => podeVer(item.type, item.id, item.name)),
+        [todos, podeVer]
+    );
     // 🖐️ Índice sendo arrastado (só na aba 'all', onde índice = posição real).
-    const dragIndexRef = useRef<number | null>(null);
+    // Guarda a CHAVE (tipo-id) do card arrastado, não o índice: com itens
+    // escondidos o índice da tela não é a posição real na lista salva.
+    const dragKeyRef = useRef<string | null>(null);
     const [removingId, setRemovingId] = useState<string | null>(null);
     const [activeTab, setActiveTab] = useState<'all' | 'movies' | 'series'>('all');
     // ⭐ Item B2-4: importa a watchlist do Trakt cruzando com o catálogo.
@@ -40,6 +55,7 @@ export function WatchLater() {
                     window.ipcRenderer.invoke('streams:get-series', {}) as Promise<{ success?: boolean; data?: { series_id: number; name: string; cover?: string; tmdb_id?: string; release_date?: string }[] }>,
                 ]);
                 // Casador rigoroso (igualdade/ruído de provedor + TMDB + ano): "Toy Story" não vira "Toy Story 2".
+                // Com filtro valendo só entra o que o perfil pode ver.
                 const filmes = casarWatchlistComCatalogo(
                     wishlist.filter(wish => wish.kind === 'movie'),
                     (moviesRes?.data ?? []).map(m => ({ id: String(m.stream_id), name: m.name, cover: m.stream_icon || '', tmdb_id: m.tmdb_id, release_date: m.release_date })));
@@ -47,10 +63,10 @@ export function WatchLater() {
                     wishlist.filter(wish => wish.kind !== 'movie'),
                     (seriesRes?.data ?? []).map(sr => ({ id: String(sr.series_id), name: sr.name, cover: sr.cover || '', tmdb_id: sr.tmdb_id, release_date: sr.release_date })));
                 let added = 0;
-                for (const match of filmes) {
+                for (const match of filmes.filter(m => podeVer('movie', m.id, m.name))) {
                     if (!watchLaterService.has(match.id, 'movie') && watchLaterService.add({ id: match.id, type: 'movie', name: match.name, cover: match.cover }, { skipTrakt: true })) added++;
                 }
-                for (const match of series) {
+                for (const match of series.filter(m => podeVer('series', m.id, m.name))) {
                     if (!watchLaterService.has(match.id, 'series') && watchLaterService.add({ id: match.id, type: 'series', name: match.name, cover: match.cover }, { skipTrakt: true })) added++;
                 }
                 setItems(watchLaterService.getAll());
@@ -106,18 +122,22 @@ export function WatchLater() {
     };
 
     const handleItemClick = (item: WatchLaterItem) => {
-        setSelectedContent({
+        // Mesma checagem das grades: com filtro valendo consulta a
+        // classificação antes de abrir; sem filtro abre na hora.
+        aoClicar(item.type, item.name, () => setSelectedContent({
             id: item.id,
             type: item.type,
             name: item.name,
             cover: item.cover || ''
-        });
+        }));
     };
 
     const [confirmarLimpeza, setConfirmarLimpeza] = useState(false);
     const fecharConfirmacao = useCallback(() => setConfirmarLimpeza(false), []);
     const clearAll = () => {
-        watchLaterService.clear();
+        // Com filtro valendo só apaga o que a pessoa vê.
+        if (filtrando) items.forEach(item => watchLaterService.remove(item.id, item.type));
+        else watchLaterService.clear();
         setConfirmarLimpeza(false);
         loadItems();
     };
@@ -140,7 +160,15 @@ export function WatchLater() {
             // carries legendas, same as the single-item cast. Failures skip.
             const { autoFetchSubtitle } = await import('../services/subtitleService');
             const queue: CastQueueItem[] = [];
+            // Relido agora: o parental pode ter sido destravado/travado depois de montar.
+            const estado = estadoDoPortao(profileService.getActiveProfile()?.isKids || false);
             for (const movie of movies) {
+                // Cada filme passa pela checagem do clique ANTES de a URL ser
+                // resolvida: a TV não pode tocar o que a tela não abriria.
+                if (!isContentGateOff(estado)) {
+                    const veredicto = await checarClique('movie', movie.name, estado).catch(() => null);
+                    if (!veredicto?.pode) continue;
+                }
                 const res = await window.ipcRenderer.invoke('streams:get-vod-url', { streamId: movie.id, container: 'mp4' })
                     .catch(() => null) as { success: boolean; url?: string } | null;
                 if (!res?.success || !res.url) continue;
@@ -167,6 +195,22 @@ export function WatchLater() {
 
     const displayItems = activeTab === 'all' ? items :
         activeTab === 'movies' ? movies : series;
+
+    // Enquanto o portão carrega não se sabe o que mostrar: nem lista que pisca
+    // conteúdo escondido, nem "lista vazia" que não é verdade.
+    if (!pronto) {
+        return (
+            <>
+                <style>{watchLaterStyles}</style>
+                <div className="watchlater-page">
+                    <div className="watchlater-backdrop" />
+                    <div className="empty-state">
+                        <p className="empty-text">{t('common', 'loading')}</p>
+                    </div>
+                </div>
+            </>
+        );
+    }
 
     // Empty State
     if (items.length === 0) {
@@ -301,12 +345,17 @@ export function WatchLater() {
                                         key={`${item.type}-${item.id}`}
                                         className={`item-card ${isRemoving ? 'removing' : ''}`}
                                         draggable={activeTab === 'all'}
-                                        onDragStart={() => { dragIndexRef.current = index; }}
+                                        onDragStart={() => { dragKeyRef.current = `${item.type}-${item.id}`; }}
                                         onDragOver={(e) => { if (activeTab === 'all') e.preventDefault(); }}
                                         onDrop={() => {
-                                            if (activeTab !== 'all' || dragIndexRef.current === null) return;
-                                            setItems(watchLaterService.reorder(dragIndexRef.current, index));
-                                            dragIndexRef.current = null;
+                                            if (activeTab !== 'all' || dragKeyRef.current === null) return;
+                                            // Posições REAIS na lista salva, achadas pelo id.
+                                            const salvos = watchLaterService.getAll();
+                                            const de = salvos.findIndex(i => `${i.type}-${i.id}` === dragKeyRef.current);
+                                            const para = salvos.findIndex(i => i.type === item.type && i.id === item.id);
+                                            dragKeyRef.current = null;
+                                            if (de < 0 || para < 0) return;
+                                            setItems(watchLaterService.reorder(de, para));
                                         }}
                                         style={{ animationDelay: `${index * 0.05}s` }}
                                     >
@@ -453,6 +502,7 @@ export function WatchLater() {
                 />
             )}
 
+            {aviso && <KidsBlockToast message={aviso} />}
             <PerguntaDeRetomada pendingPlay={pendingPlay} onRetomar={retomar} onRecomecar={recomecar} onCancelar={cancelar} />
             <ConfirmClear
                 aberto={confirmarLimpeza}

@@ -20,7 +20,8 @@ import { GlobalCastIndicator } from './components/GlobalCastIndicator';
 import { EpisodeToast } from './components/EpisodeToast';
 import { MiniPlayerProvider } from './components/MiniPlayer';
 import { CustomTitleBar } from './components/CustomTitleBar';
-import { profileService } from './services/profileService';
+import { espelharPerfilNoMain, profileService } from './services/profileService';
+import { SoParaAdultos } from './components/SoParaAdultos';
 import { reminderService } from './services/reminderService';
 import { scheduledRecordingService } from './services/scheduledRecordingService';
 import { movieProgressService } from './services/movieProgressService';
@@ -290,6 +291,9 @@ function App() {
 
       // Initialize profile service (migrate old data if needed)
       profileService.initialize();
+      // O main precisa saber do perfil antes de a tela montar (download de
+      // gravação pelo celular responde "não existe" até ser avisado).
+      espelharPerfilNoMain();
 
       // One-time: split the legacy global movie-progress key into per-profile
       // keys (no-op once migrated). Runs after profiles exist.
@@ -381,7 +385,9 @@ function App() {
               <Route path="my-list" element={<RouteBoundary name="MyList"><MyList /></RouteBoundary>} />
               <Route path="watch-later" element={<Navigate to="/dashboard/my-list?tab=watchLater" replace />} />
               <Route path="favorites" element={<Navigate to="/dashboard/my-list?tab=favorites" replace />} />
-              <Route path="downloads" element={<RouteBoundary name="Downloads"><Downloads /></RouteBoundary>} />
+              {/* 🔒 Downloads não existe no perfil infantil: a rota é a guarda de
+                  TODOS os caminhos que levam até ela. */}
+              <Route path="downloads" element={<SoParaAdultos><RouteBoundary name="Downloads"><Downloads /></RouteBoundary></SoParaAdultos>} />
               <Route path="history" element={<RouteBoundary name="History"><History /></RouteBoundary>} />
               <Route path="settings" element={<RouteBoundary name="Settings"><Settings /></RouteBoundary>} />
             </Route>

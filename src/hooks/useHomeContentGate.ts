@@ -1,14 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { indexedDBCache } from '../services/indexedDBCache';
-import { parentalService } from '../services/parentalService';
-import { categoriasAdultas } from '../services/categoriasAdultas';
-import {
-    isContentGateOff,
-    isItemVisibleUnderGate,
-    shouldBlockAdultCategories,
-    toCategoryIds,
-    type ContentGateState,
-} from '../services/contentGate';
+import { isContentGateOff, toCategoryIds, type ContentGateState } from '../services/contentGate';
+import { estadoDoPortao, type TipoDeTitulo } from '../services/checagemDoClique';
+import { carregarPortaoDoCatalogo, type FiltroDoCatalogo, type ItemDoPortao } from '../services/portaoDoCatalogo';
 
 /**
  * 🔒 O portão parental/infantil da Home.
@@ -21,14 +14,10 @@ import {
  * Este hook monta o que o `contentGate` (puro e já testado) pede e devolve UM
  * predicado, para as cinco fileiras e a roleta usarem o MESMO julgamento.
  */
-export type TipoDoItem = 'movie' | 'series';
+export type TipoDoItem = TipoDeTitulo;
 
 /** O que o portão precisa saber sobre um item para julgá-lo. */
-export interface ItemDaHome {
-    name: string;
-    categoryIds: string[];
-    kind: TipoDoItem;
-}
+export type ItemDaHome = ItemDoPortao;
 
 /** Fileiras da Home, como `renderContentSection` as recebe. */
 export type FileiraDaHome = 'continue' | 'series' | 'movie' | 'recommendations';
@@ -63,25 +52,11 @@ export function descreverItemDaHome(item: ItemBrutoDaHome, fileira: FileiraDaHom
     };
 }
 
-interface PortaoCarregado {
-    blocked: Record<TipoDoItem, Set<string>>;
-    hidden: Record<TipoDoItem, Set<string>>;
-    ratings: Record<TipoDoItem, Map<string, string | null>>;
-}
-
 export function useHomeContentGate(isKidsProfile: boolean): (item: ItemDaHome) => boolean {
-    const state = useMemo<ContentGateState>(() => {
-        const config = parentalService.getConfig();
-        return {
-            isKidsProfile,
-            parentalEnabled: config.enabled,
-            blockAdultCategories: config.blockAdultCategories,
-            sessionUnlocked: parentalService.isSessionUnlocked(),
-        };
-    }, [isKidsProfile]);
+    const state = useMemo<ContentGateState>(() => estadoDoPortao(isKidsProfile), [isKidsProfile]);
 
     const desligado = isContentGateOff(state);
-    const [portao, setPortao] = useState<PortaoCarregado | null>(null);
+    const [portao, setPortao] = useState<{ filtro: FiltroDoCatalogo } | null>(null);
 
     useEffect(() => {
         // Portão desligado (sem perfil infantil e sem parental valendo) é o
@@ -90,38 +65,11 @@ export function useHomeContentGate(isKidsProfile: boolean): (item: ItemDaHome) =
         if (desligado) return;
 
         let cancelado = false;
-        void (async () => {
-            try {
-                // Categorias primeiro e SEM rede de segurança: se falharem, o
-                // `catch` lá embaixo deixa `portao` nulo e nada aparece.
-                const [blockedMovie, blockedSeries] = shouldBlockAdultCategories(state)
-                    ? await Promise.all([categoriasAdultas('movie'), categoriasAdultas('series')])
-                    : [new Set<string>(), new Set<string>()];
-
-                // Ocultos e notas em cache são refinamentos: a falta deles não
-                // libera uma categoria inteira, então caem pro vazio.
-                const semErro = <T,>(p: Promise<T>, vazio: T) => p.catch(() => vazio);
-                const [hiddenMovie, hiddenSeries, ratingsMovie, ratingsSeries] = await Promise.all([
-                    state.isKidsProfile ? semErro(indexedDBCache.getHiddenItems('movie'), [] as string[]) : Promise.resolve([] as string[]),
-                    state.isKidsProfile ? semErro(indexedDBCache.getHiddenItems('series'), [] as string[]) : Promise.resolve([] as string[]),
-                    // Perfil infantil: o liberado pelo responsável não é
-                    // escondido pela classificação errada da TMDB (D115).
-                    semErro(indexedDBCache.getAllCachedMovies({ ignorarLiberados: state.isKidsProfile }), new Map<string, string | null>()),
-                    semErro(indexedDBCache.getAllCachedSeries({ ignorarLiberados: state.isKidsProfile }), new Map<string, string | null>()),
-                ]);
-
-                if (cancelado) return;
-                setPortao({
-                    blocked: { movie: blockedMovie, series: blockedSeries },
-                    hidden: { movie: new Set(hiddenMovie), series: new Set(hiddenSeries) },
-                    ratings: { movie: ratingsMovie, series: ratingsSeries },
-                });
-            } catch {
-                // Falha FECHADA: sem as categorias não dá pra dizer o que é
-                // adulto, e a Home é a primeira tela que a criança vê.
-                if (!cancelado) setPortao(null);
-            }
-        })();
+        carregarPortaoDoCatalogo(state)
+            .then(filtro => { if (!cancelado) setPortao({ filtro }); })
+            // Falha FECHADA: sem as categorias não dá pra dizer o que é
+            // adulto, e a Home é a primeira tela que a criança vê.
+            .catch(() => { if (!cancelado) setPortao(null); });
 
         return () => { cancelado = true; };
     }, [desligado, state]);
@@ -131,15 +79,6 @@ export function useHomeContentGate(isKidsProfile: boolean): (item: ItemDaHome) =
     // (react-hooks/preserve-manual-memoization).
     return useCallback((item: ItemDaHome) => {
         if (desligado) return true;
-        if (!portao) return false;
-        return isItemVisibleUnderGate({
-            name: item.name,
-            categoryIds: item.categoryIds,
-            blockedCategoryIds: portao.blocked[item.kind],
-            hiddenNames: portao.hidden[item.kind],
-            cachedRatings: portao.ratings[item.kind],
-            isRatingBlocked: rating => parentalService.isContentBlocked(rating),
-            state,
-        });
-    }, [desligado, portao, state]);
+        return portao ? portao.filtro(item) : false;
+    }, [desligado, portao]);
 }

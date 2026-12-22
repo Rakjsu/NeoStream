@@ -73,7 +73,7 @@ describe('portão da TV ao vivo: sem categorias, a página não abre a grade', (
         // Regex, e não `toContain('error')`: depois da correção a palavra
         // aparece no corpo de qualquer jeito, e um `toContain` passaria sem
         // guardar nada.
-        expect(trecho).toMatch(/error\s*\?\s*\[\]|if\s*\(error\)\s*return\s*\[\]/)
+        expect(trecho).toMatch(/error(\s*\|\|\s*!categoriasProntas)?\s*\?\s*\[\]|if\s*\(error\)\s*return\s*\[\]/)
 
         // E `error` está nas deps, senão o memo congela a lista antiga.
         // `lastIndexOf('[')` e não `lastIndexOf('}), [')`: com o curto-circuito

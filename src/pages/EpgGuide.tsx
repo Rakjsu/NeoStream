@@ -188,7 +188,7 @@ export function EpgGuide() {
                 const { categorias: allowedCategories, streams: allowedStreams } = filtrarCanaisPermitidos(
                     (streamsResult.data || []) as LiveStream[],
                     allCategories,
-                    { bloquearAdulto: blockParental, perfilInfantil: isKidsProfile }
+                    { bloquearAdulto: blockParental, perfilInfantil: isKidsProfile, canaisMarcados: profileService.getKidsAllowedChannelIds() }
                 );
                 const allowedIds = new Set(allowedCategories.map(c => c.category_id));
 

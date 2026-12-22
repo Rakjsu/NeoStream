@@ -51,7 +51,7 @@ function recortarClique(): string {
 const DEPENDENCIAS = [
     'isKidsProfile', 'hiddenItems', 'avisarBloqueio', 't', 'indexedDBCache', 'normalizeContentName',
     'isKidsFriendly', 'searchMovieByName', 'searchSeriesByName', 'setHiddenItems', 'setSelectedContent',
-    'parentalService', 'isContentGateOff', 'infantilPodeAbrir', 'console',
+    'isContentGateOff', 'estadoDoPortao', 'checarClique', 'avisoDeBloqueio', 'ultimoClique', 'telaViva', 'console',
 ] as const
 
 const codigoDoClique = ts.transpileModule(`const __clique = ${recortarClique()};`, {
@@ -73,6 +73,16 @@ interface Cenario {
     /** Classificação já em cache, por `tipo:nome` — filme e série são tabelas diferentes. */
     cache?: Record<string, string>
     tmdb?: (nome: string) => Promise<unknown>
+    /** O que a checagem do clique (a regra única, testada em checagemDoClique.test) responde. */
+    veredicto?: () => Promise<Veredito>
+    hidden?: string[]
+}
+
+interface Veredito {
+    pode: boolean
+    motivo: 'infantil' | 'parental' | 'erro' | null
+    certification: string | null
+    escondeu: boolean
 }
 
 function montar(c: Cenario = {}) {
@@ -82,7 +92,7 @@ function montar(c: Cenario = {}) {
     }
     const deps = {
         isKidsProfile: c.kids ?? false,
-        hiddenItems: new Set<string>(),
+        hiddenItems: new Set<string>(c.hidden ?? []),
         avisarBloqueio: vi.fn(),
         t: (_ns: string, chave: string) => chave,
         indexedDBCache: {
@@ -100,14 +110,19 @@ function montar(c: Cenario = {}) {
         searchSeriesByName: vi.fn(c.tmdb ?? (async () => null)),
         setHiddenItems: vi.fn(),
         setSelectedContent: vi.fn(),
-        parentalService: {
-            getConfig: () => ({ enabled: c.parentalLigado ?? false, blockAdultCategories: false }),
-            isSessionUnlocked: () => c.sessaoLiberada ?? false,
-        },
         isContentGateOff,
-        // Regra do infantil (D115): livre OU liberado pelo responsável. Aqui
-        // nada foi liberado, então vale o mesmo corte do isKidsFriendly.
-        infantilPodeAbrir: async (_tipo: string, _nome: string, cert: string | null) => cert === 'L',
+        // O retrato do portão: com o parental ligado e a sessão liberada pelo PIN
+        // o portão está desligado (a regra de verdade, `isContentGateOff`, decide).
+        estadoDoPortao: (isKids: boolean) => ({
+            isKidsProfile: isKids,
+            parentalEnabled: c.parentalLigado ?? false,
+            blockAdultCategories: false,
+            sessionUnlocked: c.sessaoLiberada ?? false,
+        }),
+        checarClique: vi.fn(c.veredicto ?? (async () => ({ pode: true, motivo: null, certification: null, escondeu: false }))),
+        avisoDeBloqueio: (_t: unknown, nome: string, v: { motivo: string | null }) => `"${nome}" ${v.motivo}`,
+        ultimoClique: { current: 0 },
+        telaViva: { current: true },
         console: { error: vi.fn(), warn: vi.fn(), log: vi.fn() },
     }
     const fabricar = new Function(...DEPENDENCIAS, `${codigoDoClique}\nreturn __clique;`)
@@ -184,54 +199,100 @@ describe('clique num card da Home (#D173)', () => {
         expect(deps.indexedDBCache.getCachedSeries).toHaveBeenCalledWith('Série Y')
     })
 
-    it('perfil infantil continua ESPERANDO o veredito e barra o que não é livre', async () => {
-        const tmdb = adiado<unknown>()
-        const { deps, clique } = montar({ kids: true, tmdb: () => tmdb.promessa })
+    it('perfil infantil ESPERA o veredito da checagem única e barra o que ela barra', async () => {
+        const veredito = adiado<Veredito>()
+        const { deps, clique } = montar({ kids: true, veredicto: () => veredito.promessa })
 
         const fim = clique('10', 'movie', 'Filme X', 'capa.jpg')
-        await vi.waitFor(() => expect(deps.searchMovieByName).toHaveBeenCalledWith('Filme X'))
+        await vi.waitFor(() => expect(deps.checarClique).toHaveBeenCalledWith('movie', 'Filme X',
+            expect.objectContaining({ isKidsProfile: true })))
         expect(deps.setSelectedContent).not.toHaveBeenCalled()
 
-        tmdb.resolver({ certification: '16', genres: [] })
+        veredito.resolver({ pode: false, motivo: 'infantil', certification: '16', escondeu: true })
         await fim
         expect(deps.setSelectedContent).not.toHaveBeenCalled()
+        // Barrado por classificação: a frase de sempre do infantil.
         expect(deps.avisarBloqueio).toHaveBeenCalledWith('"Filme X" notSuitableForKids')
-        expect(deps.indexedDBCache.hideItem).toHaveBeenCalledWith('movie', 'Filme X')
-        expect(deps.indexedDBCache.setCacheMovie).toHaveBeenCalledWith('Filme X', '16', [])
+        expect(deps.setHiddenItems).toHaveBeenCalledTimes(1)
+        // Quem decide e grava é a checagem única: a Home não vai mais à TMDB no clique restrito.
+        expect(deps.searchMovieByName).not.toHaveBeenCalled()
     })
 
     it('perfil infantil abre depois do veredito quando o título é livre', async () => {
-        const tmdb = adiado<unknown>()
-        const { deps, clique } = montar({ kids: true, tmdb: () => tmdb.promessa })
+        const veredito = adiado<Veredito>()
+        const { deps, clique } = montar({ kids: true, veredicto: () => veredito.promessa })
 
         const fim = clique('10', 'movie', 'Filme X', 'capa.jpg')
-        await vi.waitFor(() => expect(deps.searchMovieByName).toHaveBeenCalled())
+        await vi.waitFor(() => expect(deps.checarClique).toHaveBeenCalled())
         expect(deps.setSelectedContent).not.toHaveBeenCalled()
-        tmdb.resolver({ certification: 'L', genres: [] })
+        veredito.resolver({ pode: true, motivo: null, certification: 'L', escondeu: false })
         await fim
         expect(deps.setSelectedContent).toHaveBeenCalledTimes(1)
         expect(deps.avisarBloqueio).not.toHaveBeenCalled()
-        expect(deps.indexedDBCache.hideItem).not.toHaveBeenCalled()
     })
 
-    it('parental valendo num perfil adulto mantém o caminho que decide antes de abrir', async () => {
-        const tmdb = adiado<unknown>()
-        const { deps, clique } = montar({ parentalLigado: true, tmdb: () => tmdb.promessa })
+    it('infantil: título sem classificação ou consulta com erro NÃO abre (antes abria)', async () => {
+        for (const motivo of ['infantil', 'erro'] as const) {
+            const { deps, clique } = montar({
+                kids: true,
+                veredicto: async () => ({ pode: false, motivo, certification: null, escondeu: false }),
+            })
+            await clique('10', 'movie', 'Filme X', 'capa.jpg')
+            expect(deps.setSelectedContent).not.toHaveBeenCalled()
+            expect(deps.avisarBloqueio).toHaveBeenCalledTimes(1)
+            expect(deps.setHiddenItems).not.toHaveBeenCalled()
+        }
+    })
 
-        const fim = clique('10', 'movie', 'Filme X', 'capa.jpg')
-        await vi.waitFor(() => expect(deps.searchMovieByName).toHaveBeenCalled())
+    it('parental valendo: título recém-classificado acima do limite barra com o aviso de classificação', async () => {
+        const { deps, clique } = montar({
+            parentalLigado: true,
+            veredicto: async () => ({ pode: false, motivo: 'parental', certification: '18', escondeu: false }),
+        })
+        await clique('10', 'movie', 'Filme X', 'capa.jpg')
         expect(deps.setSelectedContent).not.toHaveBeenCalled()
-        tmdb.resolver(null)
-        await fim
-        expect(deps.setSelectedContent).toHaveBeenCalledTimes(1)
+        expect(deps.avisarBloqueio).toHaveBeenCalledWith('"Filme X" parental')
     })
 
-    it('parental ligado mas com a sessão liberada pelo PIN conta como sem restrição', async () => {
+    it('oculto já conhecido nesta visita barra sem consultar nada', async () => {
+        const { deps, clique } = montar({ kids: true, hidden: ['movie_filme x'] })
+        await clique('10', 'movie', 'Filme X', 'capa.jpg')
+        expect(deps.checarClique).not.toHaveBeenCalled()
+        expect(deps.avisarBloqueio).toHaveBeenCalledTimes(1)
+    })
+
+    it('a tela fechou durante a checagem: não abre nada nem avisa', async () => {
+        const veredito = adiado<Veredito>()
+        const { deps, clique } = montar({ kids: true, veredicto: () => veredito.promessa })
+        const fim = clique('10', 'movie', 'Filme X', 'capa.jpg')
+        await vi.waitFor(() => expect(deps.checarClique).toHaveBeenCalled())
+        deps.telaViva.current = false
+        veredito.resolver({ pode: true, motivo: null, certification: 'L', escondeu: false })
+        await fim
+        expect(deps.setSelectedContent).not.toHaveBeenCalled()
+        expect(deps.avisarBloqueio).not.toHaveBeenCalled()
+    })
+
+    it('dois cliques seguidos: só o último abre', async () => {
+        const primeiro = adiado<Veredito>()
+        const respostas = [primeiro.promessa, Promise.resolve({ pode: true, motivo: null, certification: 'L', escondeu: false } as Veredito)]
+        const { deps, clique } = montar({ kids: true, veredicto: () => respostas.shift()! })
+        const a = clique('10', 'movie', 'Filme A', 'a.jpg')
+        const b = clique('11', 'movie', 'Filme B', 'b.jpg')
+        await b
+        primeiro.resolver({ pode: true, motivo: null, certification: 'L', escondeu: false })
+        await a
+        expect(deps.setSelectedContent).toHaveBeenCalledTimes(1)
+        expect(deps.setSelectedContent).toHaveBeenCalledWith(expect.objectContaining({ id: '11' }))
+    })
+
+    it('parental ligado mas com a sessão liberada pelo PIN conta como sem restrição (abre na hora, sem checar)', async () => {
         const tmdb = adiado<unknown>()
         const { deps, clique } = montar({ parentalLigado: true, sessaoLiberada: true, tmdb: () => tmdb.promessa })
 
         void clique('10', 'movie', 'Filme X', 'capa.jpg')
         await vi.waitFor(() => expect(deps.setSelectedContent).toHaveBeenCalledTimes(1))
+        expect(deps.checarClique).not.toHaveBeenCalled()
         tmdb.resolver(null)
     })
 })

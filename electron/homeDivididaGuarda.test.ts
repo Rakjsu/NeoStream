@@ -39,7 +39,7 @@ describe('Home dividida: o que mudou de arquivo continua igual', () => {
             'useSaidasDoCatalogo(allMovies, allSeries)',
             'useExpiryBanner()',
             'useMiniPlayerExpand(allMovies, allSeries, setPlayingContent)',
-            'useNovosEpisodios(allSeries, refreshTrigger, t)',
+            'useNovosEpisodios(allSeries, refreshTrigger, t, ',
             'useRecomendacoes(allMovies, allSeries)',
         ].map(trecho => {
             const i = home.indexOf(trecho)
@@ -51,7 +51,7 @@ describe('Home dividida: o que mudou de arquivo continua igual', () => {
 
     it('os efeitos tirados da Home guardam as dependencias de antes', () => {
         expect(ler('src/pages/home/useSaidasDoCatalogo.ts')).toContain('}, [allMovies, allSeries]);')
-        expect(ler('src/pages/home/useNovosEpisodios.ts')).toContain('}, [allSeries.length, refreshTrigger]);')
+        expect(ler('src/pages/home/useNovosEpisodios.ts')).toContain('}, [allSeries.length, refreshTrigger, portao.pronto]);')
         expect(ler('src/pages/home/useRecomendacoes.ts')).toContain('}, [allSeries.length, allMovies.length]);')
         expect(ler('src/pages/home/useMiniPlayerExpand.ts')).toContain("window.addEventListener('miniPlayerExpand'")
     })

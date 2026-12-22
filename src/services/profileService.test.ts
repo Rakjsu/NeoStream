@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { profileService, GUEST_PROFILE_ID } from './profileService';
 import { themeService } from './themeService';
 
@@ -175,3 +175,27 @@ describe('profileService', () => {
         });
     });
 });
+
+describe('espelho do perfil no processo principal (download de gravação pelo celular)', () => {
+    it('avisa infantil/adulto a cada mudança do perfil em uso, e ao sair', async () => {
+        const send = vi.fn()
+        ;(window as unknown as { ipcRenderer: unknown }).ipcRenderer = { send, invoke: vi.fn(async () => undefined) }
+        const ultimo = () => send.mock.calls.filter(c => c[0] === 'web-remote:perfil').at(-1)?.[1]
+        try {
+            const dono = await profileService.createProfile({ name: 'Dono', avatar: '🙂' })
+            const filho = await profileService.createProfile({ name: 'Filho', avatar: '👶', isKids: true })
+            profileService.setActiveProfile(filho!.id)
+            expect(ultimo()).toEqual({ gravacoes: false })
+            profileService.setActiveProfile(dono!.id)
+            expect(ultimo()).toEqual({ gravacoes: true })
+            await profileService.updateProfile(dono!.id, { isKids: true })
+            expect(ultimo()).toEqual({ gravacoes: false })
+            await profileService.updateProfile(dono!.id, { isKids: false })
+            expect(ultimo()).toEqual({ gravacoes: true })
+            profileService.clearActiveProfile()
+            expect(ultimo()).toEqual({ gravacoes: false })
+        } finally {
+            delete (window as unknown as { ipcRenderer?: unknown }).ipcRenderer
+        }
+    })
+})

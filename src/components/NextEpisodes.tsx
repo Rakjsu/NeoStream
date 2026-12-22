@@ -3,12 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import { watchProgressService } from '../services/watchProgressService';
 import { LazyImage } from './LazyImage';
 import { useLanguage } from '../services/languageService';
+import { descreverItemDaHome } from '../hooks/useHomeContentGate';
+import type { ItemDoPortao } from '../services/portaoDoCatalogo';
 
 interface SeriesItem {
     series_id: string | number;
     name: string;
     cover?: string;
     stream_icon?: string;
+    category_id?: unknown;
 }
 
 interface NextEpisodeItem {
@@ -20,6 +23,8 @@ interface NextEpisodeItem {
 
 interface NextEpisodesProps {
     allSeries: SeriesItem[];
+    /** O portão do perfil (o mesmo das fileiras): título barrado não vira "próximo episódio". */
+    passaNoPortao: (item: ItemDoPortao) => boolean;
 }
 
 /**
@@ -30,7 +35,7 @@ interface NextEpisodesProps {
  * rollover validation and no per-series provider API calls from Home).
  * Clicking a card simply navigates to the Series section.
  */
-export function NextEpisodes({ allSeries }: NextEpisodesProps) {
+export function NextEpisodes({ allSeries, passaNoPortao }: NextEpisodesProps) {
     const navigate = useNavigate();
     const { t } = useLanguage();
 
@@ -41,6 +46,9 @@ export function NextEpisodes({ allSeries }: NextEpisodesProps) {
         progressMap.forEach((progress, seriesId) => {
             const series = allSeries.find(s => String(s.series_id) === seriesId);
             if (!series) return;
+            // Antes do corte de 12: filtrar depois deixaria a fileira com menos
+            // cards só porque os mais recentes eram de título barrado.
+            if (!passaNoPortao(descreverItemDaHome(series, 'series'))) return;
 
             items.push({
                 series,
@@ -52,7 +60,7 @@ export function NextEpisodes({ allSeries }: NextEpisodesProps) {
 
         items.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
         return items.slice(0, 12);
-    }, [allSeries]);
+    }, [allSeries, passaNoPortao]);
 
     if (nextEpisodes.length === 0) {
         return null;

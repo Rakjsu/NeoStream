@@ -809,6 +809,12 @@ let tmdbKeyEspelhada: string | null = null
 
 // Ids dos intervalos do setup (limpos no teardown).
 let statusIntervalId: ReturnType<typeof setInterval> | null = null
+/**
+ * 🔒 O perfil em uso pode entregar gravações? O main não conhece perfis: quem
+ * diz é o renderer (`web-remote:perfil`). Começa FECHADO — até ele dizer, o
+ * `/recording` responde como arquivo inexistente.
+ */
+let gravacoesLiberadas = false
 let heartbeatIntervalId: ReturnType<typeof setInterval> | null = null
 
 /**
@@ -1188,6 +1194,10 @@ export function setupWebRemote(getWin?: () => BrowserWindow | null): void {
         broadcast(JSON.stringify({ type: 'recordResult', status, name, id }))
     })
 
+    ipcMain.on('web-remote:perfil', (_e, raw: unknown) => {
+        gravacoesLiberadas = (raw as { gravacoes?: unknown } | null)?.gravacoes === true
+    })
+
     // DVR snapshot for the phone: active recordings (guide 🔴 + Controle card,
     // with elapsed seconds) and the latest finished files.
     ipcMain.on('web-remote:recordings', (_e, raw: unknown) => {
@@ -1441,7 +1451,7 @@ function start(): Promise<void> {
             if (!respondPin(req, res, query.get('pin') ?? '', 404)) return
             const file = path.join(recordingsDir(), name)
             let tamanho = -1
-            try { tamanho = name ? fs.statSync(file).size : -1 } catch { /* sumiu: 404 abaixo */ }
+            try { tamanho = name && gravacoesLiberadas ? fs.statSync(file).size : -1 } catch { /* sumiu: 404 abaixo */ }
             if (tamanho < 0) {
                 res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' })
                 res.end('not found')

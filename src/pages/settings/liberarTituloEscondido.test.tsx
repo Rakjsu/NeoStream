@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { act, useEffect } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import fonteDaPonteWeb from '../../components/WebRemoteBridge.tsx?raw';
+import fonteDoPortaoDoCatalogo from '../../services/portaoDoCatalogo.ts?raw';
 import fonteDaVitrine from '../../components/ShowcaseScreensaver.tsx?raw';
 
 /**
@@ -312,9 +313,13 @@ describe('D115 — liberar um título escondido por engano no perfil infantil', 
         // Os dois montam o portão com as mesmas peças; montá-los inteiros para
         // um parâmetro seria bem mais caro que o que se protege.
         const ponte = fonteDaPonteWeb.replace(/\r\n/g, '\n');
-        expect(ponte.includes('const opcoes = { ignorarLiberados: state.isKidsProfile };')).toBe(true);
-        expect(ponte.includes('indexedDBCache.getAllCachedSeries(opcoes)')).toBe(true);
-        expect(ponte.includes('indexedDBCache.getAllCachedMovies(opcoes)')).toBe(true);
+        // O controle web monta o portão pela peça comum, que é quem pede o lote
+        // com `ignorarLiberados` (a mesma das grades).
+        expect(ponte.includes('carregarPortaoDoCatalogo(state, [kind])')).toBe(true);
+        const peca = fonteDoPortaoDoCatalogo.replace(/\r\n/g, '\n');
+        expect(peca.includes('const opcoes = { ignorarLiberados: estado.isKidsProfile };')).toBe(true);
+        expect(peca.includes('indexedDBCache.getAllCachedSeries(opcoes)')).toBe(true);
+        expect(peca.includes('indexedDBCache.getAllCachedMovies(opcoes)')).toBe(true);
 
         const vitrineFonte = fonteDaVitrine.replace(/\r\n/g, '\n');
         expect(vitrineFonte.includes('indexedDBCache.getAllCachedMovies({ ignorarLiberados: isKidsProfile })')).toBe(true);

@@ -16,6 +16,7 @@ vi.mock('../services/indexedDBCache', () => ({
         getHiddenItems: vi.fn(async () => [] as string[]),
         getAllCachedMovies: vi.fn(async () => new Map<string, string | null>()),
         getAllCachedSeries: vi.fn(async () => new Map<string, string | null>()),
+        isItemHidden: vi.fn(async () => false),
         getCachedMovie: vi.fn(async () => null),
         getCachedSeries: vi.fn(async () => null),
         setCacheMovie: vi.fn(async () => undefined),

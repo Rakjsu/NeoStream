@@ -22,9 +22,9 @@ import { MemoryRouter } from 'react-router-dom';
  *   3. infantil com o provedor fora do ar (canais OU categorias) → "—",
  *      nunca o total do provedor;
  *   4. adulto → o total do provedor, sem baixar a lista de canais;
- *   5. infantil com parental valendo → a categoria adulta fica de fora (e
- *      volta com a sessão destravada pelo PIN ou com o bloqueio de
- *      categoria desligado), como na grade;
+ *   5. infantil → a categoria adulta fica SEMPRE de fora, com ou sem o
+ *      parental (nem o PIN da sessão a traz de volta): é a regra que Filmes
+ *      e Séries já tinham para esse perfil, e agora a da TV ao vivo;
  *   6. catálogo atualizado → a conta é refeita, e a resposta VELHA que
  *      chega atrasada não pisa na nova;
  *   7. enquanto a conta não chega → "...", e não "—" (que quer dizer falha).
@@ -234,19 +234,19 @@ describe('cartao "Canais" da Home no perfil infantil', () => {
         expect(await montarEsperandoCartao()).toBe('4');
     }, 15000);
 
-    it('infantil com a sessao destravada pelo PIN: a categoria adulta volta a contar', async () => {
+    it('infantil com a sessao destravada pelo PIN: a adulta continua fora (o PIN libera o parental, nao o infantil)', async () => {
         parentalService.setConfig({ enabled: true, blockAdultCategories: true });
         parentalService.unlockSession();
         ativarPerfil({ isKids: true });
         semearIpc({ canaisOk: true, canais: CANAIS_SEM_INFANTIL, categorias: SEM_INFANTIL });
-        expect(await montarEsperandoCartao()).toBe('6');
+        expect(await montarEsperandoCartao()).toBe('4');
     }, 15000);
 
-    it('infantil com parental ligado mas sem bloqueio de categoria: a adulta conta', async () => {
+    it('infantil com parental ligado mas sem bloqueio de categoria: a adulta continua fora', async () => {
         parentalService.setConfig({ enabled: true, blockAdultCategories: false });
         ativarPerfil({ isKids: true });
         semearIpc({ canaisOk: true, canais: CANAIS_SEM_INFANTIL, categorias: SEM_INFANTIL });
-        expect(await montarEsperandoCartao()).toBe('6');
+        expect(await montarEsperandoCartao()).toBe('4');
     }, 15000);
 
     it('infantil: enquanto a conta nao chega o cartao mostra "...", nao "—"', async () => {

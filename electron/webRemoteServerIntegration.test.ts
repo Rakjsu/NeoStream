@@ -176,11 +176,29 @@ describe('webRemoteServer em porta real', () => {
         expect(certo.status).toBe(404)
     })
 
+    it('/recording: perfil infantil (ou ainda desconhecido) responde 404 como arquivo inexistente', async () => {
+        const nome = `grav-${Date.now()}-Filme Adulto.ts`
+        const arquivo = path.join(os.tmpdir(), nome)
+        fs.writeFileSync(arquivo, 'conteudo')
+        const baixar = () => pedir(`/recording?name=${encodeURIComponent(nome)}&pin=${pin}`)
+        try {
+            await chamar('web-remote:perfil', undefined)
+            expect((await baixar()).status).toBe(404)
+            await chamar('web-remote:perfil', { gravacoes: false })
+            expect(await baixar()).toMatchObject({ status: 404, body: 'not found' })
+            await chamar('web-remote:perfil', { gravacoes: true })
+            expect((await baixar()).status).toBe(200)
+        } finally {
+            fs.rmSync(arquivo, { force: true })
+        }
+    })
+
     it('/recording recusa gravacao em andamento com 409 e serve a pronta com nome correto', async () => {
         const nome = `grav-${Date.now()}-Jogo Final.ts`
         const arquivo = path.join(os.tmpdir(), nome)
         fs.writeFileSync(arquivo, 'conteudo')
         try {
+            await chamar('web-remote:perfil', { gravacoes: true })
             gravando.add(arquivo)
             const ativa = await pedir(`/recording?name=${encodeURIComponent(nome)}&pin=${pin}`)
             expect(ativa.status).toBe(409)

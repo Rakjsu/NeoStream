@@ -138,7 +138,7 @@ export function setupPipHandlers(janelaOuGetter: BrowserWindow | (() => BrowserW
     // Open PiP window
     // 🖥️ Item 17: multi-view destacável em janela própria (mosaico independente).
     ipcMain.handle('multiview:open', (_event, raw: unknown) => {
-        const { initialChannelId } = (raw ?? {}) as { initialChannelId?: string | number };
+        const { initialChannelId, parentalLiberado } = (raw ?? {}) as { initialChannelId?: string | number; parentalLiberado?: unknown };
         if (multiViewWindow && !multiViewWindow.isDestroyed()) {
             multiViewWindow.focus();
             return { success: true };
@@ -163,7 +163,13 @@ export function setupPipHandlers(janelaOuGetter: BrowserWindow | (() => BrowserW
             },
         });
         multiViewWindow.setMenuBarVisibility(false);
-        const hash = `/multiview${initialChannelId !== undefined ? `?initial=${encodeURIComponent(String(initialChannelId))}` : ''}`;
+        // `liberado`: a sessão já destravada por PIN na janela principal (o
+        // sessionStorage não é compartilhado entre janelas).
+        const query = [
+            initialChannelId !== undefined ? `initial=${encodeURIComponent(String(initialChannelId))}` : '',
+            parentalLiberado === true ? 'liberado=1' : '',
+        ].filter(Boolean).join('&');
+        const hash = `/multiview${query ? `?${query}` : ''}`;
         if (VITE_DEV_SERVER_URL) {
             void multiViewWindow.loadURL(`${VITE_DEV_SERVER_URL}#${hash}`);
         } else {
@@ -171,6 +177,14 @@ export function setupPipHandlers(janelaOuGetter: BrowserWindow | (() => BrowserW
         }
         multiViewWindow.on('closed', () => { multiViewWindow = null; });
         return { success: true };
+    });
+
+    // Fecha o multi-view destacado: a troca para um perfil infantil (ou com
+    // parental) não pode deixar essa janela tocando o conteúdo do perfil anterior.
+    ipcMain.handle('multiview:close', () => {
+        if (multiViewWindow && !multiViewWindow.isDestroyed()) multiViewWindow.close();
+        multiViewWindow = null;
+        return true;
     });
 
     ipcMain.handle('pip:open', async (_event, content: PipContent) => {

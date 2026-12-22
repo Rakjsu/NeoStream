@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { usageStatsService } from '../services/usageStatsService';
-import { isLiveChannelVisible, marcadosComVariantes, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
+import { isLiveChannelVisible, marcadosComVariantes, montarPortaoDeCanais, shouldBlockAdultCategories, type PortaoDeCanais } from '../services/contentGate';
+import { estadoDoPortao } from '../services/checagemDoClique';
 import { groupChannelVariants } from '../services/channelVariantsService';
 import { fuzzyIncludes } from '../utils/catalogFilter';
 import { compareCatalogItems, type CatalogSort } from '../utils/catalogSort';
@@ -44,10 +45,6 @@ import { useFlashMessage } from '../hooks/useFlashMessage';
 
 
 
-
-
-const KIDS_ALLOWED_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
-const BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'erotic', 'erótico'];
 
 // LiveTV Component - Icons: 6px - Updated 2025-11-26 00:29
 export function LiveTV() {
@@ -205,6 +202,11 @@ export function LiveTV() {
         }
     };
 
+    // 🔒 Com o filtro dependendo das categorias, nada de lista antes de elas
+    // chegarem: conjunto vazio não filtra, então a grade (e o guia do celular, e
+    // o canal pedido por ele) saíam inteiros enquanto elas carregavam.
+    const [categoriasProntas, setCategoriasProntas] = useState(() => !shouldBlockAdultCategories(estadoDoPortao(isKidsProfile)));
+
     const fetchCategories = useCallback(async () => {
         // 🚪 Falha FECHADA. Sem as categorias, `allowedCategoryIds` e
         // `blockedCategoryIds` ficam vazios — e conjunto vazio não filtra
@@ -223,43 +225,40 @@ export function LiveTV() {
                 sessionUnlocked: parentalService.isSessionUnlocked(),
             });
         };
+        // "Tentar novamente" recomeça fechado: a tela de erro já saiu e as
+        // categorias ainda não chegaram.
+        if (gateValendo()) setCategoriasProntas(false);
         try {
             const result = await window.ipcRenderer.invoke('categories:get-live');
             if (result.success) {
                 setCategories(asList(result.data));
 
-                // For Kids profile: extract allowed category IDs (only infantis)
-                if (isKidsProfile) {
-                    const allowedIds = new Set<string>();
-                    asList<{ category_id: string; category_name: string }>(result.data).forEach((cat) => {
-                        const lowerName = cat.category_name.toLowerCase();
-                        if (KIDS_ALLOWED_PATTERNS.some(p => lowerName.includes(p))) {
-                            allowedIds.add(cat.category_id);
-                        }
-                    });
-                    setAllowedCategoryIds(allowedIds);
-                }
-
-                // For Parental Control: block adult categories
-                const parentalConfig = parentalService.getConfig();
-                if (parentalConfig.enabled && parentalConfig.blockAdultCategories && !parentalService.isSessionUnlocked()) {
-                    const blockedIds = new Set<string>();
-                    asList<{ category_id: string; category_name: string }>(result.data).forEach((cat) => {
-                        const lowerName = cat.category_name.toLowerCase();
-                        if (BLOCKED_CATEGORY_PATTERNS.some(p => lowerName.includes(p))) {
-                            blockedIds.add(cat.category_id);
-                        }
-                    });
-                    setBlockedCategoryIds(blockedIds);
-                } else {
-                    setBlockedCategoryIds(new Set());
-                }
+                // 🔒 Regra única do contentGate (a mesma da janela de múltiplos
+                // canais, da busca e do celular). Montar aqui à mão deixava o
+                // infantil de um provedor SEM categoria infantil com a whitelist
+                // vazia (que não filtra) e os canais adultos na grade: o bloqueio
+                // de adultas só valia com o parental ligado.
+                const cfg = parentalService.getConfig();
+                const portao = montarPortaoDeCanais(
+                    asList<{ category_id?: unknown; category_name?: unknown }>(result.data),
+                    {
+                        isKidsProfile,
+                        parentalEnabled: cfg.enabled,
+                        blockAdultCategories: cfg.blockAdultCategories,
+                        sessionUnlocked: parentalService.isSessionUnlocked(),
+                    },
+                    new Set()
+                );
+                setAllowedCategoryIds(new Set(portao.allowedCategoryIds ?? []));
+                setBlockedCategoryIds(new Set(portao.blockedCategoryIds));
             } else if (gateValendo()) {
                 setError(result.error || 'Failed to load categories');
             }
         } catch (err) {
             console.error('Failed to load categories:', err);
             if (gateValendo()) setError(err instanceof Error ? err.message : 'Failed to load categories');
+        } finally {
+            setCategoriasProntas(true);
         }
     }, [isKidsProfile]);
 
@@ -308,7 +307,7 @@ export function LiveTV() {
         kidsAllowedChannelIds: isKidsProfile ? kidsAllowedChannelIds : null
     }), [blockedCategoryIds, isKidsProfile, allowedCategoryIds, kidsAllowedChannelIds]);
     const canalVisivel = useCallback((stream: LiveStream) => isLiveChannelVisible(
-        { streamId: String(stream.stream_id), categoryId: stream.category_id },
+        { streamId: String(stream.stream_id), categoryId: String(stream.category_id ?? '') },
         portaoDosCanais
     ), [portaoDosCanais]);
     // 🔒 Os canais que podem aparecer como OUTRA QUALIDADE: botões da ficha,
@@ -322,7 +321,7 @@ export function LiveTV() {
                 && marcadosComVariantes(portaoDosCanais.kidsAllowedChannelIds, variantsResult.variantsOf.values())
         };
         return streams.filter(stream => isLiveChannelVisible(
-            { streamId: String(stream.stream_id), categoryId: stream.category_id },
+            { streamId: String(stream.stream_id), categoryId: String(stream.category_id ?? '') },
             portao
         ));
     }, [streams, portaoDosCanais, variantsResult]);
@@ -342,7 +341,7 @@ export function LiveTV() {
     // rodando e mandando esta lista pro celular, que resolve o canal só contra
     // ela — sem isto, o celular sintoniza canal adulto no desktop com a tela
     // de erro no ar.
-    const filteredStreams = useMemo(() => (error ? [] : variantsResult.groups.filter(stream => {
+    const filteredStreams = useMemo(() => (error || !categoriasProntas ? [] : variantsResult.groups.filter(stream => {
         // 🔎 Mesma busca de Filmes e Séries: sem acento e com os tokens em
         // qualquer ordem. Com `includes` literal, "sao" não achava
         // "SÃO PAULO" na grade — mas achava no Ctrl+K e no overlay de zapping
@@ -363,7 +362,7 @@ export function LiveTV() {
         if (!canalVisivel(stream)) return false;
 
         return matchesSearch && matchesCategory;
-    })), [error, variantsResult, searchQuery, selectedCategory, favoriteChannelIds, canalVisivel, onlyWithEpg, hiddenIds, showHidden]);
+    })), [error, categoriasProntas, variantsResult, searchQuery, selectedCategory, favoriteChannelIds, canalVisivel, onlyWithEpg, hiddenIds, showHidden]);
 
     // Keep the zap ref current for the media:control handler (written in an
     // effect — refs must not be mutated during render).
@@ -419,7 +418,7 @@ export function LiveTV() {
         // Keep the tap-to-switch handler's channel list fresh (mutated here in
         // an effect, never during render).
         zapStreamsRef.current = filteredStreams;
-        streamsLoadedRef.current = streams.length > 0;
+        streamsLoadedRef.current = streams.length > 0 && categoriasProntas;
         // 📺 Item 32: sintonia pendente do lembrete (setada pelo toast global).
         consumePendingTune();
         // 📱 Canal pedido pelo celular antes da lista existir (ver o handler
@@ -456,7 +455,7 @@ export function LiveTV() {
             num: s.num,
         }));
         window.ipcRenderer.send('web-remote:guide', { channels, playingId, epg });
-    }, [filteredStreams, streams.length, playingChannel, currentProgram, upcomingPrograms, consumePendingTune, tuneFromRemote]);
+    }, [filteredStreams, streams.length, categoriasProntas, playingChannel, currentProgram, upcomingPrograms, consumePendingTune, tuneFromRemote]);
 
     // 🧬 Índice de variantes de qualidade (Globo SP ↔ Globo [4K]): o custo das
     // regex é pago UMA vez por lista, não a cada render da página.
@@ -540,7 +539,7 @@ export function LiveTV() {
         ? epgData.filter(p => isReplayable(p, selectedChannel)).slice(-4).reverse()
         : [];
 
-    if (loading) {
+    if (loading || !categoriasProntas) {
         return <LiveTvLoading t={t} />;
     }
 
@@ -779,7 +778,11 @@ export function LiveTV() {
                     })()}
                     initialChannelId={selectedChannel?.stream_id}
                     onDetach={() => {
-                        void window.ipcRenderer.invoke('multiview:open', { initialChannelId: selectedChannel?.stream_id });
+                        void window.ipcRenderer.invoke('multiview:open', {
+                            initialChannelId: selectedChannel?.stream_id,
+                            // O destrave por PIN vive no sessionStorage DESTA janela.
+                            parentalLiberado: parentalService.isSessionUnlocked(),
+                        });
                         setShowMultiView(false);
                     }}
                     onClose={() => setShowMultiView(false)}

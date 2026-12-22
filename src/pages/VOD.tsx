@@ -21,6 +21,8 @@ import { movieProgressService } from '../services/movieProgressService';
 import { ContentDetailModal } from '../components/ContentDetailModal';
 import { idsComTag } from '../services/personalMarksService';
 import { profileService } from '../services/profileService';
+import { isContentGateOff } from '../services/contentGate';
+import { estadoDoPortao } from '../services/checagemDoClique';
 import { downloadService } from '../services/downloadService';
 import { useContentFiltering } from '../hooks/useContentFiltering';
 import { useWindowedGrid } from '../hooks/useWindowedGrid';
@@ -83,6 +85,7 @@ export function VOD() {
         hiddenItems,
         blockedCategoryIds,
         categoriesFailed,
+        filtroPronto,
         cachedRatings,
         handleItemClick: handleMovieClick
     } = useContentFiltering<VODStream>({
@@ -153,24 +156,54 @@ export function VOD() {
         return () => window.removeEventListener(GLOBAL_SEARCH_EVENT, consumeGlobalSearchTerm);
     }, []);
 
+    // O que está aberto AGORA, para a troca de versão conferir depois da
+    // checagem (que pode esperar a TMDB) se ainda é o mesmo filme na tela.
+    const tocandoRef = useRef<VODStream | null>(null);
+    const fichaRef = useRef<VODStream | null>(null);
+    // Duas trocas pedidas durante a checagem: vale a ÚLTIMA, não a que
+    // responder primeiro.
+    const ultimaTroca = useRef(0);
+    useEffect(() => {
+        tocandoRef.current = playingMovie;
+        fichaRef.current = selectedMovie;
+    });
     // Abre a ficha pendente quando a lista chega (a navegação pode vencer o fetch).
+    // Pedido de abertura em andamento: fechar a ficha, abrir outra ou sair da
+    // página invalida o que ainda está checando.
+    const pedidoDeFicha = useRef(0);
+    useEffect(() => () => { pedidoDeFicha.current++; }, []);
     useEffect(() => {
         if (!pendingOpenId || streams.length === 0) return;
+        // Com filtro valendo, categorias/ocultos/notas chegam DEPOIS da lista:
+        // julgar antes disso libera o que seria barrado. Espera o filtro (falha
+        // dele conta como chegada e `isItemVisible` fecha).
+        if (!filtroPronto) return;
         // 🔒 O id vem de FORA da grade (busca global, "Parecidos"/filmografia
         // da ficha) e `streams` é a lista CRUA: resolver e abrir direto
         // entregava a ficha de um filme que a grade esconde. Mesmo gate da
         // grade, mesmo desenho do `proximoDaFila` daqui de cima.
         const hit = fichaLiberada(pendingOpenId, streams, s => s.stream_id, isItemVisible);
+        // Sem filtro, abre na hora como sempre (sem consulta, sem TMDB). Com
+        // filtro, passa pela MESMA checagem do clique no card (classificação).
+        const semPortao = isContentGateOff(estadoDoPortao(isKidsProfile));
+        const pedido = ++pedidoDeFicha.current;
         queueMicrotask(() => {
             setPendingOpenId(null);
-            if (hit) setSelectedMovie(hit);
+            if (!hit) return;
+            if (semPortao) { setSelectedMovie(hit); return; }
+            void handleMovieClick(hit, liberado => {
+                // A checagem pode ir à TMDB: se a pessoa abriu outra ficha, tocou
+                // algo ou saiu da página nesse meio-tempo, não abre nada por cima.
+                if (pedido !== pedidoDeFicha.current || fichaRef.current || tocandoRef.current) return;
+                setSelectedMovie(liberado);
+            });
         });
     // isItemVisible é recriado a cada render e lê estado de parental/perfil que
     // só muda por troca de perfil ou ajuste — o que remonta esta página. Nas
     // deps ele reagendaria a abertura a cada render; é o mesmo motivo (e o
     // mesmo recurso) do filtro da grade logo abaixo.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- isItemVisible é recriado a cada render; nas deps reagendaria a abertura (a página remonta ao trocar de perfil)
-    }, [pendingOpenId, streams]);
+    }, [pendingOpenId, streams, filtroPronto]);
 
     // Listen for mini player expand event to reopen full player
     useEffect(() => {
@@ -337,17 +370,6 @@ export function VOD() {
         // eslint-disable-next-line react-hooks/exhaustive-deps -- mesmas deps do gate de streamsVisiveis; perfil/parental remonta a página
         [temFilmeTocando, streams, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]
     );
-    // O que está aberto AGORA, para a troca de versão conferir depois da
-    // checagem (que pode esperar a TMDB) se ainda é o mesmo filme na tela.
-    const tocandoRef = useRef<VODStream | null>(null);
-    const fichaRef = useRef<VODStream | null>(null);
-    // Duas trocas pedidas durante a checagem: vale a ÚLTIMA, não a que
-    // responder primeiro.
-    const ultimaTroca = useRef(0);
-    useEffect(() => {
-        tocandoRef.current = playingMovie;
-        fichaRef.current = selectedMovie;
-    });
     // Preferência dublado/legendado (Configurações → Reprodução): qual versão
     // representa o card. Lida uma vez, como o agrupamento; trocar na tela de
     // Configurações remonta esta página.
@@ -511,7 +533,9 @@ export function VOD() {
 
 
     // Loading State
-    if (loading) return (
+    // Com filtro valendo, a grade espera o filtro chegar: antes disso ela mostra
+    // por instantes o que vai ser escondido (e sem filtro `filtroPronto` é sempre true).
+    if (loading || !filtroPronto) return (
         <div className="vod-page">
             <style>{vodStyles}</style>
             <div className="vod-loading">
@@ -748,11 +772,31 @@ export function VOD() {
                     onNextEpisode={() => {
                         const next = getNextQueuedMovie(String(playingMovie.stream_id));
                         if (!next) return;
-                        // The finished movie leaves the queue (manual e Ver depois).
-                        queueService.remove(String(playingMovie.stream_id));
-                        watchLaterService.remove(String(playingMovie.stream_id), 'movie');
-                        setPipResumeTime(null);
-                        setPlayingMovie(next);
+                        const terminado = playingMovie;
+                        const tocarProximo = () => {
+                            // The finished movie leaves the queue (manual e Ver depois).
+                            queueService.remove(String(terminado.stream_id));
+                            watchLaterService.remove(String(terminado.stream_id), 'movie');
+                            setPipResumeTime(null);
+                            setPlayingMovie(next);
+                        };
+                        // Sem filtro, toca na hora como sempre (sem consulta, sem TMDB).
+                        if (isContentGateOff(estadoDoPortao(isKidsProfile))) {
+                            tocarProximo();
+                            return;
+                        }
+                        // 🔒 `isItemVisible` só julga o que já se sabe; o título da fila
+                        // que ninguém classificou ainda passa por ele. Tocar o próximo
+                        // é abrir um título: passa pela MESMA checagem do clique. Barrado,
+                        // o hook avisa e o player segue como estava (sem laço: nada
+                        // dispara a checagem de novo sozinho).
+                        const pedido = ++ultimaTroca.current;
+                        void handleMovieClick(next, () => {
+                            // A checagem pode ir à TMDB: se o player fechou, mudou de
+                            // filme ou outra troca foi pedida, não toca nada.
+                            if (pedido !== ultimaTroca.current || tocandoRef.current !== terminado) return;
+                            tocarProximo();
+                        });
                     }}
                     nextCountdownLabel={t('player', 'upNextIn')}
                     nextActionLabel={t('player', 'upNext')}

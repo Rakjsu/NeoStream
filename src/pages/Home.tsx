@@ -9,13 +9,13 @@ import AsyncVideoPlayer from '../components/AsyncVideoPlayer';
 import { PerguntaDeRetomada } from '../components/PerguntaDeRetomada';
 import { usePlayFlow, type PlayTarget } from '../hooks/usePlayFlow';
 import { profileService } from '../services/profileService';
-import { parentalService } from '../services/parentalService';
 import { descreverItemDaHome, useHomeContentGate } from '../hooks/useHomeContentGate';
+import type { ItemDoPortao } from '../services/portaoDoCatalogo';
 import { useContagemDeCanaisInfantil } from '../hooks/useContagemDeCanaisInfantil';
 import { indexedDBCache } from '../services/indexedDBCache';
 import { contentKeysOf, isContentGateOff, normalizeContentName } from '../services/contentGate';
+import { avisoDeBloqueio, checarClique, estadoDoPortao } from '../services/checagemDoClique';
 import { searchMovieByName, searchSeriesByName, isKidsFriendly } from '../services/tmdb';
-import { infantilPodeAbrir } from '../services/liberacaoInfantil';
 import { blockedRecommendationsService } from '../services/blockedRecommendationsService';
 import { bootProfiler } from '../services/bootProfiler';
 import { ContinueFramePreview } from '../components/ContinueFramePreview';
@@ -123,6 +123,21 @@ export function Home() {
     // Language
     const { t } = useLanguage();
     const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
+
+    // 🔒 O julgamento das fileiras (portão + ocultos do perfil infantil nesta
+    // visita) num predicado só: oferta de retomada e "Próximos episódios"
+    // usam o MESMO que as fileiras desenhadas.
+    const passaNaFileira = useCallback((item: ItemDoPortao) =>
+        passaNoPortao(item)
+        && !(isKidsProfile && contentKeysOf(item.name).some(chave => hiddenItems.has(`${item.kind}_${chave}`))),
+    [passaNoPortao, isKidsProfile, hiddenItems]);
+    // O portão carrega depois da montagem e o predicado devolve "não" até lá —
+    // igual a "esse título não passa". Quem age UMA vez (notificação nativa)
+    // precisa saber a diferença: o predicado troca de identidade quando o
+    // portão chega; se a carga falha ele nunca troca e a Home fica fechada.
+    const [gateDesligado] = useState(() => isContentGateOff(estadoDoPortao(isKidsProfile)));
+    const [predicadoInicial] = useState(() => passaNoPortao);
+    const portaoPronto = gateDesligado || passaNoPortao !== predicadoInicial;
     const { message: blockMessage, show: avisarBloqueio } = useFlashMessage(3000);
 
     // ⚠️ Lista perto de expirar (ver useExpiryBanner).
@@ -312,17 +327,6 @@ export function Home() {
         });
 
         queueMicrotask(() => setContinueWatching(items.slice(0, 30)));
-
-        // ⏯️ Retomar ao abrir: oferece o item mais recente uma vez por sessão
-        // do app (ligado por padrão; some sozinho em 15s).
-        if (
-            items.length > 0 &&
-            localStorage.getItem('neostream_resume_on_open') !== '0' &&
-            !sessionStorage.getItem('neostream_resume_offered')
-        ) {
-            sessionStorage.setItem('neostream_resume_offered', '1');
-            queueMicrotask(() => setResumeOffer(items[0]));
-        }
     }, [allSeries, allMovies, refreshTrigger]);
 
 
@@ -334,6 +338,23 @@ export function Home() {
         void import('../services/traktBackfillService').then(m => m.runTraktBackfill());
     }, []);
 
+    // ⏯️ Retomar ao abrir: oferece o item mais recente QUE PASSA NO PORTÃO, uma
+    // vez por sessão do app (ligado por padrão; some sozinho em 15s). Escolher
+    // antes do portão carregar ofereceria (com capa e nome) um título que o
+    // perfil não pode ver; sem candidato a oferta não é gasta e o efeito roda de
+    // novo quando o portão chega (portão que falha nunca oferece).
+    useEffect(() => {
+        if (
+            continueWatching.length === 0 ||
+            localStorage.getItem('neostream_resume_on_open') === '0' ||
+            sessionStorage.getItem('neostream_resume_offered')
+        ) return;
+        const candidato = continueWatching.find(item => passaNaFileira(descreverItemDaHome(item, 'continue')));
+        if (!candidato) return;
+        sessionStorage.setItem('neostream_resume_offered', '1');
+        queueMicrotask(() => setResumeOffer(candidato));
+    }, [continueWatching, passaNaFileira]);
+
     // A oferta de retomada expira sozinha depois de 15s na tela.
     useEffect(() => {
         if (!resumeOffer) return;
@@ -341,31 +362,8 @@ export function Home() {
         return () => clearTimeout(timer);
     }, [resumeOffer]);
 
-    const playResumeOffer = () => {
-        if (!resumeOffer) return;
-        setResumeOffer(null);
-        if (resumeOffer.type === 'movie') {
-            setPlayingContent({
-                id: resumeOffer.id,
-                type: 'movie',
-                name: resumeOffer.name,
-                resumeTime: resumeOffer.movieProgress?.currentTime || 0
-            });
-        } else if (resumeOffer.progress) {
-            const { lastWatchedSeason, lastWatchedEpisode } = resumeOffer.progress;
-            setPlayingContent({
-                id: resumeOffer.id,
-                type: 'series',
-                name: resumeOffer.name,
-                season: lastWatchedSeason,
-                episode: lastWatchedEpisode,
-                resumeTime: watchProgressService.getVideoTime(resumeOffer.id, lastWatchedSeason, lastWatchedEpisode) || 0
-            });
-        }
-    };
-
     // Followed series with new episodes — feeds the "Novos episódios" row.
-    const { updatedSeries, updatedSeriesIds } = useNovosEpisodios(allSeries, refreshTrigger, t);
+    const { updatedSeries, updatedSeriesIds } = useNovosEpisodios(allSeries, refreshTrigger, t, { pronto: portaoPronto, passa: passaNaFileira });
 
     // Série que abre direto no player ("Retomar ao abrir" e o mini player expandido)
     // não passa pela ficha: tocar também consome o selo de episódio novo. O selo da tela
@@ -419,6 +417,17 @@ export function Home() {
     // Handle content click with Kids profile verification
     // `aoLiberar` troca o que acontece quando o título passa (padrão: abrir a
     // ficha) — a troca de versão no player usa a MESMA checagem do card.
+    //
+    // A regra de quem pode abrir é a `checarClique`, a MESMA das grades de
+    // Filmes/Séries e das listas salvas. A Home tinha a sua, mais frouxa: no
+    // infantil o título sem classificação abria e erro na consulta abria; no
+    // parental o título recém-classificado acima do limite abria.
+    const ultimoClique = useRef(0);
+    const telaViva = useRef(true);
+    useEffect(() => {
+        telaViva.current = true;
+        return () => { telaViva.current = false; };
+    }, []);
     const handleContentClick = async (
         contentId: string,
         contentType: 'series' | 'movie',
@@ -427,46 +436,9 @@ export function Home() {
         rating?: string,
         aoLiberar: () => void = () => setSelectedContent({ id: contentId, type: contentType, name, cover, rating })
     ) => {
-        // Mesma chave que o IndexedDB grava: dono único em contentGate.
-        const itemKey = `${contentType}_${normalizeContentName(name)}`;
-
-        // Check if already hidden
-        if (isKidsProfile && hiddenItems.has(itemKey)) {
-            avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-            return;
-        }
-
-        // Check if item is hidden in IndexedDB
-        if (isKidsProfile) {
-            const isHidden = await indexedDBCache.isItemHidden(contentType, name);
-            if (isHidden) {
-                setHiddenItems(prev => new Set([...prev, itemKey]));
-                avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-                return;
-            }
-        }
-
-        // Busca a classificação na TMDB e a grava para TODOS os perfis — e o
-        // título que a TMDB classificou como não-infantil fica escondido para
-        // o futuro. Devolve a certificação (ou null quando a TMDB não
-        // classificou: chave vazia, título desconhecido).
-        const buscarEGravarCertificacao = async (): Promise<string | null> => {
-            const tmdbResult = contentType === 'movie'
-                ? await searchMovieByName(name)
-                : await searchSeriesByName(name);
-            if (!tmdbResult || !tmdbResult.certification) return null;
-
-            const genreNames = (tmdbResult.genres || []).map((g: { id: number; name: string }) => g.name);
-            if (contentType === 'movie') {
-                await indexedDBCache.setCacheMovie(name, tmdbResult.certification, genreNames);
-            } else {
-                await indexedDBCache.setCacheSeries(name, tmdbResult.certification, genreNames);
-            }
-            if (!isKidsFriendly(tmdbResult.certification)) {
-                await indexedDBCache.hideItem(contentType, name);
-            }
-            return tmdbResult.certification;
-        };
+        // Retrato do portão AGORA: o parental pode ter sido liberado pelo PIN
+        // depois que a Home montou.
+        const estado = estadoDoPortao(isKidsProfile);
 
         // Portão desligado (sem perfil infantil e sem parental valendo — a
         // mesma regra, dono único em contentGate, que poupa a Home de carregar
@@ -474,23 +446,29 @@ export function Home() {
         // aquece a classificação em segundo plano, como o handleItemClick de
         // useContentFiltering. Antes, todo primeiro clique num pôster ficava
         // parado numa busca por nome na TMDB cujo resultado era descartado.
-        // O parental é lido no clique, não no render: o PIN pode ter liberado
-        // a sessão depois que a Home montou.
-        const parentalConfig = parentalService.getConfig();
-        const portaoDesligado = isContentGateOff({
-            isKidsProfile,
-            parentalEnabled: parentalConfig.enabled,
-            blockAdultCategories: parentalConfig.blockAdultCategories,
-            sessionUnlocked: parentalService.isSessionUnlocked(),
-        });
-        if (portaoDesligado) {
+        if (isContentGateOff(estado)) {
             aoLiberar();
+            // Grava a classificação para TODOS os perfis — e o título que a
+            // TMDB classificou como não-infantil fica escondido para o futuro.
             void (async () => {
                 const emCache = contentType === 'movie'
                     ? await indexedDBCache.getCachedMovie(name)
                     : await indexedDBCache.getCachedSeries(name);
                 if (emCache && emCache.certification) return;
-                await buscarEGravarCertificacao();
+                const tmdbResult = contentType === 'movie'
+                    ? await searchMovieByName(name)
+                    : await searchSeriesByName(name);
+                if (!tmdbResult || !tmdbResult.certification) return;
+
+                const genreNames = (tmdbResult.genres || []).map((g: { id: number; name: string }) => g.name);
+                if (contentType === 'movie') {
+                    await indexedDBCache.setCacheMovie(name, tmdbResult.certification, genreNames);
+                } else {
+                    await indexedDBCache.setCacheSeries(name, tmdbResult.certification, genreNames);
+                }
+                if (!isKidsFriendly(tmdbResult.certification)) {
+                    await indexedDBCache.hideItem(contentType, name);
+                }
             })().catch(error => {
                 // Aquecimento é melhor-esforço: o modal já abriu.
                 console.warn('[Home] aquecimento da classificação falhou:', error);
@@ -498,43 +476,64 @@ export function Home() {
             return;
         }
 
-        // Check cache first
-        const cached = contentType === 'movie'
-            ? await indexedDBCache.getCachedMovie(name)
-            : await indexedDBCache.getCachedSeries(name);
-
-        if (cached && cached.certification) {
-            // Classificação infantil OU liberado pelo responsável (D115).
-            if (isKidsProfile && !(await infantilPodeAbrir(contentType, name, cached.certification))) {
-                // Block and hide
-                await indexedDBCache.hideItem(contentType, name);
-                setHiddenItems(prev => new Set([...prev, itemKey]));
-                avisarBloqueio(`"${name}" ${t('home', 'notSuitableForKids')}`);
-                return;
-            }
-            // Cached and allowed - proceed
-            aoLiberar();
+        // Mesma chave que o IndexedDB grava: dono único em contentGate.
+        const itemKey = `${contentType}_${normalizeContentName(name)}`;
+        // Já escondido nesta visita (o IndexedDB ainda pode não ter sido relido).
+        if (isKidsProfile && hiddenItems.has(itemKey)) {
+            avisarBloqueio(avisoDeBloqueio(t, name, { motivo: 'infantil', certification: null }));
             return;
         }
 
-        try {
-            const certification = await buscarEGravarCertificacao();
+        // Dois cliques durante a checagem: vale o último. E tela fechada
+        // nesse meio-tempo não abre nada.
+        const pedido = ++ultimoClique.current;
+        const veredicto = await checarClique(contentType, name, estado);
+        if (!telaViva.current || pedido !== ultimoClique.current) return;
 
-            // Block for Kids if not appropriate (a liberação do
-            // responsável vale mais que a classificação — D115)
-            if (certification && isKidsProfile && !(await infantilPodeAbrir(contentType, name, certification))) {
-                setHiddenItems(prev => new Set([...prev, itemKey]));
-                avisarBloqueio(`"${name}" ${t('home', 'notSuitableForKids')}`);
-                return;
-            }
-
-            // Allow access
-            aoLiberar();
-        } catch (error) {
-            console.error('Error checking content rating:', error);
-            // On error, allow access but don't cache
-            aoLiberar();
+        if (veredicto.escondeu) setHiddenItems(prev => new Set([...prev, itemKey]));
+        if (!veredicto.pode) {
+            // Barrado POR CLASSIFICAÇÃO no infantil mantém a frase de sempre
+            // ("não é adequado para crianças"); o resto usa a frase comum.
+            avisarBloqueio(veredicto.motivo === 'infantil' && veredicto.certification
+                ? `"${name}" ${t('home', 'notSuitableForKids')}`
+                : avisoDeBloqueio(t, name, veredicto));
+            return;
         }
+        aoLiberar();
+    };
+
+    // ⏯️ Tocar a oferta de retomada passa pela MESMA checagem do clique: a oferta
+    // sai de um catálogo já filtrado, mas a classificação pode ter mudado desde
+    // então e o responsável pode ter escondido o título nesse meio-tempo.
+    // Com o portão desligado toca na hora, como antes.
+    const playResumeOffer = () => {
+        if (!resumeOffer) return;
+        const oferta = resumeOffer;
+        setResumeOffer(null);
+        const alvo: PlayTarget | null = oferta.type === 'movie'
+            ? {
+                id: oferta.id,
+                type: 'movie',
+                name: oferta.name,
+                resumeTime: oferta.movieProgress?.currentTime || 0
+            }
+            : oferta.progress
+                ? {
+                    id: oferta.id,
+                    type: 'series',
+                    name: oferta.name,
+                    season: oferta.progress.lastWatchedSeason,
+                    episode: oferta.progress.lastWatchedEpisode,
+                    resumeTime: watchProgressService.getVideoTime(oferta.id, oferta.progress.lastWatchedSeason, oferta.progress.lastWatchedEpisode) || 0
+                }
+                : null;
+        if (!alvo) return;
+        // `atual ?? alvo`: um player aberto durante a checagem não é trocado.
+        const tocar = () => setPlayingContent(atual => atual ?? alvo);
+        // Sem filtro, retomar só toca, como sempre: o clique do card ainda
+        // aqueceria a classificação na TMDB.
+        if (isContentGateOff(estadoDoPortao(isKidsProfile))) { tocar(); return; }
+        void handleContentClick(oferta.id, oferta.type, oferta.name, '', undefined, tocar);
     };
 
     // 🔒 O menu de versões do player recebia o catálogo cru: a versão que as
@@ -679,7 +678,7 @@ export function Home() {
                                 })}
                             </div>
                         ) : null;
-                        case 'nextEpisodes': return <NextEpisodes key={railKey} allSeries={allSeries} />;
+                        case 'nextEpisodes': return <NextEpisodes key={railKey} allSeries={allSeries} passaNoPortao={passaNaFileira} />;
                         case 'recommendations': return (
                             <div key={railKey}>
                                 {recommendationGroups.map((group, index) => (
@@ -728,7 +727,7 @@ export function Home() {
                     onAbrir={filme => void handleContentClick(String(filme.stream_id), 'movie', filme.name, filme.stream_icon || '', filme.rating)}
                 />
 
-                <AcessoRapido t={t} />
+                <AcessoRapido t={t} infantil={isKidsProfile} />
 
                 {/* Footer */}
                 <RodapeDaHome />

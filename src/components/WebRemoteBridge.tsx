@@ -12,24 +12,21 @@ import { getHomeRecommendations, type RecMovie, type RecSeries } from '../servic
 import { queueService } from '../services/queueService';
 import { downloadService } from '../services/downloadService';
 import { applyRemoteEpisodeProgress, applyRemoteMovieProgress, localProfileTag } from '../services/progressSyncService';
-import { parentalService } from '../services/parentalService';
-import { profileService } from '../services/profileService';
-import { indexedDBCache } from '../services/indexedDBCache';
+import { espelharPerfilNoMain, profileService } from '../services/profileService';
 import { getActivePlaylistId } from '../services/activePlaylistService';
 import { CATALOG_REFRESH_EVENT } from '../services/catalogRefreshService';
 import { asList } from '../utils/catalogPayload';
 import { diaLocal } from '../utils/diaLocal';
 import {
-    isCategoryNameBlocked,
-    isCategoryNameKidsAllowed,
     isContentGateOff,
-    isItemVisibleUnderGate,
-    isLiveCategoryVisible,
-    isParentalActive,
-    shouldBlockAdultCategories,
+    isLiveChannelVisible,
     toCategoryIds,
+    type CanalDoPortao,
     type ContentGateState,
 } from '../services/contentGate';
+import { checarClique, estadoDoPortao } from '../services/checagemDoClique';
+import { carregarPortaoDoCatalogo, type FiltroDoCatalogo } from '../services/portaoDoCatalogo';
+import { carregarPortaoDeCanais } from '../services/portaoDeCanais';
 
 /**
  * Always-mounted bridge for the phone web remote's catalog second-screen.
@@ -68,88 +65,56 @@ interface LiveChannel { stream_id: number | string; name: string; stream_icon?: 
 
 type GateKind = 'movie' | 'series';
 
-const CATEGORY_CHANNEL: Record<GateKind | 'live', string> = {
-    movie: 'categories:get-vod',
-    series: 'categories:get-series',
-    live: 'categories:get-live',
-};
+const currentGateState = (): ContentGateState => estadoDoPortao(profileService.getActiveProfile()?.isKids === true);
 
-interface RawCategory { category_id: string; category_name: string }
-
-const loadCategories = async (kind: GateKind | 'live'): Promise<RawCategory[]> => {
-    const result = await window.ipcRenderer.invoke(CATEGORY_CHANNEL[kind]).catch(() => null) as
-        { success?: boolean; data?: unknown } | null;
-    return result?.success ? asList<RawCategory>(result.data) : [];
-};
-
-const currentGateState = (): ContentGateState => {
-    const config = parentalService.getConfig();
-    return {
-        isKidsProfile: profileService.getActiveProfile()?.isKids === true,
-        parentalEnabled: config.enabled,
-        blockAdultCategories: config.blockAdultCategories,
-        sessionUnlocked: parentalService.isSessionUnlocked(),
-    };
-};
-
+/**
+ * O portão de filmes/séries vem da PEÇA COMUM (`carregarPortaoDoCatalogo`). Ela
+ * LANÇA quando o provedor não diz quais categorias são adultas; aqui isso vira
+ * "nada passa": a versão antiga engolia o erro, ficava com a lista de
+ * categorias vazia e liberava o catálogo inteiro justo quando o provedor
+ * falhava. Com o filtro desligado nada é consultado e tudo passa.
+ */
 interface CatalogGate {
     state: ContentGateState;
-    blockedCategoryIds: Set<string>;
-    hiddenNames: Set<string>;
-    cachedRatings: Map<string, string | null>;
+    kind: GateKind;
+    visivel: FiltroDoCatalogo;
 }
 
 const loadCatalogGate = async (kind: GateKind): Promise<CatalogGate> => {
     const state = currentGateState();
-    const gate: CatalogGate = { state, blockedCategoryIds: new Set(), hiddenNames: new Set(), cachedRatings: new Map() };
-    if (isContentGateOff(state)) return gate;
-    if (shouldBlockAdultCategories(state)) {
-        for (const cat of await loadCategories(kind)) {
-            if (isCategoryNameBlocked(cat.category_name || '')) gate.blockedCategoryIds.add(String(cat.category_id));
-        }
+    let visivel: FiltroDoCatalogo;
+    try {
+        visivel = await carregarPortaoDoCatalogo(state, [kind]);
+    } catch (error) {
+        console.warn('[WebRemoteBridge] portão do catálogo indisponível, lista fechada:', error);
+        visivel = () => false;
     }
-    if (state.isKidsProfile) {
-        gate.hiddenNames = new Set(await indexedDBCache.getHiddenItems(kind).catch(() => [] as string[]));
-    }
-    if (isParentalActive(state)) {
-        // Perfil infantil: o título liberado pelo responsável não é
-        // escondido pela classificação errada da TMDB (D115) — igual à TV.
-        const opcoes = { ignorarLiberados: state.isKidsProfile };
-        gate.cachedRatings = await (kind === 'series'
-            ? indexedDBCache.getAllCachedSeries(opcoes)
-            : indexedDBCache.getAllCachedMovies(opcoes)
-        ).catch(() => new Map<string, string | null>());
-    }
-    return gate;
+    return { state, kind, visivel };
 };
 
 const passesGate = (gate: CatalogGate, name: string, categoryIds: string[]): boolean =>
-    isItemVisibleUnderGate({
-        categoryIds,
-        name,
-        blockedCategoryIds: gate.blockedCategoryIds,
-        hiddenNames: gate.hiddenNames,
-        cachedRatings: gate.cachedRatings,
-        isRatingBlocked: rating => parentalService.isContentBlocked(rating),
-        state: gate.state,
-    });
+    gate.visivel({ name, categoryIds, kind: gate.kind });
 
 const seriesCategoryIds = (series: SeriesItem): string[] => toCategoryIds(series.category_id);
 
-/** Gate da TV ao vivo: blacklist do parental + whitelist do perfil infantil. */
-const loadLiveGate = async (): Promise<{ blockedCategoryIds: Set<string>; allowedCategoryIds: Set<string> | null }> => {
+/**
+ * Gate da TV ao vivo (categoria do parental/infantil + a marca 👶 por canal),
+ * pela peça comum. Categorias que não carregam = nenhum canal passa.
+ */
+interface LiveGate {
+    state: ContentGateState;
+    visivel: (canal: CanalDoPortao) => boolean;
+}
+
+const loadLiveGate = async (): Promise<LiveGate> => {
     const state = currentGateState();
-    if (isContentGateOff(state)) return { blockedCategoryIds: new Set(), allowedCategoryIds: null };
-    const blockedCategoryIds = new Set<string>();
-    const allowedCategoryIds = state.isKidsProfile ? new Set<string>() : null;
-    const blockAdult = shouldBlockAdultCategories(state);
-    for (const cat of await loadCategories('live')) {
-        const id = String(cat.category_id);
-        const name = cat.category_name || '';
-        if (blockAdult && isCategoryNameBlocked(name)) blockedCategoryIds.add(id);
-        if (allowedCategoryIds && isCategoryNameKidsAllowed(name)) allowedCategoryIds.add(id);
+    try {
+        const portao = await carregarPortaoDeCanais(state);
+        return { state, visivel: canal => isLiveChannelVisible(canal, portao) };
+    } catch (error) {
+        console.warn('[WebRemoteBridge] portão dos canais indisponível, lista fechada:', error);
+        return { state, visivel: () => false };
     }
-    return { blockedCategoryIds, allowedCategoryIds };
 };
 
 /* ------------------------------------------------------------------------ *
@@ -215,7 +180,7 @@ export function WebRemoteBridge() {
     // o espelho do `setTmdbApiKey` so dispara quando a chave muda, e quem ja
     // tem uma configurada nunca mudaria nada. Aqui e o lugar: este e o
     // componente que existe justamente pra servir o controle web.
-    useEffect(() => { espelharChaveTmdbNoMain(); }, []);
+    useEffect(() => { espelharChaveTmdbNoMain(); espelharPerfilNoMain(); }, []);
 
     // Last fetched movie list, so castMovie can look up the container.
     const moviesRef = useRef<Map<string, VodMovie>>(new Map());
@@ -292,16 +257,19 @@ export function WebRemoteBridge() {
             if (isContentGateOff(gate.state)) return true;
             const movie = moviesRef.current.get(movieId);
             if (!movie) return false;
-            return passesGate(gate, movie.name || '', toCategoryIds(movie.category_id));
+            if (!passesGate(gate, movie.name || '', toCategoryIds(movie.category_id))) return false;
+            // Visível não basta: um título que ninguém abriu ainda passa pela
+            // visibilidade. O clique consulta a classificação na hora (falha fecha).
+            return (await checarClique('movie', movie.name || '', gate.state)).pode;
         };
 
         const liveChannelAllowed = async (channelId: string): Promise<boolean> => {
             const liveGate = await loadLiveGate();
-            if (liveGate.blockedCategoryIds.size === 0 && liveGate.allowedCategoryIds === null) return true;
+            if (isContentGateOff(liveGate.state)) return true;
             // Lista guardada (D106/N154): checar um canal nao baixa nem varre o catalogo de novo.
             const found = acharPorId(await listaDaBusca<LiveChannel>('streams:get-live'), 'stream_id', channelId);
             if (!found) return false;
-            return isLiveCategoryVisible(String(found.category_id ?? ''), liveGate);
+            return liveGate.visivel({ streamId: String(found.stream_id), categoryId: String(found.category_id ?? '') });
         };
 
         const seriesAllowed = async (seriesId: string): Promise<boolean> => {
@@ -310,6 +278,16 @@ export function WebRemoteBridge() {
             const found = acharPorId(await listaDaBusca<SeriesItem>('streams:get-series'), 'series_id', seriesId);
             if (!found) return false; // fora do catálogo desta conta: nada a liberar
             return passesGate(gate, found.name || '', seriesCategoryIds(found));
+        };
+
+        // Tocar um episódio: além de a série estar visível, a checagem do
+        // clique (classificação na hora) vale para a SÉRIE do episódio.
+        const seriesClickAllowed = async (seriesId: string): Promise<boolean> => {
+            const gate = await loadCatalogGate('series');
+            if (isContentGateOff(gate.state)) return true;
+            const found = acharPorId(await listaDaBusca<SeriesItem>('streams:get-series'), 'series_id', seriesId);
+            if (!found || !passesGate(gate, found.name || '', seriesCategoryIds(found))) return false;
+            return (await checarClique('series', found.name || '', gate.state)).pode;
         };
 
         // 🔎 D106: a lista (ou o pedido em voo) de cada catálogo que a busca do
@@ -394,7 +372,7 @@ export function WebRemoteBridge() {
             const liveGate = await loadLiveGate();
             const matches = canais.itens.filter((c, i) =>
                 canais.nomes[i].includes(q)
-                && isLiveCategoryVisible(String(c.category_id ?? ''), liveGate));
+                && liveGate.visivel({ streamId: String(c.stream_id), categoryId: String(c.category_id ?? '') }));
             window.ipcRenderer.send('web-remote:live-results', {
                 items: matches.slice(0, 100).map(c => ({
                     id: String(c.stream_id), name: c.name, logo: c.stream_icon || '',
@@ -518,6 +496,8 @@ export function WebRemoteBridge() {
             for (const id of movieIds) {
                 const movie = moviesRef.current.get(id);
                 if (!movie || !passesGate(gate, movie.name || '', toCategoryIds(movie.category_id))) continue;
+                // Por item: a fila do celular não é porta de fuga do clique.
+                if (!(await checarClique('movie', movie.name || '', gate.state)).pode) continue;
                 const urlRes = await window.ipcRenderer.invoke('streams:get-vod-url', {
                     streamId: movie.stream_id,
                     container: movie.container_extension || 'mp4',
@@ -677,7 +657,7 @@ export function WebRemoteBridge() {
         const castEpisode = async (episodeId: string, target?: CastTarget) => {
             const ep = episodesRef.current.get(episodeId);
             if (!ep) { sendCastResult('error'); return; }
-            if (ep.seriesId && !(await seriesAllowed(ep.seriesId))) { sendCastResult('error'); return; }
+            if (ep.seriesId && !(await seriesClickAllowed(ep.seriesId))) { sendCastResult('error'); return; }
             const urlRes = await window.ipcRenderer.invoke('streams:get-series-url', {
                 streamId: ep.id, container: ep.container,
             }).catch(() => null) as { success: boolean; url?: string } | null;
@@ -714,9 +694,17 @@ export function WebRemoteBridge() {
             });
         };
 
+        // 🔒 As gravações guardam o que a criança não pode ver, e a página
+        // Downloads some do perfil infantil: o celular não lista, não apaga,
+        // não renomeia nem protege arquivo por aqui. Resposta de erro, nunca silêncio.
+        const gravacoesFechadas = () => profileService.getActiveProfile()?.isKids === true;
+        const recusarGravacao = (name: string) =>
+            window.ipcRenderer.send('web-remote:record-result', { status: 'error', name });
+
         // 🗑 on a finished file: resolve the name back to its safe absolute path
         // (dvr:delete-file only accepts paths inside the recordings folder).
         const deleteRecording = async (name: string) => {
+            if (gravacoesFechadas()) { recusarGravacao(name); return; }
             const filesRes = await window.ipcRenderer.invoke('dvr:list-files').catch(() => null) as
                 { success: boolean; files?: { name: string; path: string; recording: boolean }[] } | null;
             const file = (filesRes?.files ?? []).find(f => f.name === name && !f.recording);
@@ -746,11 +734,14 @@ export function WebRemoteBridge() {
         // the latest finished files and the pending EPG schedules, so the phone
         // sees the whole DVR (active → ready → scheduled).
         const pushRecordings = async () => {
-            const res = await window.ipcRenderer.invoke('dvr:active').catch(() => null) as
+            // Perfil infantil: nada é consultado e o celular recebe tudo vazio
+            // (um único send, o que o teste de contrato lê).
+            const fechado = gravacoesFechadas();
+            const res = fechado ? null : await window.ipcRenderer.invoke('dvr:active').catch(() => null) as
                 { success: boolean; recordings?: { id: string; channelName: string; seconds: number }[] } | null;
-            const filesRes = await window.ipcRenderer.invoke('dvr:list-files').catch(() => null) as
+            const filesRes = fechado ? null : await window.ipcRenderer.invoke('dvr:list-files').catch(() => null) as
                 { success: boolean; files?: { name: string; path: string; sizeBytes: number; recording: boolean }[] } | null;
-            const scheduled = scheduledRecordingService.list()
+            const scheduled = (fechado ? [] : scheduledRecordingService.list())
                 .slice()
                 .sort((a, b) => (Date.parse(a.startIso) || 0) - (Date.parse(b.startIso) || 0))
                 .slice(0, 10)
@@ -765,6 +756,7 @@ export function WebRemoteBridge() {
 
         // ✏️ Renomeia uma gravação pronta a pedido do celular (resolve name→path).
         const renameRecording = async (name: string, newName: string) => {
+            if (gravacoesFechadas()) { recusarGravacao(name); return; }
             const filesRes = await window.ipcRenderer.invoke('dvr:list-files').catch(() => null) as
                 { success: boolean; files?: { name: string; path: string; recording: boolean }[] } | null;
             const file = (filesRes?.files ?? []).find(f => f.name === name && !f.recording);
@@ -783,6 +775,7 @@ export function WebRemoteBridge() {
 
         // 🔐 Alterna a proteção contra exclusão (mesma flag do sweep do desktop).
         const toggleProtect = async (name: string) => {
+            if (gravacoesFechadas()) { recusarGravacao(name); return; }
             const filesRes = await window.ipcRenderer.invoke('dvr:list-files').catch(() => null) as
                 { success: boolean; files?: { name: string; path: string; recording: boolean }[] } | null;
             const file = (filesRes?.files ?? []).find(f => f.name === name && !f.recording);
@@ -972,6 +965,9 @@ export function WebRemoteBridge() {
                 void movieAllowed(movieId).then(allowed => {
                     const movie = allowed ? moviesRef.current.get(movieId) : undefined;
                     if (movie) queueService.add({ id: String(movie.stream_id), name: movie.name, cover: movie.stream_icon });
+                    // Recusado pelo portão: o celular recebe o erro (o ✓ do botão já
+                    // acendeu; o aviso corrige) em vez de silêncio.
+                    else if (!allowed) window.ipcRenderer.send('web-remote:cast-result', { status: 'error', deviceName: '' });
                 });
             }
             else if (action === 'castMovieQueue') void castMovieQueue(Array.isArray(arg) ? (arg as string[]) : [], asTarget(target));

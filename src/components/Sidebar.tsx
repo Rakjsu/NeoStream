@@ -103,7 +103,8 @@ export function Sidebar() {
         { icon: Download, label: t('nav', 'downloads'), path: '/dashboard/downloads', emoji: '📥', gradient: 'linear-gradient(135deg, #06b6d4, #0891b2)' },
         { icon: History, label: t('nav', 'history'), path: '/dashboard/history', emoji: '🕘', gradient: 'linear-gradient(135deg, #14b8a6, #0d9488)' },
         { icon: Settings, label: t('nav', 'settings'), path: '/dashboard/settings', emoji: '⚙️', gradient: 'linear-gradient(135deg, #6b7280, #4b5563)' },
-    ];
+        // 🔒 Perfil infantil não tem Downloads (a rota também redireciona).
+    ].filter(item => !(activeProfile?.isKids && item.path === '/dashboard/downloads'));
 
     // 🚪 Sair da conta solta a SESSÃO — não esquece o usuário. Era
     // `localStorage.clear()`: levava junto perfis, favoritos, progresso,
@@ -267,7 +268,8 @@ export function Sidebar() {
                             navigate(pedirAberturaDeFicha('series', seriesId));
                         }}
                         onNavigateToDownloads={() => {
-                            navigate('/dashboard/downloads');
+                            // Perfil infantil não tem a página: o clique não leva a lugar nenhum.
+                            if (!activeProfile?.isKids) navigate('/dashboard/downloads');
                         }}
                         onNavigateToGuide={() => {
                             navigate('/dashboard/guide');
