@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { recordingFilename, buildRecordingArgs, parseFfmpegTime, formatRecDuration, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_MS } from './dvrProtocol'
+import { recordingFilename, buildRecordingArgs, parseFfmpegTime, formatRecDuration, buildMp4RemuxArgs, buildThumbnailArgs, mp4PathFor, renameTargetName, isSameRecordingFile, uniqueRecordingFile, isRecordingStalled, RECORDING_STALL_MS, isHttpStreamUrl, buildClipArgs } from './dvrProtocol'
 
 describe('recordingFilename', () => {
     it('keeps the channel name and stamps date/time', () => {
@@ -132,5 +132,25 @@ describe('uniqueRecordingFile', () => {
     it('acrescenta (2), (3) antes da extensão', () => {
         const taken = new Set(['/r/a.ts', '/r/a (2).ts'])
         expect(uniqueRecordingFile('/r/a.ts', c => taken.has(c))).toBe('/r/a (3).ts')
+    })
+})
+
+describe('só http/https na entrada do ffmpeg (#N066)', () => {
+    it('isHttpStreamUrl aceita http/https e recusa o resto', () => {
+        expect(isHttpStreamUrl('http://h/1.m3u8')).toBe(true)
+        expect(isHttpStreamUrl('HTTPS://h/1.ts')).toBe(true)
+        for (const u of ['file:///C:/x', 'concat:a|b', 'rtmp://h/a', 'udp://1.2.3.4:1', 'C:\\x.ts', '', undefined, 5]) {
+            expect(isHttpStreamUrl(u)).toBe(false)
+        }
+    })
+
+    it('gravação e clipe põem o whitelist ANTES do -i', () => {
+        for (const args of [buildRecordingArgs('http://h/1', 'o.ts'), buildClipArgs('http://h/1', 1, 5, 'o.mp4')]) {
+            const w = args.indexOf('-protocol_whitelist')
+            expect(w).toBeGreaterThan(-1)
+            expect(w).toBeLessThan(args.indexOf('-i'))
+            expect(args[w + 1]).not.toMatch(/file|concat|subfile|data/)
+            expect(args[w + 1]).toContain('https')
+        }
     })
 })

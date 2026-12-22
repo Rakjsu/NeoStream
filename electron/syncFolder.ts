@@ -17,6 +17,7 @@ import fsp from 'node:fs/promises'
 import Store from 'electron-store'
 import log from './logger'
 import { getErrorMessage } from './errorMessage'
+import { writeFileAtomic } from './atomicWrite'
 
 interface SyncFolderConfig {
     enabled: boolean
@@ -79,6 +80,12 @@ async function readRemoteFiles(config: SyncFolderConfig): Promise<RemoteSyncFile
         if (!machineId || machineId === config.machineId) continue
         try {
             const json = await fsp.readFile(path.join(config.dirPath, name), 'utf-8')
+            try {
+                JSON.parse(json)
+            } catch {
+                log.warn('[Sync] JSON inválido (ainda sendo gravado?) em', name, '— ignorado neste ciclo')
+                continue
+            }
             files.push({ machineId, json })
         } catch (error) {
             log.warn('[Sync] read failed for', name, error)
@@ -91,6 +98,9 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
     const startCycle = () => {
         const config = getConfig()
         if (!config.enabled || !config.dirPath) return
+        // O watcher morre no erro (pasta de rede desconectada, OneDrive reiniciou)
+        // e nada o religava: cada ciclo confere e arma de novo se preciso.
+        if (watcher === null) startWatcher()
         const win = getWin()
         if (!win || win.isDestroyed()) return
         void readRemoteFiles(config)
@@ -181,7 +191,8 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
             if (!config.enabled || !config.dirPath) return { success: false, error: 'sync disabled' }
             await fsp.mkdir(config.dirPath, { recursive: true })
             const filePath = path.join(config.dirPath, `${FILE_PREFIX}${config.machineId}.json`)
-            await fsp.writeFile(filePath, json, 'utf-8')
+            // Atômico: outra máquina pode ler a qualquer instante e não pode pegar JSON pela metade.
+            await writeFileAtomic(filePath, json)
             const next = setConfig({ lastSyncAt: Date.now() })
             log.info('[Sync] saved', filePath)
             return { success: true, path: filePath, config: next }
@@ -193,7 +204,7 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
 
     setTimeout(() => {
         startCycle()
-        startWatcher()
+        if (watcher === null) startWatcher()
     }, BOOT_DELAY_MS)
     setInterval(startCycle, CYCLE_EVERY_MS)
 

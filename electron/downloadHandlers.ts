@@ -21,6 +21,7 @@ import { COVER_MAX_BYTES } from './httpLimits';
 // em cache tem de sair na mesma grafia que a página de Downloads monta.
 import { urlDeArquivoLocal } from '../src/utils/urlDeArquivoLocal';
 import { PROVIDER_USER_AGENT } from './httpHeaders';
+import { criarLimitadorDeProgresso } from './progressThrottle';
 
 interface ActiveDownload {
     id: string;
@@ -437,8 +438,12 @@ function singleDownload(id: string, url: string, filePath: string): Promise<{ su
             response.on('aborted', () => cortou(new Error('Conexão interrompida pelo servidor')));
             response.on('error', cortou);
 
+            // No máximo 1 aviso a cada 500 ms (igual ao caminho paralelo): sem
+            // isto cada pedaço de poucos KB era um IPC + atualização da barra.
+            const deveAvisar = criarLimitadorDeProgresso();
             response.on('data', (chunk) => {
                 downloadedBytes += chunk.length;
+                if (!deveAvisar()) return;
                 // If we don't know total size, show bytes downloaded and estimate based on typical file sizes
                 // For video files, estimate ~500MB average, show real progress if known
                 const estimatedTotal = totalBytes > 0 ? totalBytes : 500 * 1024 * 1024; // 500MB estimate
@@ -453,6 +458,11 @@ function singleDownload(id: string, url: string, filePath: string): Promise<{ su
 
             writeStream.on('finish', () => {
                 soltarEntrada();
+                // O limitador pode ter engolido os últimos pedaços: manda o valor
+                // final pra barra não parar em 87%.
+                BrowserWindow.getAllWindows().forEach(win => {
+                    win.webContents.send('download:progress', { id, progress: 100, downloadedBytes, totalBytes: totalBytes || downloadedBytes });
+                });
                 resolve({ success: true, filePath, size: totalBytes });
             });
 
