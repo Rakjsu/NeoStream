@@ -229,7 +229,7 @@ export function Series() {
     // só muda por troca de perfil ou ajuste — o que remonta esta página. Nas
     // deps ele reagendaria a abertura a cada render; mesmo recurso que o filtro
     // da grade usa.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isItemVisible é recriado a cada render; nas deps reagendaria a abertura (a página remonta ao trocar de perfil)
     }, [pendingOpenId, series]);
 
     // Listen for mini player expand event to reopen full player
@@ -377,7 +377,7 @@ export function Series() {
         });
     // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
     // depois da lista: entram nas deps pra grade refiltrar quando chegam.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o gate de perfil/parental remonta a página; o resto não precisa de dep
     }, [sortedSeries, searchQuery, selectedCategory, hideWatched, watchedSeriesIds, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
 
     // Windowed rendering (same mechanism as VOD): spacer rows keep the

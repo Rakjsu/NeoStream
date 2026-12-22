@@ -193,7 +193,7 @@ export function VOD() {
     // só muda por troca de perfil ou ajuste — o que remonta esta página. Nas
     // deps ele reagendaria a abertura a cada render; é o mesmo motivo (e o
     // mesmo recurso) do filtro da grade logo abaixo.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isItemVisible é recriado a cada render; nas deps reagendaria a abertura (a página remonta ao trocar de perfil)
     }, [pendingOpenId, streams]);
 
     // Listen for mini player expand event to reopen full player
@@ -377,7 +377,7 @@ export function VOD() {
     // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
     // depois da lista: entram nas deps pra grade refiltrar quando chegam. Trocar de
     // perfil/parental remonta a página, então o resto do gate não precisa de dep.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o gate de perfil/parental remonta a página; o resto não precisa de dep
     }, [sortedStreams, searchQuery, selectedCategory, hideWatched, watchedIds, traktWatchedTitles, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
 
     // Windowed rendering: only ~3 screens of cards stay mounted while the

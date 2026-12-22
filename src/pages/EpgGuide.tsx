@@ -332,7 +332,7 @@ export function EpgGuide() {
         return () => { cancelled = true; };
         // epgByChannel intentionally omitted: it is only written here, and
         // including it would re-run the loop on every fetch resolution.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- epgByChannel só é escrito aqui; nas deps repetiria o laço a cada resposta
     }, [renderedStreams, publishEpg]);
 
     // Rolagem: só a LINHA do topo vira estado — dentro da mesma linha a janela

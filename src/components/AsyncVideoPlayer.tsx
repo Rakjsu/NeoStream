@@ -189,7 +189,7 @@ function AsyncVideoPlayer<TMovie extends MediaItem, TVersion extends MediaItem =
         // parent re-creates buildStreamUrl or when streamUrl is set — those
         // caused the effect to churn (cancel + restart the load) on every
         // parent render. buildStreamUrl is intentionally omitted.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- recarrega só quando o conteúdo muda; buildStreamUrl é recriado a cada render do pai
     }, [movie, currentEpisode, seriesId, seasonNumber, episodeNumber, retryToken]);
 
     const resumeTime = useMemo(() => {
