@@ -247,7 +247,6 @@ describe('"Baixar temporada" e "Apenas episodio" da ficha (D190)', () => {
         await act(async () => {
             root.render(
                 <ContentDetailModal
-                    isOpen
                     onClose={() => { }}
                     contentId={serie === SERIE ? '7' : '8'}
                     contentType="series"

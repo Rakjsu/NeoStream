@@ -97,7 +97,6 @@ vi.mock('../components/AsyncVideoPlayer', () => ({
 }));
 
 vi.mock('../components/HoverPreviewCard', () => ({ HoverPreviewCard: () => null }));
-vi.mock('../components/hoverPreviewActions', () => ({ closeAllPreviews: () => { } }));
 vi.mock('../components/CategoryMenu', () => ({ CategoryMenu: () => null }));
 vi.mock('../components/AnimatedSearchBar', () => ({ AnimatedSearchBar: () => null }));
 vi.mock('../components/CatalogFilters', () => ({ CatalogFilters: () => null }));

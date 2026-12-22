@@ -1358,12 +1358,5 @@
     "addChannel": "Adicionar canal",
     "searchChannel": "Buscar canal...",
     "channelUnavailable": "Canal indisponível"
-  },
-  "continueWatchingRow": {
-    "title": "Continue Assistindo",
-    "subtitle": "Retome de onde parou",
-    "watched": "assistido",
-    "allSeries": "TODAS AS SÉRIES",
-    "resume": "Continuar Assistindo"
   }
 }

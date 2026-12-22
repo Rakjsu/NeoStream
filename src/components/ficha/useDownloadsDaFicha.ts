@@ -24,7 +24,6 @@ const chaveDoEpisodio = (serie: string, temporada: number, episodio: number) =>
 const INTERVALO_DA_TEMPORADA_MS = 2000;
 
 interface Parametros {
-    isOpen: boolean;
     contentId: string;
     contentType: 'series' | 'movie';
     contentData: DadosDoConteudo;
@@ -34,7 +33,7 @@ interface Parametros {
 }
 
 /** Botão "Baixar" do filme, seletor de episódios e "Baixar temporada" da ficha. */
-export function useDownloadsDaFicha({ isOpen, contentId, contentType, contentData, tmdbData, seriesInfo, avisar }: Parametros) {
+export function useDownloadsDaFicha({ contentId, contentType, contentData, tmdbData, seriesInfo, avisar }: Parametros) {
     const { t } = useLanguage();
     const [downloadStatus, setDownloadStatus] = useState<EstadoDoBotaoBaixar>('idle');
     const [downloadProgress, setDownloadProgress] = useState(0);
@@ -48,7 +47,6 @@ export function useDownloadsDaFicha({ isOpen, contentId, contentType, contentDat
     // Estado inicial do botão "Baixar". `isMovieInQueue` também é verdade
     // para pendente/pausado/baixando — só `isDownloaded` vira "Baixado" (D188).
     useEffect(() => {
-        if (!isOpen) return;
         const status: EstadoDoBotaoBaixar = contentType !== 'movie'
             ? 'idle'
             : downloadService.isDownloaded(contentData.name, 'movie')
@@ -61,7 +59,7 @@ export function useDownloadsDaFicha({ isOpen, contentId, contentType, contentDat
         return () => {
             [...soltaresDoDownloadRef.current].forEach(soltar => soltar());
         };
-    }, [isOpen, contentData.name, contentType]);
+    }, [contentData.name, contentType]);
 
     /**
      * 📥 Acompanha no botão "Baixar" o download de filme que ele acabou de

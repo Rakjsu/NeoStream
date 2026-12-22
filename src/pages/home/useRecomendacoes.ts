@@ -25,7 +25,7 @@ export function useRecomendacoes(allMovies: MovieData[], allSeries: SeriesData[]
         return () => { cancelled = true; };
     // This intentionally depends on list sizes only to avoid rebuilding recommendations
     // every time array identities change during the Home page refresh cycle.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- depende só do tamanho das listas, para não remontar as recomendações a cada troca de identidade do array
     }, [allSeries.length, allMovies.length]);
 
     return [recommendationGroups, setRecommendationGroups] as const;

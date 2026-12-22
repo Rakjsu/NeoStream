@@ -153,7 +153,6 @@ describe('textos da ficha de série saem no idioma do app', () => {
         await act(async () => {
             root.render(
                 <ContentDetailModal
-                    isOpen
                     onClose={() => { }}
                     contentId="7"
                     contentType="series"

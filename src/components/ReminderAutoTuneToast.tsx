@@ -53,7 +53,7 @@ export function ReminderAutoTuneToast() {
         );
         // Só quando um lembrete NOVO chega: o contador muda a cada segundo e
         // repetir o anúncio a cada tique deixaria o leitor tagarelando.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- anuncia só quando chega lembrete novo; o contador mudaria a cada segundo
     }, [pending]);
 
     const tune = (target: PendingTune) => {
@@ -69,7 +69,7 @@ export function ReminderAutoTuneToast() {
     useEffect(() => {
         if (!pending || secondsLeft > 0) return;
         queueMicrotask(() => tune(pending));
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- `tune` é recriado a cada render; só importa quando o contador zera
     }, [secondsLeft, pending]);
 
     if (!pending) return null;

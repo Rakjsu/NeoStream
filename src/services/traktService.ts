@@ -387,11 +387,6 @@ export async function fetchTraktProfile(): Promise<string> {
     }
 }
 
-/** Só pra testes. */
-export function resetTraktCache(): void {
-    idsCache.clear();
-}
-
 /** ⭐ Watchlist do Trakt (títulos) — pro cruzamento com o catálogo por nome. */
 export async function fetchTraktWatchlist(): Promise<{ kind: 'movie' | 'series'; title: string }[]> {
     const token = getToken();

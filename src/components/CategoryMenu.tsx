@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import type { Category } from '../types/streams';
 import { parentalService } from '../services/parentalService';
 import { useLanguage } from '../services/languageService';
 import netflixLogo from '../assets/logos/netflix.png';
@@ -27,12 +28,6 @@ interface CategoryMenuProps {
     selectedCategory: string | null;
     type?: 'vod' | 'series' | 'live'; // Type of content
     isKidsProfile?: boolean; // Whether current profile is a Kids profile
-}
-
-interface Category {
-    category_id: string;
-    category_name: string;
-    parent_id: number;
 }
 
 export function CategoryMenu({ onSelectCategory, selectedCategory, type = 'series', isKidsProfile = false }: CategoryMenuProps) {

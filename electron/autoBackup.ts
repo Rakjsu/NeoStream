@@ -52,8 +52,8 @@ function setConfig(partial: Partial<AutoBackupConfig>): AutoBackupConfig {
     return next
 }
 
-/** Pure-ish: is a backup due? (exported for tests via protocol split not needed — trivial) */
-export function isBackupDue(config: AutoBackupConfig, nowMs: number): boolean {
+/** Pure-ish: is a backup due? */
+function isBackupDue(config: AutoBackupConfig, nowMs: number): boolean {
     if (!config.enabled || !config.dirPath) return false
     return nowMs - config.lastBackupAt >= config.intervalDays * 24 * 3600_000
 }

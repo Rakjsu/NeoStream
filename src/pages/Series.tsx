@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
+import type { Series } from '../types/streams';
+import { TelaDeErroDoCatalogo } from '../components/TelaDeErroDoCatalogo';
+import { KidsBlockToast } from '../components/KidsBlockToast';
 import { LIMIAR_EPISODIO_VISTO, MINIMO_PARA_RETOMAR } from '../hooks/usePlayFlow';
 import { SortSelect } from '../components/SortSelect';
 import { CatalogFilters } from '../components/CatalogFilters';
@@ -21,7 +24,6 @@ import { useContentFiltering } from '../hooks/useContentFiltering';
 import { useWindowedGrid } from '../hooks/useWindowedGrid';
 import { useResetOnFilterChange } from '../hooks/useResetOnFilterChange';
 import { HoverPreviewCard } from '../components/HoverPreviewCard';
-import { closeAllPreviews } from '../components/hoverPreviewActions';
 import { textoDoErroDeLista } from '../services/xtreamLoginError';
 import { useLanguage } from '../services/languageService';
 import { isRecentlyAdded } from '../services/catalogNew';
@@ -32,27 +34,6 @@ import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
 import { usePersistedState } from '../hooks/usePersistedState';
 import { categoriaLembradaExiste, chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
-interface Series {
-    num: number;
-    name: string;
-    series_id: number;
-    stream_icon: string;
-    cover: string;
-    plot: string;
-    cast: string;
-    director: string;
-    genre: string;
-    release_date: string;
-    last_modified: string;
-    rating: string;
-    rating_5based: number;
-    backdrop_path: string[];
-    youtube_trailer: string;
-    episode_run_time: string;
-    category_id: string | string[];
-    tmdb_id: string;
-}
-
 // Formato do `series:get-info` que a página guarda para o player (URL do
 // episódio, próximo/anterior, título). Morava no antigo `SeriesDetailPanel`,
 // que saiu da tela no #D047; a ficha declara o mesmo formato por conta própria.
@@ -168,11 +149,6 @@ export function Series() {
         if (!categoriaLembradaExiste(selectedCategory, series)) setSelectedCategory('');
     }, [loading, series, selectedCategory, setSelectedCategory]);
 
-    // Close any open previews when this page mounts
-    useEffect(() => {
-        closeAllPreviews();
-    }, []);
-
     // Reset on filter change: busca/categoria fecham a ficha e voltam ao topo;
     // o recálculo da grade (resize, os 200 ms) só reajusta o visibleCount.
     // Fica ANTES do efeito do pendingOpenId (ver o hook).
@@ -233,7 +209,7 @@ export function Series() {
     // só muda por troca de perfil ou ajuste — o que remonta esta página. Nas
     // deps ele reagendaria a abertura a cada render; mesmo recurso que o filtro
     // da grade usa.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- isItemVisible é recriado a cada render; nas deps reagendaria a abertura (a página remonta ao trocar de perfil)
     }, [pendingOpenId, series]);
 
     // Listen for mini player expand event to reopen full player
@@ -381,7 +357,7 @@ export function Series() {
         });
     // hiddenItems/blockedCategoryIds/cachedRatings chegam assíncronos (IndexedDB/IPC)
     // depois da lista: entram nas deps pra grade refiltrar quando chegam.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o gate de perfil/parental remonta a página; o resto não precisa de dep
     }, [sortedSeries, searchQuery, selectedCategory, hideWatched, watchedSeriesIds, hiddenItems, blockedCategoryIds, categoriesFailed, cachedRatings, isKidsProfile]);
 
     // Windowed rendering (same mechanism as VOD): spacer rows keep the
@@ -523,59 +499,14 @@ export function Series() {
 
     // Error State
     if (error) return (
-        <div style={{
-            minHeight: '100vh',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: '40px 20px',
-            background: 'linear-gradient(135deg, #0a0a0f 0%, #0d0d15 50%, #0a0f1a 100%)',
-            position: 'relative',
-            overflow: 'hidden'
-        }}>
-            <div style={{
-                position: 'absolute',
-                width: '400px',
-                height: '400px',
-                borderRadius: '50%',
-                background: 'radial-gradient(circle, rgba(239, 68, 68, 0.2) 0%, transparent 70%)',
-                filter: 'blur(80px)',
-                top: '50%',
-                left: '50%',
-                transform: 'translate(-50%, -50%)'
-            }} />
-            <div style={{ position: 'relative', zIndex: 1, textAlign: 'center', maxWidth: '400px' }}>
-                <div style={{
-                    width: '80px', height: '80px',
-                    background: 'linear-gradient(135deg, rgba(239, 68, 68, 0.2) 0%, rgba(239, 68, 68, 0.1) 100%)',
-                    borderRadius: '20px',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    margin: '0 auto 24px',
-                    border: '1px solid rgba(239, 68, 68, 0.3)'
-                }}>
-                    <span style={{ fontSize: '36px' }}>📺</span>
-                </div>
-                <h2 style={{ fontSize: '24px', fontWeight: 600, color: 'white', margin: '0 0 8px 0' }}>
-                    {t('login', 'loadSeriesError')}
-                </h2>
-                <p style={{ fontSize: '14px', color: 'rgba(255,255,255,0.5)', margin: '0 0 8px 0' }}>
-                    {t('login', 'connectionErrorDetails')}
-                </p>
-                <p style={{
-                    fontSize: '13px', color: '#f87171', margin: '0 0 32px 0',
-                    padding: '12px 16px', background: 'rgba(239, 68, 68, 0.1)',
-                    borderRadius: '8px', border: '1px solid rgba(239, 68, 68, 0.2)'
-                }}>{textoDoErroDeLista(error, t)}</p>
-                <button onClick={fetchSeries} style={{
-                    display: 'inline-flex', alignItems: 'center', gap: '8px',
-                    padding: '14px 28px', background: 'linear-gradient(135deg, #ef4444 0%, #dc2626 100%)',
-                    border: 'none', borderRadius: '12px', color: 'white', fontSize: '15px', fontWeight: 600,
-                    cursor: 'pointer', boxShadow: '0 8px 32px rgba(239, 68, 68, 0.3)'
-                }}>
-                    <span>🔄</span> {t('profile', 'tryAgain')}
-                </button>
-            </div>
-        </div>
+        <TelaDeErroDoCatalogo
+            icone="📺"
+            titulo={t('login', 'loadSeriesError')}
+            detalhe={t('login', 'connectionErrorDetails')}
+            mensagem={textoDoErroDeLista(error, t)}
+            textoDoBotao={t('profile', 'tryAgain')}
+            aoTentarDeNovo={fetchSeries}
+        />
     );
 
     const backdropUrl = selectedSeries ? (
@@ -755,12 +686,7 @@ export function Series() {
             </div>
 
             {/* Kids Block Message Toast */}
-            {blockMessage && (
-                <div className="kids-block-toast">
-                    <span className="toast-icon">🔒</span>
-                    <span className="toast-message">{blockMessage}</span>
-                </div>
-            )}
+            {blockMessage && <KidsBlockToast message={blockMessage} />}
 
             {/* Video Player */}
             {playingSeries && (
@@ -851,7 +777,6 @@ export function Series() {
             {/* Content Detail Modal */}
             {selectedSeries && (
                 <ContentDetailModal
-                    isOpen={!!selectedSeries}
                     onClose={() => { setSelectedSeries(null); setTagsTick(tick => tick + 1); }}
                     contentId={String(selectedSeries.series_id)}
                     contentType="series"
@@ -1032,50 +957,5 @@ const seriesStyles = `
 @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
-}
-
-/* Kids Block Toast */
-.kids-block-toast {
-    position: fixed;
-    bottom: 30px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: linear-gradient(135deg, rgba(239, 68, 68, 0.95) 0%, rgba(185, 28, 28, 0.95) 100%);
-    color: white;
-    padding: 16px 32px;
-    border-radius: 16px;
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    font-weight: 600;
-    box-shadow: 0 8px 32px rgba(239, 68, 68, 0.4);
-    z-index: 10000;
-    animation: toastSlideUp 0.3s ease, toastFadeOut 0.5s ease 2.5s forwards;
-}
-
-.kids-block-toast .toast-icon {
-    font-size: 24px;
-}
-
-.kids-block-toast .toast-message {
-    font-size: 15px;
-}
-
-@keyframes toastSlideUp {
-    from {
-        opacity: 0;
-        transform: translateX(-50%) translateY(20px);
-    }
-    to {
-        opacity: 1;
-        transform: translateX(-50%) translateY(0);
-    }
-}
-
-@keyframes toastFadeOut {
-    to {
-        opacity: 0;
-        transform: translateX(-50%) translateY(20px);
-    }
 }
 `;

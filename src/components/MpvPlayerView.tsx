@@ -326,7 +326,7 @@ export function MpvPlayerView({
             }
         };
         // Intentionally mount-only: one view instance == one mpv launch.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
+        // eslint-disable-next-line react-hooks/exhaustive-deps -- só na montagem: uma instância da tela = uma abertura do mpv
     }, []);
 
     // Estatisticas: o mpv e um player como o interno, e sem esta sessao quem
