@@ -96,7 +96,7 @@ export function ShortcutsOverlay() {
         {
             title: t('shortcuts', 'groupPlayer'),
             rows: [
-                { keys: ['Espaço', L('togglePlay')], label: t('shortcuts', 'playPause'), action: 'togglePlay' },
+                { keys: [t('shortcuts', 'space'), L('togglePlay')], label: t('shortcuts', 'playPause'), action: 'togglePlay' },
                 { keys: ['←', L('seekBack')], label: t('shortcuts', 'seekBack'), action: 'seekBack' },
                 { keys: ['→', L('seekForward')], label: t('shortcuts', 'seekForward'), action: 'seekForward' },
                 { keys: ['Shift', '←/→'], label: t('shortcuts', 'seek30') },
@@ -124,7 +124,7 @@ export function ShortcutsOverlay() {
             title: t('shortcuts', 'groupPip'),
             rows: [
                 { keys: ['F9'], label: t('shortcuts', 'clickThrough') },
-                { keys: ['Espaço'], label: t('shortcuts', 'playPause') },
+                { keys: [t('shortcuts', 'space')], label: t('shortcuts', 'playPause') },
                 { keys: ['M'], label: t('shortcuts', 'mute') }
             ]
         }

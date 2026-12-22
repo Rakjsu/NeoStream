@@ -330,6 +330,7 @@
     "importMobileWrongPassword": "Senha incorreta — ou o arquivo está danificado"
   },
   "updates": {
+    "availableBadge": "Atualização disponível: v{version}",
     "title": "Atualizações Automáticas",
     "description": "Mantenha seu aplicativo sempre atualizado",
     "checkFrequency": "Verificar atualizações",
@@ -1192,6 +1193,7 @@
     "note": "Os filtros de perfil infantil e controle parental continuam valendo por cima destas opções."
   },
   "shortcuts": {
+    "space": "Espaço",
     "seekBack": "Voltar 10s",
     "seekForward": "Avançar 10s",
     "customize": "Clique numa tecla destacada e pressione a nova pra personalizar",

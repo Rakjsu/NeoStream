@@ -461,6 +461,7 @@
     "importMobileWrongPassword": "Contraseña incorrecta — o el archivo está dañado"
   },
   "updates": {
+    "availableBadge": "Actualización disponible: v{version}",
     "title": "Actualizaciones Automáticas",
     "description": "Mantén tu aplicación siempre actualizada",
     "checkFrequency": "Verificar actualizaciones",
@@ -1192,6 +1193,7 @@
     "note": "Los filtros de perfil infantil y control parental siguen aplicándose sobre estas opciones."
   },
   "shortcuts": {
+    "space": "Espacio",
     "seekBack": "Retroceder 10s",
     "seekForward": "Avanzar 10s",
     "customize": "Haz clic en una tecla resaltada y pulsa la nueva para personalizar",

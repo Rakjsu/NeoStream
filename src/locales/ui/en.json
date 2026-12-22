@@ -461,6 +461,7 @@
     "disclaimer": "NeoStream does not provide content. Use your own IPTV subscription."
   },
   "updates": {
+    "availableBadge": "Update available: v{version}",
     "title": "Automatic Updates",
     "description": "Keep your app always up to date",
     "checkFrequency": "Check for updates",
@@ -1192,6 +1193,7 @@
     "note": "Kids profile and parental control filters still apply on top of these options."
   },
   "shortcuts": {
+    "space": "Space",
     "seekBack": "Back 10s",
     "seekForward": "Forward 10s",
     "customize": "Click a highlighted key and press a new one to customize",

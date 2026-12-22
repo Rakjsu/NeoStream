@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { updateService } from '../services/updateService';
+import { useLanguage } from '../services/languageService';
 import type { UpdateInfo } from '../types/update';
 
 interface UpdateNotificationBadgeProps {
@@ -7,6 +8,7 @@ interface UpdateNotificationBadgeProps {
 }
 
 export function UpdateNotificationBadge({ onClick }: UpdateNotificationBadgeProps) {
+    const { t } = useLanguage();
     const [updateAvailable, setUpdateAvailable] = useState(false);
     const [updateInfo, setUpdateInfo] = useState<UpdateInfo | null>(null);
 
@@ -47,7 +49,7 @@ export function UpdateNotificationBadge({ onClick }: UpdateNotificationBadgeProp
                     justifyContent: 'center',
                     transition: 'all 0.3s ease'
                 }}
-                title={`Atualização disponível: v${updateInfo?.version}`}
+                title={t('updates', 'availableBadge').replace('{version}', updateInfo?.version ?? '')}
             >
                 {/* Download icon with pulsing animation */}
                 <svg
