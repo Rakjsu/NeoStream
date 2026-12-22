@@ -75,6 +75,11 @@ describe('airplay:cast', () => {
         expect(h.state.pedidos).toHaveLength(0)
     })
 
+    it('aceita espaco no caminho (nao injeta campo e ja funcionava)', async () => {
+        const r = await invocar('airplay:cast', { deviceId: TV1, url: 'http://a.tv/meu filme.mp4', title: 'x' }) as { success: boolean }
+        expect(r.success).toBe(true)
+    })
+
     it('segundo cast para outra TV manda /stop curto na anterior e revoga os tokens dela', async () => {
         await invocar('airplay:cast', { deviceId: TV1, url: 'http://a.tv/1.mp4', title: 'a' })
         expect(await invocar('airplay:cast', { deviceId: TV2, url: 'http://a.tv/2.mp4', title: 'b' })).toEqual({ success: true })

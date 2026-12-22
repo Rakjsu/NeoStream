@@ -34,13 +34,13 @@ const AIRPLAY_PREVIOUS_STOP_TIMEOUT_MS = 1500;
 /**
  * A URL vai CRUA dentro do corpo `text/parameters` (uma linha por campo): um
  * CR/LF nela injetaria campos do protocolo. So http/https, sem caracteres de
- * controle ou espaco. Confere a string original (new URL() engole quebras).
+ * controle (espaco no caminho segue valido). Confere a string original (new URL() engole quebras).
  */
 export function isSafeAirplayUrl(url: unknown): url is string {
     if (typeof url !== 'string' || url.length === 0 || url.length > 4096) return false;
     for (let i = 0; i < url.length; i++) {
         const code = url.charCodeAt(i);
-        if (code <= 0x20 || code === 0x7f) return false;
+        if (code < 0x20 || code === 0x7f) return false;
     }
     try {
         const parsed = new URL(url);

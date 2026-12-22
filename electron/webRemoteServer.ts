@@ -807,14 +807,15 @@ let remoteAccent = (store.get('webRemoteAccent') as RemoteAccent | undefined) ||
 // do renderer. Some quando o app fecha, e o renderer reenvia no próximo boot.
 let tmdbKeyEspelhada: string | null = null
 
+// Ids dos intervalos do setup (limpos no teardown).
+let statusIntervalId: ReturnType<typeof setInterval> | null = null
+let heartbeatIntervalId: ReturnType<typeof setInterval> | null = null
+
 /**
  * Janela principal registrada pelo main. Antes cada comando do celular pegava
  * a primeira janela viva, que pode ser o PiP ou outra janela. Sem registro (testes),
  * cai na primeira janela viva.
  */
-let statusIntervalId: ReturnType<typeof setInterval> | null = null
-let heartbeatIntervalId: ReturnType<typeof setInterval> | null = null
-
 let getRegisteredWindow: (() => BrowserWindow | null) | null = null
 
 function getMainWindow(): BrowserWindow | undefined {
