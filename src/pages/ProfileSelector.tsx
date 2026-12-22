@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState } from 'react';
 import { profileService } from '../services/profileService';
 import { textoErroPin, escopoPinPerfil } from '../services/pinTentativas';
 import type { Profile } from '../types/profile';
@@ -12,8 +12,17 @@ interface ProfileSelectorProps {
     onProfileSelected: () => void;
 }
 
+/**
+ * Perfis que viram cartao. O convidado transitorio nunca e cartao (um que
+ * sobrou gravado, com o app fechado no meio da sessao, tambem nao): a carga
+ * inicial e as recargas usam esta mesma funcao.
+ */
+function lerPerfisDosCartoes(): Profile[] {
+    return profileService.getAllProfiles().filter(p => !p.isGuest);
+}
+
 export function ProfileSelector({ onProfileSelected }: ProfileSelectorProps) {
-    const [profiles, setProfiles] = useState<Profile[]>([]);
+    const [profiles, setProfiles] = useState<Profile[]>(lerPerfisDosCartoes);
     const [showPinModal, setShowPinModal] = useState(false);
     const [selectedProfileForPin, setSelectedProfileForPin] = useState<Profile | null>(null);
     const [pinInput, setPinInput] = useState('');
@@ -28,34 +37,13 @@ export function ProfileSelector({ onProfileSelected }: ProfileSelectorProps) {
     // abertura anterior faria o PIN certo executar a ação errada.
     const [pinPara, setPinPara] = useState<'entrar' | 'apagar' | 'editar'>('entrar');
     const [edicaoPendente, setEdicaoPendente] = useState<{ profile: Profile; name: string; avatar: string } | null>(null);
-    const [isLoading, setIsLoading] = useState(true);
     // Aviso in-app das recusas desta tela (limite de perfis, bloqueio de
     // exclusao, cor de perfil protegido). Eram dialogos nativos do Chromium:
     // abrem fora do tema e PARAM o JS do renderer ate clicarem OK.
     const [aviso, setAviso] = useState('');
     const { t } = useLanguage();
 
-    const loadProfiles = useCallback(() => {
-        setIsLoading(true);
-        // Simulate loading delay for animation
-        setTimeout(() => {
-            // The transient guest entry never shows as a regular card.
-            const allProfiles = profileService.getAllProfiles().filter(p => !p.isGuest);
-            setProfiles(allProfiles);
-            setIsLoading(false);
-        }, 500);
-    }, []);
-
-    useEffect(() => {
-        const timeout = setTimeout(() => {
-            // Mesmo filtro do loadProfiles: um convidado que sobrou gravado
-            // (app fechado no meio da sessão) não é cartão de perfil.
-            setProfiles(profileService.getAllProfiles().filter(p => !p.isGuest));
-            setIsLoading(false);
-        }, 500);
-
-        return () => clearTimeout(timeout);
-    }, []);
+    const loadProfiles = () => setProfiles(lerPerfisDosCartoes());
 
     const handleProfileClick = async (profile: Profile) => {
         if (isManaging) {
@@ -192,24 +180,8 @@ export function ProfileSelector({ onProfileSelected }: ProfileSelectorProps) {
 
                 {/* Profiles Grid */}
                 <div className="profiles-container">
-                    {/* Skeleton Loading Cards */}
-                    {isLoading && (
-                        <>
-                            {[0, 1, 2].map((i) => (
-                                <div
-                                    key={`skeleton-${i}`}
-                                    className="profile-card-skeleton"
-                                    style={{ animationDelay: `${i * 0.1}s` }}
-                                >
-                                    <div className="skeleton-avatar" />
-                                    <div className="skeleton-name" />
-                                </div>
-                            ))}
-                        </>
-                    )}
-
                     {/* Actual Profile Cards - Kids always last */}
-                    {!isLoading && [...profiles].sort((a, b) => {
+                    {[...profiles].sort((a, b) => {
                         if (a.isKids && !b.isKids) return 1;
                         if (!a.isKids && b.isKids) return -1;
                         return 0;

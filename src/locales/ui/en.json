@@ -835,8 +835,7 @@
     "termsOfUse": "Terms of Use",
     "privacyPolicy": "Privacy Policy",
     "support": "Support",
-    "version": "Version",
-    "legalPtOnly": "📄 This document is available in Portuguese only."
+    "version": "Version"
   },
   "common": {
     "loading": "Loading...",
@@ -992,8 +991,8 @@
     "removeFromContinue": "Remove from Continue Watching",
     "notAvailableForProfile": "is not available for this profile",
     "notSuitableForKids": "is not suitable for kids",
-    "minRemaining": "min remaining",
-    "hRemaining": "h remaining",
+    "remainingMinutes": "{min} min remaining",
+    "remainingHours": "{h}h {min}min remaining",
     "channels": "Channels",
     "movies": "Movies",
     "seriesCount": "Series",
@@ -1097,6 +1096,7 @@
     "converting": "🎞️ Converting to MP4...",
     "convertDone": "🎞️ Converted! The .mp4 is now in the list",
     "convertFail": "Could not convert this recording",
+    "openFileFail": "Could not open this file. It may have been moved or deleted.",
     "renameFail": "Could not rename this recording.",
     "exportFail": "Could not export this recording.",
     "deleteFail": "Could not delete this recording.",
@@ -1326,6 +1326,7 @@
     "traktDisconnect": "Disconnect",
     "traktConnect": "Connect (code on site)",
     "traktWaiting": "Enter this code on the site:",
+    "traktCancel": "Cancel",
     "traktFail": "Failed — check the Client ID and Secret.",
     "traktHint": "The Connect button opens trakt.tv/activate — enter the code shown here and authorize.",
     "onboardingCta": "Set it up now",

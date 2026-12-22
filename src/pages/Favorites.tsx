@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { favoritesService, type FavoriteItem } from '../services/favoritesService';
 import { playlistService, type PlaylistSummary } from '../services/playlistService';
@@ -13,6 +13,7 @@ import { ConfirmClear } from '../components/ConfirmClear';
 import { watchProgressService } from '../services/watchProgressService';
 import { movieProgressService } from '../services/movieProgressService';
 import { useLanguage } from '../services/languageService';
+import { formatRemaining } from '../utils/formatRemaining';
 
 interface ProviderEpisode {
     id: string | number;
@@ -137,28 +138,31 @@ export function Favorites() {
         }
     };
 
+    // O item sai do servico NA HORA (se a pessoa sair da tela no meio, nada
+    // fica pela metade); o atraso e so a animacao do card sumindo. Os timers
+    // ficam numa ref e sao limpos ao sair da tela.
+    const timersDeRemocao = useRef(new Set<ReturnType<typeof setTimeout>>());
+    useEffect(() => {
+        const timers = timersDeRemocao.current;
+        return () => { timers.forEach(clearTimeout); timers.clear(); };
+    }, []);
+
     const removeItem = useCallback((id: string, type: 'series' | 'movie') => {
-        setRemovingId(`${type}-${id}`);
-        setTimeout(() => {
-            favoritesService.remove(id, type);
+        const chave = `${type}-${id}`;
+        favoritesService.remove(id, type);
+        setRemovingId(chave);
+        const timer = setTimeout(() => {
+            timersDeRemocao.current.delete(timer);
             loadItems();
-            setRemovingId(null);
+            setRemovingId(atual => (atual === chave ? null : atual));
         }, 300);
+        timersDeRemocao.current.add(timer);
     }, [loadItems]);
 
     // Índices lidos UMA vez por render: os cards consultavam progresso de filme
     // e de série um a um, e cada consulta reparseava o histórico inteiro.
     const movieProgressById = movieProgressService.getProgressIndex();
     const seriesProgressById = watchProgressService.getSeriesProgressIndex();
-
-    const formatRemainingTime = (currentTime: number, duration: number) => {
-        const remaining = Math.max(0, duration - currentTime);
-        const minutes = Math.floor(remaining / 60);
-        if (minutes < 60) return `${minutes} ${t('home', 'minRemaining')}`;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}h ${mins}min ${t('home', 'hRemaining').replace('h ', '')}`;
-    };
 
     const handleItemClick = (item: CatalogFavorite) => {
         setSelectedContent({
@@ -360,7 +364,7 @@ export function Favorites() {
                                     {/* Remaining Time Badge (shown on hover) */}
                                     {movieProgress && movieProgress.currentTime > 0 && progressPercent < 95 && (
                                         <div className="remaining-time-badge">
-                                            {formatRemainingTime(movieProgress.currentTime, movieProgress.duration)}
+                                            {formatRemaining(t, movieProgress.currentTime, movieProgress.duration)}
                                         </div>
                                     )}
 

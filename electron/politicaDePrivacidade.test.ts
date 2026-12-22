@@ -22,7 +22,8 @@ import path from 'node:path'
  * em que o main de fato cifrar.
  */
 const ROOT = path.join(__dirname, '..')
-const TELA = path.join(ROOT, 'src', 'pages', 'settings', 'AboutSection.tsx')
+// O texto legal mora na tabela por idioma (pt, en, es) desde o N140.
+const TELA = path.join(ROOT, 'src', 'pages', 'settings', 'textoLegal.ts')
 
 /** Onde a credencial nasce, é gravada e é espelhada no main. */
 const ARQUIVOS_DO_MAIN = ['store.ts', 'playlistsModel.ts', 'playlistManager.ts']
@@ -31,9 +32,9 @@ const ARQUIVOS_DO_MAIN = ['store.ts', 'playlistsModel.ts', 'playlistManager.ts']
 const MECANISMO_DE_CIFRA = /encryptionKey|safeStorage/
 
 /** "criptografada/o/as/os" — a forma que AFIRMA cifra. "criptografia" não entra. */
-const AFIRMA_CIFRA = /criptografad/i
+const AFIRMA_CIFRA = /criptografad|encrypted|cifrad/i
 /** …salvo quando a frase nega ("sem criptografia própria" é honesto). */
-const NEGA = /\b(sem|não|nao)\b/i
+const NEGA = /\b(sem|não|nao|without|sin)\b/i
 
 function cifraLigadaNoMain(): boolean {
     return ARQUIVOS_DO_MAIN.some(nome =>
@@ -47,8 +48,9 @@ describe('política de privacidade: a tela não promete cifra que o main não fa
 
     it('acha o bloco da política e o item das credenciais (guarda contra varredura vazia)', () => {
         expect(fonte).toContain('Política de Privacidade')
-        expect(fonte).toContain('1. Dados que Coletamos')
-        expect(linhas.filter(l => /credenci/i.test(l)).length).toBeGreaterThan(0)
+        expect(fonte).toContain('Dados que Coletamos')
+        // uma linha de credenciais em cada um dos tres idiomas
+        expect(linhas.filter(l => /credenci/i.test(l)).length).toBeGreaterThanOrEqual(3)
     })
 
     it('nenhuma linha sobre credencial afirma criptografia enquanto o main não cifrar', () => {

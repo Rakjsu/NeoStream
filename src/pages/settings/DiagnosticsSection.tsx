@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '../../services/languageService';
 import { diagnosticsService } from '../../services/diagnosticsService';
 import { classifyLatency, overallStatus, LATENCY_COLORS, type ProbeResult } from '../../utils/providerHealth';
+import { useFlashMessage } from '../../hooks/useFlashMessage';
 
 interface ExportReportResult {
     success: boolean;
@@ -18,7 +19,8 @@ export function DiagnosticsSection() {
     const [errorMessage, setErrorMessage] = useState<string | null>(null);
     // 🧾 Item 21: telemetria local — erros persistidos com visualizador.
     const [loggedErrors, setLoggedErrors] = useState(() => diagnosticsService.getPersistedErrors());
-    const [errorsCopied, setErrorsCopied] = useState(false);
+    const { message: copiadoMsg, show: avisarCopiado } = useFlashMessage(2500);
+    const errorsCopied = copiadoMsg !== null;
 
     const handleToggle = (value: boolean) => {
         setEnabled(value);
@@ -427,8 +429,7 @@ export function DiagnosticsSection() {
                                             .map(entry => `[${entry.time}] [${entry.level}] ${entry.message}`)
                                             .join('\n');
                                         void navigator.clipboard.writeText(report).then(() => {
-                                            setErrorsCopied(true);
-                                            setTimeout(() => setErrorsCopied(false), 2500);
+                                            avisarCopiado('copied');
                                         });
                                     }}
                                 >

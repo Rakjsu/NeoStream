@@ -6,6 +6,7 @@ import { LazyImage } from '../components/LazyImage';
 import { useLanguage } from '../services/languageService';
 import { ConfirmClear } from '../components/ConfirmClear';
 import { pedirAberturaDeFicha } from '../services/abrirFicha';
+import { indexarSoOsDoHistorico } from './historicoMetadados';
 
 interface SeriesData {
     series_id: number | string;
@@ -75,18 +76,23 @@ export function History() {
 
         const loadMetadata = async () => {
             try {
-                const seriesResult = await window.ipcRenderer.invoke('streams:get-series');
-                if (!cancelled && seriesResult?.success && Array.isArray(seriesResult.data)) {
-                    const map = new Map<string, SeriesData>();
-                    seriesResult.data.forEach((s: SeriesData) => map.set(String(s.series_id), s));
-                    setSeriesById(map);
-                }
+                // So os ids que estao no historico entram nos Maps, e as duas
+                // listas sao pedidas ao mesmo tempo (uma falha nao derruba a outra).
+                const { filmes, episodios } = lerHistoricoBruto();
+                const idsDeFilmes = new Set(filmes.map(f => String(f.movieId)));
+                const idsDeSeries = new Set(episodios.map(e => String(e.seriesId)));
 
-                const moviesResult = await window.ipcRenderer.invoke('streams:get-vod');
-                if (!cancelled && moviesResult?.success && Array.isArray(moviesResult.data)) {
-                    const map = new Map<string, MovieData>();
-                    moviesResult.data.forEach((m: MovieData) => map.set(String(m.stream_id), m));
-                    setMoviesById(map);
+                const [seriesResult, moviesResult] = await Promise.all([
+                    window.ipcRenderer.invoke('streams:get-series').catch(() => null),
+                    window.ipcRenderer.invoke('streams:get-vod').catch(() => null),
+                ]);
+                if (cancelled) return;
+
+                if (seriesResult?.success && Array.isArray(seriesResult.data)) {
+                    setSeriesById(indexarSoOsDoHistorico<SeriesData>(seriesResult.data, s => s.series_id, idsDeSeries));
+                }
+                if (moviesResult?.success && Array.isArray(moviesResult.data)) {
+                    setMoviesById(indexarSoOsDoHistorico<MovieData>(moviesResult.data, m => m.stream_id, idsDeFilmes));
                 }
             } catch (error) {
                 console.error('Failed to load history metadata:', error);

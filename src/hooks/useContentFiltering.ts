@@ -14,6 +14,7 @@ import {
     normalizeContentName,
     shouldBlockAdultCategories,
 } from '../services/contentGate';
+import { useFlashMessage } from './useFlashMessage';
 
 // As regras puras mudaram de casa (services/contentGate) pra que o controle
 // web possa aplicar as MESMAS; reexportadas aqui pelos consumidores antigos.
@@ -54,7 +55,7 @@ export function useContentFiltering<T>({
     const [blockedCategoryIds, setBlockedCategoryIds] = useState<Set<string>>(new Set());
     const [categoriesFailed, setCategoriesFailed] = useState(false);
     const [checkingItem, setCheckingItem] = useState<string | null>(null);
-    const [blockMessage, setBlockMessage] = useState<string | null>(null);
+    const { message: blockMessage, show: avisarBloqueio } = useFlashMessage(3000);
     const [cachedRatings, setCachedRatings] = useState<Map<string, string | null>>(new Map());
     // O aviso de bloqueio saia em portugues pra quem usa o app em ingles ou
     // espanhol. A Home ja monta a MESMA frase por
@@ -241,7 +242,7 @@ export function useContentFiltering<T>({
                 if (await infantilPodeAbrir(contentType, name, certification)) {
                     onAllowed(item);
                 } else {
-                    setBlockMessage(`"${name}" ${t('home', 'notAvailableForProfile')}`);
+                    avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
                     // Mesma regra: sem classificação, bloqueia agora e pronto.
                     // Gravar o oculto aqui era o que apagava o catálogo do
                     // perfil infantil clique a clique quando faltava a chave
@@ -251,7 +252,6 @@ export function useContentFiltering<T>({
                         await indexedDBCache.hideItem(contentType, name);
                         setHiddenItems(prev => new Set(prev).add(normalizedName));
                     }
-                    setTimeout(() => setBlockMessage(null), 3000);
                 }
                 return;
             }
@@ -259,8 +259,7 @@ export function useContentFiltering<T>({
             // Check Parental Control restriction
             if (isParentalActive && certification) {
                 if (parentalService.isContentBlocked(certification)) {
-                    setBlockMessage(`"${name}" está bloqueado pelo controle parental (${certification})`);
-                    setTimeout(() => setBlockMessage(null), 3000);
+                    avisarBloqueio(`"${name}" está bloqueado pelo controle parental (${certification})`);
                     return;
                 }
             }
@@ -272,8 +271,7 @@ export function useContentFiltering<T>({
             // Falha FECHADA: com filtro valendo, erro na checagem nao abre o
             // titulo. Sem filtro nenhum, abre como sempre.
             if (isKidsProfile || isParentalActive) {
-                setBlockMessage(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-                setTimeout(() => setBlockMessage(null), 3000);
+                avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
             } else {
                 onAllowed(item);
             }

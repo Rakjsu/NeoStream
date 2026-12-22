@@ -604,8 +604,7 @@
     "termsOfUse": "Termos de Uso",
     "privacyPolicy": "Política de Privacidade",
     "support": "Suporte",
-    "version": "Versão",
-    "legalPtOnly": "📄 Este documento está disponível apenas em português."
+    "version": "Versão"
   },
   "playback": {
     "reminderAutoTune": "Lembrete sintoniza sozinho",
@@ -992,8 +991,8 @@
     "removeFromContinue": "Remover de Continue Assistindo",
     "notAvailableForProfile": "não está disponível para este perfil",
     "notSuitableForKids": "não é adequado para crianças",
-    "minRemaining": "min restantes",
-    "hRemaining": "h restantes",
+    "remainingMinutes": "{min} min restantes",
+    "remainingHours": "{h}h {min}min restantes",
     "channels": "Canais",
     "movies": "Filmes",
     "seriesCount": "Séries",
@@ -1097,6 +1096,7 @@
     "converting": "🎞️ Convertendo pra MP4...",
     "convertDone": "🎞️ Convertido! O .mp4 apareceu na lista",
     "convertFail": "Não deu pra converter esta gravação",
+    "openFileFail": "Não deu pra abrir este arquivo. Ele pode ter sido movido ou apagado.",
     "renameFail": "Não deu pra renomear esta gravação.",
     "exportFail": "Não deu pra exportar esta gravação.",
     "deleteFail": "Não deu pra apagar esta gravação.",
@@ -1326,6 +1326,7 @@
     "traktDisconnect": "Desconectar",
     "traktConnect": "Conectar (código no site)",
     "traktWaiting": "Digite no site o código",
+    "traktCancel": "Cancelar",
     "traktFail": "Não deu — confira o Client ID e o Secret.",
     "traktHint": "O botão Conectar abre trakt.tv/activate — digite lá o código mostrado aqui e autorize.",
     "onboardingCta": "Configurar agora",

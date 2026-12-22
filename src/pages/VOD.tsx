@@ -31,6 +31,9 @@ import { fichaLiberada } from '../services/abrirFicha';
 
 import { asList } from '../utils/catalogPayload';
 import { fixImageUrl } from '../utils/fixImageUrl';
+import { formatRemaining } from '../utils/formatRemaining';
+import { usePersistedState } from '../hooks/usePersistedState';
+import { categoriaLembradaExiste, chaveDaGrade, validarCategoria, validarOrdenacao } from '../utils/preferenciasDaGrade';
 interface VODStream {
     num: number;
     name: string;
@@ -63,11 +66,9 @@ const CARD_GAP = 24;
 
 export function VOD() {
     const [streams, setStreams] = useState<VODStream[]>([]);
-    const [selectedCategory, setSelectedCategory] = useState<string>('');
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [searchQuery, setSearchQuery] = useState('');
-    const [sortBy, setSortBy] = useState<CatalogSort>('recent');
     // 🔎 Filtros de década e gênero — aplicados antes da ordenação.
     const [decade, setDecade] = useState<number | null>(null);
     // ⏳ Item 37: filtro por duração (episode_run_time do provedor).
@@ -85,7 +86,12 @@ export function VOD() {
     const [itemsPerPage, setItemsPerPage] = useState(36);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const gridRef = useRef<HTMLDivElement>(null);
-    const isKidsProfile = profileService.getActiveProfile()?.isKids || false;
+    const perfilAtivo = profileService.getActiveProfile();
+    const isKidsProfile = perfilAtivo?.isKids || false;
+    // Ordenacao e categoria voltam como a pessoa deixou (por tela e por perfil).
+    const [sortBy, setSortBy] = usePersistedState<CatalogSort>(chaveDaGrade('vod', 'sort', perfilAtivo?.id), 'recent', validarOrdenacao);
+    const [selectedCategory, setSelectedCategory] = usePersistedState<string>(
+        chaveDaGrade('vod', 'category', perfilAtivo?.id), '', v => validarCategoria(v, isKidsProfile));
     const { t } = useLanguage();
     // Congelado por sessão da página (regra de pureza) — base do selo NOVO.
     const [nowMs] = useState(() => Date.now());
@@ -110,6 +116,20 @@ export function VOD() {
         getItemCategoryIds: (movie) => [movie.category_id],
         onAllowed: setSelectedMovie
     });
+
+    // Categoria lembrada que ficou bloqueada (controle dos pais, infantil) nao reabre.
+    useEffect(() => {
+        if (selectedCategory && blockedCategoryIds.has(selectedCategory)) setSelectedCategory('');
+    }, [selectedCategory, blockedCategoryIds, setSelectedCategory]);
+
+    // Categoria lembrada de outra lista (id que nao existe neste catalogo):
+    // conferida UMA vez, quando o catalogo chega; depois a escolha e da pessoa.
+    const categoriaConferida = useRef(false);
+    useEffect(() => {
+        if (loading || categoriaConferida.current) return;
+        categoriaConferida.current = true;
+        if (!categoriaLembradaExiste(selectedCategory, streams)) setSelectedCategory('');
+    }, [loading, streams, selectedCategory, setSelectedCategory]);
 
     // Close any open previews when this page mounts
     useEffect(() => {
@@ -470,15 +490,6 @@ export function VOD() {
         return progressById.get(movieId.toString()) ?? null;
     };
 
-    const formatRemainingTime = (currentTime: number, duration: number) => {
-        const remaining = Math.max(0, duration - currentTime);
-        const minutes = Math.floor(remaining / 60);
-        if (minutes < 60) return `${minutes}min restantes`;
-        const hours = Math.floor(minutes / 60);
-        const mins = minutes % 60;
-        return `${hours}h ${mins}min restantes`;
-    };
-
     // Movie card click gating (Kids/Parental) is handleMovieClick from
     // useContentFiltering above — identical flow to the one Series.tsx uses.
 
@@ -716,7 +727,7 @@ export function VOD() {
                                                         fontSize: 11,
                                                         color: 'white'
                                                     }}>
-                                                        {formatRemainingTime(movieProgress.currentTime, movieProgress.duration)}
+                                                        {formatRemaining(t, movieProgress.currentTime, movieProgress.duration)}
                                                     </div>
                                                 )}
 

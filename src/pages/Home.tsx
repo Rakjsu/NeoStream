@@ -41,6 +41,7 @@ import { useMiniPlayerExpand } from './home/useMiniPlayerExpand';
 import { useNovosEpisodios } from './home/useNovosEpisodios';
 import { useRecomendacoes } from './home/useRecomendacoes';
 import { useSaidasDoCatalogo } from './home/useSaidasDoCatalogo';
+import { useFlashMessage } from '../hooks/useFlashMessage';
 
 export function Home() {
     // Acabou de cadastrar a lista e ainda não tem chave da TMDB.
@@ -122,7 +123,7 @@ export function Home() {
     // Language
     const { t } = useLanguage();
     const [hiddenItems, setHiddenItems] = useState<Set<string>>(new Set());
-    const [blockMessage, setBlockMessage] = useState<string | null>(null);
+    const { message: blockMessage, show: avisarBloqueio } = useFlashMessage(3000);
 
     // ⚠️ Lista perto de expirar (ver useExpiryBanner).
     const { expiryBanner, snoozeExpiry } = useExpiryBanner();
@@ -426,8 +427,7 @@ export function Home() {
 
         // Check if already hidden
         if (isKidsProfile && hiddenItems.has(itemKey)) {
-            setBlockMessage(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-            setTimeout(() => setBlockMessage(null), 3000);
+            avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
             return;
         }
 
@@ -436,8 +436,7 @@ export function Home() {
             const isHidden = await indexedDBCache.isItemHidden(contentType, name);
             if (isHidden) {
                 setHiddenItems(prev => new Set([...prev, itemKey]));
-                setBlockMessage(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-                setTimeout(() => setBlockMessage(null), 3000);
+                avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
                 return;
             }
         }
@@ -505,8 +504,7 @@ export function Home() {
                 // Block and hide
                 await indexedDBCache.hideItem(contentType, name);
                 setHiddenItems(prev => new Set([...prev, itemKey]));
-                setBlockMessage(`"${name}" ${t('home', 'notSuitableForKids')}`);
-                setTimeout(() => setBlockMessage(null), 3000);
+                avisarBloqueio(`"${name}" ${t('home', 'notSuitableForKids')}`);
                 return;
             }
             // Cached and allowed - proceed
@@ -521,8 +519,7 @@ export function Home() {
             // responsável vale mais que a classificação — D115)
             if (certification && isKidsProfile && !(await infantilPodeAbrir(contentType, name, certification))) {
                 setHiddenItems(prev => new Set([...prev, itemKey]));
-                setBlockMessage(`"${name}" ${t('home', 'notSuitableForKids')}`);
-                setTimeout(() => setBlockMessage(null), 3000);
+                avisarBloqueio(`"${name}" ${t('home', 'notSuitableForKids')}`);
                 return;
             }
 

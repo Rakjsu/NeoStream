@@ -14,13 +14,22 @@ import { AboutSection } from './settings/AboutSection';
 import { PlaylistsSection } from './settings/PlaylistsSection';
 import { DiagnosticsSection } from './settings/DiagnosticsSection';
 import { ApiKeysSection } from './settings/ApiKeysSection';
+import { secaoDaUrl, type SectionId } from './settings/secaoDaUrl';
 
 
 export function Settings() {
     // Deep-link: /dashboard/settings?section=apis (used by the post-playlist
     // TMDB onboarding redirect); onboarding=1 highlights the explainer banner.
     const [searchParams] = useSearchParams();
-    const [activeSection, setActiveSection] = useState<string>(() => searchParams.get('section') || 'updates');
+    const parametroSection = searchParams.get('section');
+    const [activeSection, setActiveSection] = useState<SectionId>(() => secaoDaUrl(parametroSection));
+    // Deep-link com a tela ja aberta: quando o ?section= muda, a secao segue
+    // (ajuste durante a renderizacao, sem efeito e sem quadro intermediario).
+    const [parametroVisto, setParametroVisto] = useState(parametroSection);
+    if (parametroVisto !== parametroSection) {
+        setParametroVisto(parametroSection);
+        if (parametroSection !== null) setActiveSection(secaoDaUrl(parametroSection));
+    }
     const apiOnboarding = searchParams.get('onboarding') === '1';
 
     // Language
@@ -35,7 +44,7 @@ export function Settings() {
     const [epgSearchTerm, setEpgSearchTerm] = useState('');
     const [epgCurrentPage, setEpgCurrentPage] = useState(1);
 
-    const sections = [
+    const sections: Array<{ id: SectionId; icon: string; label: string; color: string }> = [
         { id: 'updates', icon: '🔄', label: t('nav', 'updates'), color: '#10b981' },
         { id: 'playlists', icon: '📺', label: t('playlists', 'title'), color: '#6366f1' },
         { id: 'apis', icon: '🔑', label: t('apiKeys', 'navLabel'), color: '#eab308' },

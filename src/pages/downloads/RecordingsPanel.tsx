@@ -20,8 +20,9 @@ interface RecordingsPanelProps {
     setRenameValue: (value: string) => void;
     convertingPath: string | null;
     setConvertingPath: (path: string | null) => void;
-    dvrMsg: string;
-    setDvrMsg: (msg: string) => void;
+    dvrMsg: string | null;
+    /** Mostra o aviso e o apaga sozinho (ms=0 deixa fixo ate o proximo aviso). */
+    avisarDvr: (msg: string, ms?: number) => void;
     faxina: ResultadoFaxina | null;
     thumbs: Record<string, string>;
     loadRecordings: (varrer?: boolean) => Promise<void>;
@@ -32,7 +33,7 @@ interface RecordingsPanelProps {
 export function RecordingsPanel({
     t, recordings, setPlayingRecording, protectedRecs, setProtectedRecs, activeRecs, setActiveRecs, recTick,
     renamingPath, setRenamingPath, renameValue, setRenameValue, convertingPath, setConvertingPath,
-    dvrMsg, setDvrMsg, faxina, thumbs, loadRecordings, confirmRename,
+    dvrMsg, avisarDvr, faxina, thumbs, loadRecordings, confirmRename,
 }: RecordingsPanelProps) {
     return (
             <div style={{
@@ -180,16 +181,15 @@ export function RecordingsPanel({
                                         onClick={async () => {
                                             if (rec.recording || convertingPath) return;
                                             setConvertingPath(rec.path);
-                                            setDvrMsg(t('downloads', 'converting'));
+                                            avisarDvr(t('downloads', 'converting'), 0);
                                             const result = await window.ipcRenderer.invoke('dvr:convert-mp4', { path: rec.path }) as { success: boolean; error?: string };
                                             setConvertingPath(null);
                                             if (result?.success) {
-                                                setDvrMsg(t('downloads', 'convertDone'));
+                                                avisarDvr(t('downloads', 'convertDone'));
                                                 void loadRecordings();
                                             } else {
-                                                setDvrMsg(result?.error || t('downloads', 'convertFail'));
+                                                avisarDvr(result?.error || t('downloads', 'convertFail'));
                                             }
-                                            setTimeout(() => setDvrMsg(''), 6000);
                                         }}
                                         disabled={rec.recording || convertingPath !== null}
                                         title={t('downloads', 'convertMp4')}
@@ -203,10 +203,9 @@ export function RecordingsPanel({
                                         const result = await window.ipcRenderer.invoke('dvr:export-file', { path: rec.path }) as { success: boolean; canceled?: boolean; error?: string };
                                         // Fechar o diálogo de "salvar como" não é falha.
                                         if (result?.canceled) return;
-                                        setDvrMsg(result?.success
+                                        avisarDvr(result?.success
                                             ? t('downloads', 'exportDone')
                                             : (result?.error || t('downloads', 'exportFail')));
-                                        setTimeout(() => setDvrMsg(''), 6000);
                                     }}
                                     disabled={rec.recording}
                                     title={t('downloads', 'exportRec')}
@@ -223,8 +222,7 @@ export function RecordingsPanel({
                                         // arquivo travado pelo antivírus: hoje a lista só
                                         // recarregava e a gravação continuava lá.
                                         if (!result?.success) {
-                                            setDvrMsg(result?.error || t('downloads', 'deleteFail'));
-                                            setTimeout(() => setDvrMsg(''), 6000);
+                                            avisarDvr(result?.error || t('downloads', 'deleteFail'));
                                         }
                                     }}
                                     disabled={rec.recording}
