@@ -25,10 +25,12 @@ const VIEW = path.join(__dirname, '..', 'src', 'components', 'MpvPlayerView.tsx'
 const SUBS = path.join(__dirname, '..', 'src', 'services', 'subtitleService.ts')
 
 const fonte = fs.readFileSync(VIEW, 'utf-8')
+// O CSS do player mora em MpvPlayerView.css, ao lado do componente.
+const css = fs.readFileSync(VIEW.replace(/\.tsx$/, '.css'), 'utf-8')
 
 const regra = (classe: string): string => {
-    const achado = fonte.match(new RegExp('\\.' + classe + '\\s*\\{([^}]*)\\}'))
-    if (!achado) throw new Error(`a regra .${classe} sumiu do viewStyles`)
+    const achado = css.match(new RegExp('\\.' + classe + '\\s*\\{([^}]*)\\}'))
+    if (!achado) throw new Error(`a regra .${classe} sumiu do MpvPlayerView.css`)
     return achado[1]
 }
 
