@@ -627,7 +627,7 @@ export function MpvPlayerView({
                         <div className="mpv-view-loading">
                             <div className="mpv-view-badge">MPV</div>
                             <div className="mpv-view-loading-icon">🎞️</div>
-                            <p>{t('playback', 'mpvStarting') || 'Abrindo o MPV...'}</p>
+                            <p>{t('playback', 'mpvStarting')}</p>
                         </div>
                     )}
                 </div>
@@ -658,12 +658,12 @@ export function MpvPlayerView({
                                 className="mpv-view-btn mpv-view-btn-play"
                                 onClick={togglePause}
                                 disabled={semControle}
-                                title={paused ? (t('playback', 'mpvPlay') || 'Reproduzir') : (t('playback', 'mpvPause') || 'Pausar')}
+                                title={paused ? t('playback', 'mpvPlay') : t('playback', 'mpvPause')}
                             >
                                 {paused ? '▶' : '⏸'}
                             </button>
                             {isLive ? (
-                                <span className="mpv-view-live-badge">● {t('playback', 'mpvLive') || 'AO VIVO'}</span>
+                                <span className="mpv-view-live-badge">● {t('playback', 'mpvLive')}</span>
                             ) : (
                                 <span className="mpv-view-time">
                                     {formatTime(shownTime)} / {formatTime(duration)}
@@ -782,7 +782,7 @@ export function MpvPlayerView({
                                 className="mpv-view-btn"
                                 onClick={toggleMute}
                                 disabled={semControle}
-                                title={t('playback', 'mpvVolume') || 'Volume'}
+                                title={t('playback', 'mpvVolume')}
                             >
                                 {volumeValue <= 0 ? '🔇' : volumeValue < 50 ? '🔉' : '🔊'}
                             </button>
@@ -793,7 +793,7 @@ export function MpvPlayerView({
                                 max={100}
                                 step={1}
                                 value={volumeValue}
-                                aria-label={t('playback', 'mpvVolume') || 'Volume'}
+                                aria-label={t('playback', 'mpvVolume')}
                                 style={{
                                     background: `linear-gradient(to right, var(--ns-accent) ${volumeValue}%, rgba(255, 255, 255, 0.15) ${volumeValue}%)`
                                 }}
@@ -804,16 +804,16 @@ export function MpvPlayerView({
                                 className="mpv-view-btn"
                                 onClick={toggleFullscreen}
                                 disabled={semControle}
-                                title={t('playback', 'mpvFullscreen') || 'Tela cheia'}
+                                title={t('playback', 'mpvFullscreen')}
                             >
                                 {fullscreen ? '🗗' : '⛶'}
                             </button>
                             <button
                                 className="mpv-view-btn mpv-view-btn-stop"
                                 onClick={stopPlayback}
-                                title={t('playback', 'mpvStop') || 'Parar'}
+                                title={t('playback', 'mpvStop')}
                             >
-                                ⏹ {t('playback', 'mpvStop') || 'Parar'}
+                                ⏹ {t('playback', 'mpvStop')}
                             </button>
                         </div>
                     </div>

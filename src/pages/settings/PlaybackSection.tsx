@@ -374,8 +374,8 @@ export function PlaybackSection() {
                 {/* Subtitle Language Setting */}
                 <div className="setting-item">
                     <div className="setting-info">
-                        <label>{t('playback', 'subtitleLanguage') || 'Idioma das Legendas'}</label>
-                        <p>{t('playback', 'subtitleLanguageDesc') || 'Idioma preferido para download automático de legendas'}</p>
+                        <label>{t('playback', 'subtitleLanguage')}</label>
+                        <p>{t('playback', 'subtitleLanguageDesc')}</p>
                     </div>
                     <select
                         className="setting-select"
@@ -393,13 +393,13 @@ export function PlaybackSection() {
                 {/* Forced Subtitles Setting */}
                 <div className="setting-item">
                     <div className="setting-info">
-                        <label>{t('playback', 'forcedSubtitles') || 'Legendas Forçadas'}</label>
-                        <p>{t('playback', 'forcedSubtitlesDesc') || 'Carregar automaticamente legendas de placas e diálogos estrangeiros (não funciona em conteúdo [L] já legendado)'}</p>
+                        <label>{t('playback', 'forcedSubtitles')}</label>
+                        <p>{t('playback', 'forcedSubtitlesDesc')}</p>
                     </div>
                     <label className="toggle-switch">
                         <input
                             type="checkbox"
-                            aria-label={t('playback', 'forcedSubtitles') || 'Legendas Forçadas'}
+                            aria-label={t('playback', 'forcedSubtitles')}
                             checked={playbackConfig.forcedSubtitlesEnabled}
                             onChange={(e) => handlePlaybackConfigChange('forcedSubtitlesEnabled', e.target.checked)}
                         />
@@ -459,13 +459,13 @@ export function PlaybackSection() {
                 {/* EXPERIMENTAL — MPV PoC: external MPV player toggle */}
                 <div className="setting-item">
                     <div className="setting-info">
-                        <label>🎞️ {t('playback', 'mpvEnabled') || 'Player MPV'}</label>
-                        <p>{t('playback', 'mpvEnabledDesc') || 'Reproduz canais ao vivo e filmes em uma janela MPV externa.'}</p>
+                        <label>🎞️ {t('playback', 'mpvEnabled')}</label>
+                        <p>{t('playback', 'mpvEnabledDesc')}</p>
                     </div>
                     <label className="toggle-switch">
                         <input
                             type="checkbox"
-                            aria-label={t('playback', 'mpvEnabled') || 'Player MPV'}
+                            aria-label={t('playback', 'mpvEnabled')}
                             checked={playbackConfig.mpvEnabled}
                             onChange={(e) => handlePlaybackConfigChange('mpvEnabled', e.target.checked)}
                         />
@@ -478,14 +478,14 @@ export function PlaybackSection() {
                 {playbackConfig.mpvEnabled && (
                     <div className="setting-item" style={{ flexWrap: 'wrap', gap: '12px' }}>
                         <div className="setting-info">
-                            <label>{t('playback', 'mpvPath') || 'Caminho do MPV'}</label>
-                            <p>{t('playback', 'mpvPathDesc') || 'Caminho do mpv.exe (deixe vazio para detectar automaticamente)'}</p>
+                            <label>{t('playback', 'mpvPath')}</label>
+                            <p>{t('playback', 'mpvPathDesc')}</p>
                             <p style={{ marginTop: '6px', fontSize: '12px' }}>
                                 {mpvResolvedPath === undefined ? (
                                     <span style={{ opacity: 0.6 }}>...</span>
                                 ) : mpvResolvedPath ? (
                                     <span style={{ color: '#10b981' }}>
-                                        ✓ {t('playback', 'mpvFoundAt') || 'MPV encontrado em'}: {mpvResolvedPath}
+                                        ✓ {t('playback', 'mpvFoundAt')}: {mpvResolvedPath}
                                     </span>
                                 ) : (
                                     <span style={{ color: '#ef4444' }}>
@@ -510,8 +510,8 @@ export function PlaybackSection() {
                                 onClick={handleMpvDetect}
                             >
                                 {mpvDetecting
-                                    ? (t('playback', 'mpvDetecting') || 'Detectando...')
-                                    : (t('playback', 'mpvDetect') || 'Detectar')}
+                                    ? t('playback', 'mpvDetecting')
+                                    : t('playback', 'mpvDetect')}
                             </button>
                         </div>
 
@@ -533,12 +533,12 @@ export function PlaybackSection() {
                                             }}
                                         >
                                             {mpvDownload.phase === 'error'
-                                                ? (t('playback', 'mpvDownloadRetry') || 'Tentar novamente')
-                                                : (t('playback', 'mpvDownloadButton') || 'Baixar MPV automaticamente (~30MB)')}
+                                                ? t('playback', 'mpvDownloadRetry')
+                                                : t('playback', 'mpvDownloadButton')}
                                         </button>
                                         {mpvDownload.phase === 'error' && (
                                             <span style={{ color: '#ef4444', fontSize: '13px' }}>
-                                                ✕ {t('playback', 'mpvDownloadError') || 'Falha ao baixar o MPV. Verifique sua conexão.'}
+                                                ✕ {t('playback', 'mpvDownloadError')}
                                             </span>
                                         )}
                                     </div>
@@ -547,7 +547,7 @@ export function PlaybackSection() {
                                 {mpvDownload.phase === 'downloading' && (
                                     <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                                         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '13px' }}>
-                                            <span>{t('playback', 'mpvDownloading') || 'Baixando MPV...'}</span>
+                                            <span>{t('playback', 'mpvDownloading')}</span>
                                             <span style={{ opacity: 0.8 }}>
                                                 {mpvDownload.progress
                                                     ? `${mpvDownload.progress.percent}% — ${mpvDownload.progress.transferredMB} / ${mpvDownload.progress.totalMB} MB`
@@ -577,7 +577,7 @@ export function PlaybackSection() {
                                                 style={{ cursor: 'pointer' }}
                                                 onClick={() => mpvService.cancelDownload()}
                                             >
-                                                {t('playback', 'mpvDownloadCancel') || 'Cancelar'}
+                                                {t('playback', 'mpvDownloadCancel')}
                                             </button>
                                         </div>
                                     </div>
@@ -585,7 +585,7 @@ export function PlaybackSection() {
 
                                 {mpvDownload.phase === 'success' && (
                                     <span style={{ color: '#10b981', fontSize: '13px' }}>
-                                        ✓ {t('playback', 'mpvDownloadSuccess') || 'MPV instalado'}: {mpvDownload.path}
+                                        ✓ {t('playback', 'mpvDownloadSuccess')}: {mpvDownload.path}
                                     </span>
                                 )}
                             </div>

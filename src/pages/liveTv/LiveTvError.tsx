@@ -115,7 +115,7 @@ export function LiveTvError({ t, error, onRetry }: LiveTvErrorProps) {
                     }}
                 >
                     <span>🔄</span>
-                    {t('profile', 'tryAgain') || 'Tentar novamente'}
+                    {t('profile', 'tryAgain')}
                 </button>
             </div>
 
