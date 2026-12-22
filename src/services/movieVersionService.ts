@@ -23,10 +23,14 @@ function is4K(name: string): boolean {
 }
 
 /**
- * Detect if movie name contains [L] marker for Legendado
+ * Detect se o nome marca a versão legendada: "[L]" ou a palavra leg/legendado
+ * ("(LEG)", "- LEG", "[LEG]", "Legendado"). É o MESMO conjunto que
+ * getMovieBaseName tira do nome ao agrupar; se um marcador agrupa mas não é
+ * reconhecido aqui, a versão legendada passa por dublada na ficha e na
+ * preferência de áudio.
  */
 function isSubtitled(name: string): boolean {
-    return /\[L\]/i.test(name);
+    return /\[L\]|\bleg(?:endado)?\b/i.test(name);
 }
 
 /**
@@ -76,7 +80,7 @@ export function getVersionTag(name: string): string {
         : /fhd|1080p/i.test(name) ? 'FHD'
             : /\bhd\b|720p/i.test(name) ? 'HD'
                 : '';
-    const audio = /\[L\]|legendado/i.test(name) ? 'Legendado' : 'Dublado';
+    const audio = isSubtitled(name) ? 'Legendado' : 'Dublado';
     return quality ? `${quality} ${audio}` : audio;
 }
 
@@ -90,6 +94,65 @@ export function groupByBaseName<TMovie extends MovieLike>(movies: TMovie[]): Map
         else map.set(base, [movie]);
     }
     return map;
+}
+
+/** Preferência de áudio ao escolher qual versão representa o card agrupado. */
+export type PreferenciaDeAudio = 'none' | 'dubbed' | 'subtitled';
+
+export const PREFERENCIAS_DE_AUDIO: readonly PreferenciaDeAudio[] = ['none', 'dubbed', 'subtitled'];
+
+/** Valor salvo/restaurado inválido (backup antigo, edição à mão) cai em "sem preferência". */
+export function normalizarPreferenciaDeAudio(valor: unknown): PreferenciaDeAudio {
+    return PREFERENCIAS_DE_AUDIO.includes(valor as PreferenciaDeAudio) ? (valor as PreferenciaDeAudio) : 'none';
+}
+
+/**
+ * Escolhe a versão que representa UM grupo de versões do mesmo filme.
+ *
+ * `grupo` são só os itens que PASSARAM no filtro atual (infantil/parental,
+ * categoria, busca, ocultar assistidos), na ordem atual da grade: nunca se
+ * escolhe uma versão que o filtro escondeu. Sem preferência, ou com um item só,
+ * é o primeiro, como sempre foi.
+ *
+ * Com preferência: (1) versão em andamento ganha (a barra de progresso do card
+ * é dela e a pessoa quer continuar; havendo mais de uma, a mais adiantada,
+ * empate fica com a primeira); (2) senão, a primeira do áudio preferido;
+ * (3) senão, a primeira. Qualidade não entra na decisão.
+ *
+ * `emAndamento` devolve o percentual (0 = sem progresso ou já assistido).
+ */
+export function escolherVersaoPreferida<TMovie extends MovieLike>(
+    grupo: readonly TMovie[],
+    preferencia: PreferenciaDeAudio,
+    emAndamento: (movie: TMovie) => number
+): TMovie {
+    if (preferencia === 'none' || grupo.length < 2) return grupo[0];
+    let melhor: TMovie | null = null;
+    let melhorPct = 0;
+    for (const movie of grupo) {
+        const pct = emAndamento(movie);
+        if (pct > melhorPct) { melhor = movie; melhorPct = pct; }
+    }
+    if (melhor) return melhor;
+    return grupo.find(m => getVersionInfo(m.name ?? '').audio === preferencia) ?? grupo[0];
+}
+
+/**
+ * nome-base → versão que representa o grupo, a partir dos itens JÁ filtrados.
+ * Só vale com preferência escolhida; sem ela quem chama nem precisa do mapa
+ * (o representante é o primeiro item de cada grupo).
+ */
+export function escolherRepresentantes<TMovie extends MovieLike>(
+    filtrados: readonly TMovie[],
+    preferencia: PreferenciaDeAudio,
+    emAndamento: (movie: TMovie) => number
+): Map<string, TMovie> {
+    const grupos = groupByBaseName(filtrados as TMovie[]);
+    const representantes = new Map<string, TMovie>();
+    for (const [base, grupo] of grupos) {
+        representantes.set(base, escolherVersaoPreferida(grupo, preferencia, emAndamento));
+    }
+    return representantes;
 }
 
 /**

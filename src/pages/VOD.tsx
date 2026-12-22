@@ -5,7 +5,8 @@ import { KidsBlockToast } from '../components/KidsBlockToast';
 import { SortSelect } from '../components/SortSelect';
 import { CatalogFilters } from '../components/CatalogFilters';
 import { fuzzyIncludes, matchesFilters, qualityBadgeOf, matchesDuration, type DurationBucket } from '../utils/catalogFilter';
-import { getMovieBaseName, getVersionTag, groupByBaseName } from '../services/movieVersionService';
+import { escolherRepresentantes, getMovieBaseName, getVersionTag, groupByBaseName } from '../services/movieVersionService';
+import { playbackService } from '../services/playbackService';
 import { proximoDaFila } from '../services/proximoDaFila';
 import { fetchTraktWatchedMovies } from '../services/traktService';
 import { normalizarTituloDoProvedor } from '../services/personSearchHelpers';
@@ -309,6 +310,15 @@ export function VOD() {
         if (!groupVersions) return null;
         return groupByBaseName(sortedStreams);
     }, [groupVersions, sortedStreams]);
+    // Preferência dublado/legendado (Configurações → Reprodução): qual versão
+    // representa o card. Lida uma vez, como o agrupamento; trocar na tela de
+    // Configurações remonta esta página.
+    const [preferredAudio] = useState(() => playbackService.getConfig().preferredVersionAudio);
+    // Índice de progresso (memoizado pelo serviço pela identidade do histórico:
+    // só muda quando o histórico muda). Sem preferência o memo da grade nem o
+    // enxerga, então recarregar o histórico não refaz a grade de quem não usa.
+    const progressById = movieProgressService.getProgressIndex();
+    const progressParaPreferencia = preferredAudio === 'none' ? null : progressById;
 
     const filteredStreams = useMemo(() => {
         // 🗂️ O histórico é lido UMA vez por avaliação do filtro, não uma vez por
@@ -362,6 +372,15 @@ export function VOD() {
     // "ocultar assistidos", QUALQUER versão vista esconde o grupo inteiro.
     const displayStreams = useMemo(() => {
         if (!versionsByBase) return filteredStreams;
+        // Com preferência, o representante sai SÓ dos itens que passaram no
+        // filtro (filteredStreams) — nunca de uma versão que o filtro escondeu.
+        // Em andamento (1-94%, como getMoviesInProgress) ganha da preferência.
+        const representantes = !progressParaPreferencia
+            ? null
+            : escolherRepresentantes(filteredStreams, preferredAudio, movie => {
+                const entry = progressParaPreferencia.get(movie.stream_id.toString());
+                return entry && entry.progress > 0 && entry.progress < 95 && !entry.completed ? entry.progress : 0;
+            });
         const seen = new Set<string>();
         const out: typeof filteredStreams = [];
         for (const stream of filteredStreams) {
@@ -375,10 +394,11 @@ export function VOD() {
                     (traktWatchedTitles.size > 0 && traktWatchedTitles.has(normalizarTituloDoProvedor(v.name))));
                 if (anyWatched) continue;
             }
-            out.push(stream);
+            // A posição do card é a do primeiro item do grupo; só o representante muda.
+            out.push(representantes?.get(base) ?? stream);
         }
         return out;
-    }, [versionsByBase, filteredStreams, hideWatched, selectedCategory, watchedIds, traktWatchedTitles]);
+    }, [versionsByBase, filteredStreams, hideWatched, selectedCategory, watchedIds, traktWatchedTitles, preferredAudio, progressParaPreferencia]);
 
     const gridWindow = useWindowedGrid({
         scrollRef: scrollContainerRef,
@@ -449,8 +469,6 @@ export function VOD() {
         () => new Set(watchLaterEntries.filter(i => i.type === 'movie').map(i => i.id)),
         [watchLaterEntries]
     );
-    const progressById = movieProgressService.getProgressIndex();
-
     const getProgress = (movieId: number) => {
         const progress = progressById.get(movieId.toString());
         if (!progress || !progress.duration) return 0;

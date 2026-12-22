@@ -3,6 +3,7 @@ import { SCREENSAVER_MINUTES_KEY } from '../../components/ShowcaseScreensaver';
 import { catalogRefreshService, REFRESH_INTERVAL_OPTIONS, type RefreshIntervalHours } from '../../services/catalogRefreshService';
 import { newEpisodeNotifier } from '../../services/newEpisodeNotifier';
 import { playbackService } from '../../services/playbackService';
+import { normalizarPreferenciaDeAudio } from '../../services/movieVersionService';
 import type { PlaybackConfig } from '../../services/playbackService';
 import { mpvService } from '../../services/mpvService';
 import type { MpvDownloadProgress, MpvDownloadResult } from '../../services/mpvService';
@@ -200,6 +201,25 @@ export function PlaybackSection() {
                         />
                         <span className="toggle-slider"></span>
                     </label>
+                </div>
+
+                {/* Versão preferida (dublado/legendado) do card agrupado de filmes */}
+                <div className="setting-item">
+                    <div className="setting-info">
+                        <label htmlFor="preferred-version-audio">{t('playback', 'versionAudio')}</label>
+                        <p>{t('playback', 'versionAudioDesc')}</p>
+                    </div>
+                    <select
+                        id="preferred-version-audio"
+                        className="setting-select"
+                        value={playbackConfig.preferredVersionAudio}
+                        onChange={(e) => handlePlaybackConfigChange('preferredVersionAudio', normalizarPreferenciaDeAudio(e.target.value))}
+                    >
+                        <option value="none">{t('playback', 'versionAudioNone')}</option>
+                        <option value="dubbed">{t('playback', 'versionAudioDubbed')}</option>
+                        <option value="subtitled">{t('playback', 'versionAudioSubtitled')}</option>
+                    </select>
+                    {saveAnimation === 'preferredVersionAudio' && <span className="save-indicator">{t('settings', 'saved')}</span>}
                 </div>
 
                 {/* ⏯️ Retomar ao abrir: oferta única por sessão na Home */}
@@ -424,18 +444,6 @@ export function PlaybackSection() {
                         <span className="toggle-slider"></span>
                     </label>
                     {saveAnimation === 'autoPlayNextEpisode' && <span className="save-indicator">{t('settings', 'saved')}</span>}
-                </div>
-
-                {/* Skip Intro Setting */}
-                <div className="setting-item">
-                    <div className="setting-info">
-                        <label>{t('playback', 'skipIntro')}</label>
-                        <p>{t('playback', 'skipIntroDesc')}</p>
-                    </div>
-                    <label className="toggle-switch">
-                        <input type="checkbox" defaultChecked aria-label={t('playback', 'skipIntro')} />
-                        <span className="toggle-slider"></span>
-                    </label>
                 </div>
 
                 {/* Click-Through Mode Setting */}

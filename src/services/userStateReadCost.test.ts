@@ -119,6 +119,14 @@ describe('custo de leitura por card da grade', () => {
         expect(refreshed.get('1200')?.currentTime).toBe(3000);
     });
 
+    it('sem histórico salvo o índice vazio também mantém a identidade (a grade de Filmes depende dela)', () => {
+        expect(movieProgressService.getProgressIndex().size).toBeGreaterThan(0);
+        localStorage.removeItem(`movie_watch_progress_${PROFILE}__pl_${playlistId}`);
+        const vazio = movieProgressService.getProgressIndex();
+        expect(vazio.size).toBe(0);
+        expect(movieProgressService.getProgressIndex()).toBe(vazio);
+    });
+
     it('o índice de séries resume episódios como o getSeriesProgress antigo', () => {
         const index = watchProgressService.getSeriesProgressIndex();
         const direct = watchProgressService.getSeriesProgress('3000', 'Série 0');

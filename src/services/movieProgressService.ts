@@ -67,11 +67,16 @@ class MovieProgressService {
      * linear do histórico inteiro por card.
      */
     private indexCache = new WeakMap<MovieProgress[], Map<string, MovieProgress>>();
-    getProgressIndex(): Map<string, MovieProgress> {
+    private readonly indiceVazio: ReadonlyMap<string, MovieProgress> = new Map();
+    getProgressIndex(): ReadonlyMap<string, MovieProgress> {
         // Sem perfil ativo a chave cai no prefixo legado — mesma guarda que
         // getMoviePositionById sempre teve.
-        if (!profileService.getActiveProfile()) return new Map();
+        if (!profileService.getActiveProfile()) return this.indiceVazio;
         const progress = this.getProgress();
+        // Sem histórico salvo o readJson devolve um [] novo a cada chamada: sem
+        // um índice vazio FIXO, a identidade mudava a cada render e refazia os
+        // memos que dependem dele (a grade de Filmes com 40 mil itens).
+        if (progress.length === 0) return this.indiceVazio;
         const cached = this.indexCache.get(progress);
         if (cached) return cached;
         const index = new Map<string, MovieProgress>();
