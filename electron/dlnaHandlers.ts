@@ -400,8 +400,60 @@ function dlnaHeaders(extra: Record<string, string | undefined>): Record<string, 
     return headers
 }
 
+/**
+ * Tempo ocioso antes de fechar o proxy (que escuta em 0.0.0.0). So conta
+ * quando NAO ha sessao DLNA, remux nem token valido de qualquer protocolo
+ * (DLNA, Chromecast, AirPlay, legenda): o token so some no stop do cast ou
+ * por inatividade, entao cast em pausa mantem o proxy de pe. A porta nova,
+ * se houver, vale so para o proximo cast: a URL de uma sessao viva nunca muda.
+ */
+const PROXY_IDLE_CLOSE_MS = 2 * 60 * 1000
+let proxyIdleTimer: ReturnType<typeof setTimeout> | null = null
+
+function proxyEstaOcioso(): boolean {
+    const now = Date.now()
+    for (const map of [proxyUrls, transcodeUrls, proxySubtitles, castSubtitles] as Map<string, ProxyTokenEntry>[]) {
+        pruneTokenMap(map, now)
+        if (map.size > 0) return false
+    }
+    return activeTranscodes.size === 0 && castSession === null
+}
+
+function fecharProxy(): void {
+    if (proxyIdleTimer) {
+        clearTimeout(proxyIdleTimer)
+        proxyIdleTimer = null
+    }
+    const server = proxyServer
+    proxyServer = null
+    proxyPort = null
+    if (server) {
+        try { server.closeAllConnections?.() } catch { /* ja fechado */ }
+        try { server.close() } catch { /* nunca chegou a escutar */ }
+    }
+}
+
+function agendarFechamentoDoProxyOcioso(): void {
+    if (proxyIdleTimer) clearTimeout(proxyIdleTimer)
+    if (!proxyServer) return
+    proxyIdleTimer = setTimeout(() => {
+        proxyIdleTimer = null
+        if (!proxyServer) return
+        if (proxyEstaOcioso()) {
+            log.info('[DLNA] Proxy de midia fechado por ociosidade')
+            fecharProxy()
+        } else {
+            agendarFechamentoDoProxyOcioso()
+        }
+    }, PROXY_IDLE_CLOSE_MS)
+    proxyIdleTimer.unref?.()
+}
+
 async function ensureProxyServer(): Promise<number> {
-    if (proxyServer && proxyPort) return proxyPort
+    if (proxyServer && proxyPort) {
+        agendarFechamentoDoProxyOcioso()
+        return proxyPort
+    }
 
     // O handler async tem try/catch em volta de tudo (o catch responde 502): nada
     // escapa como rejeição. Por isso o aviso de no-misused-promises é dispensado.
@@ -657,6 +709,7 @@ async function ensureProxyServer(): Promise<number> {
     if (typeof address === 'object' && address?.port) {
         proxyPort = address.port
         log.info('[DLNA] Local media proxy started on port', proxyPort)
+        agendarFechamentoDoProxyOcioso()
         return proxyPort
     }
 
@@ -756,13 +809,7 @@ export function teardownDlna(): void {
     transcodeUrls.clear()
     proxySubtitles.clear()
     castSubtitles.clear()
-    const server = proxyServer
-    proxyServer = null
-    proxyPort = null
-    if (server) {
-        try { server.closeAllConnections?.() } catch { /* ja fechado */ }
-        try { server.close() } catch { /* nunca chegou a escutar */ }
-    }
+    fecharProxy()
 }
 
 /**
