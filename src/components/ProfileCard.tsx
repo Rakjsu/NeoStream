@@ -1,6 +1,7 @@
 import type { Profile } from '../types/profile';
 import { ACCENT_PRESETS } from '../services/themeService';
 import { useLanguage } from '../services/languageService';
+import './ProfileCard.css';
 
 interface ProfileCardProps {
     profile: Profile;
@@ -140,12 +141,6 @@ export function ProfileCard({ profile, onClick, onEdit }: ProfileCardProps) {
                 </button>
             )}
 
-            <style>{`
-                .profile-card:hover .edit-button {
-                    opacity: 1;
-                    pointer-events: auto;
-                }
-            `}</style>
         </div>
     );
 }

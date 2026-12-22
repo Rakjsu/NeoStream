@@ -33,14 +33,8 @@ import { lerFonte as ler } from './testHelpers/fonte'
 const semComentarios = (css: string): string => css.replace(/\/\*[\s\S]*?\*\//g, '')
 
 const VIEW = ler('src', 'components', 'MpvPlayerView.tsx')
-/** Só o template `viewStyles` do MpvPlayerView: é ali que mora o CSS do player. */
-const VIEW_CSS = ((): string => {
-    const abertura = 'const viewStyles = `'
-    const inicio = VIEW.indexOf(abertura)
-    if (inicio < 0) throw new Error('o viewStyles sumiu do MpvPlayerView.tsx')
-    const corpo = inicio + abertura.length
-    return semComentarios(VIEW.slice(corpo, VIEW.indexOf('`', corpo)))
-})()
+/** Só o CSS do player: mora em MpvPlayerView.css (antes era o template `viewStyles`). */
+const VIEW_CSS = semComentarios(ler('src', 'components', 'MpvPlayerView.css'))
 const TITLEBAR_CSS = semComentarios(ler('src', 'components', 'CustomTitleBar', 'CustomTitleBar.css'))
 const INDEX_CSS = semComentarios(ler('src', 'index.css'))
 const MPV_PLAYER = ler('electron', 'mpvPlayer.ts')

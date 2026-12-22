@@ -1,0 +1,168 @@
+        @keyframes playerBackdropReveal {
+            from {
+                opacity: 0;
+            }
+            to {
+                opacity: 1;
+            }
+        }
+
+        @keyframes playerContainerReveal {
+            0% {
+                transform: scale(0.3) rotateX(10deg);
+                opacity: 0;
+                filter: blur(20px);
+            }
+            50% {
+                filter: blur(5px);
+            }
+            100% {
+                transform: scale(1) rotateX(0);
+                opacity: 1;
+                filter: blur(0);
+            }
+        }
+
+        @keyframes loadingPulse {
+            0%, 100% { opacity: 0.5; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.05); }
+        }
+
+        @keyframes loadingDots {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        @keyframes loadingGlow {
+            0%, 100% { box-shadow: 0 0 20px rgba(var(--ns-accent-rgb), 0.3); }
+            50% { box-shadow: 0 0 40px rgba(var(--ns-accent-rgb), 0.6), 0 0 60px rgba(var(--ns-accent-grad-to-rgb), 0.3); }
+        }
+
+        .player-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            background: radial-gradient(ellipse at center, rgba(15, 15, 26, 0.98) 0%, rgba(0, 0, 0, 0.99) 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: playerBackdropReveal 0.4s ease-out;
+        }
+
+        .player-container {
+            width: 100vw;
+            height: 100vh;
+            max-width: 100vw;
+            background: #000;
+            border-radius: 0;
+            overflow: hidden;
+            animation: var(--player-container-animation);
+        }
+
+        .loading-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 24px;
+            animation: loadingPulse 2s ease-in-out infinite;
+        }
+
+        .loading-icon {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, rgba(var(--ns-accent-rgb), 0.2), rgba(var(--ns-accent-grad-to-rgb), 0.2));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            animation: loadingGlow 2s ease-in-out infinite;
+        }
+
+        .loading-icon span {
+            font-size: 36px;
+        }
+
+        .loading-dots {
+            display: flex;
+            gap: 8px;
+        }
+
+        .loading-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--ns-accent), var(--ns-accent-grad-to));
+            animation: loadingDots 1.4s ease-in-out infinite;
+        }
+
+        .loading-dot:nth-child(1) { animation-delay: -0.32s; }
+        .loading-dot:nth-child(2) { animation-delay: -0.16s; }
+        .loading-dot:nth-child(3) { animation-delay: 0s; }
+
+
+        .loading-close-btn {
+            position: absolute;
+            top: 24px;
+            right: 24px;
+            width: 44px;
+            height: 44px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+
+        .loading-close-btn:hover {
+            background: rgba(239, 68, 68, 0.3);
+            border-color: rgba(239, 68, 68, 0.5);
+        }
+
+        .error-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            color: white;
+        }
+
+        .error-icon {
+            font-size: 48px;
+        }
+
+
+        .error-btn {
+            padding: 12px 24px;
+            background: linear-gradient(135deg, var(--ns-accent), var(--ns-accent-grad-to));
+            border: none;
+            border-radius: 8px;
+            color: white;
+            font-size: 14px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .error-btn:hover {
+            transform: scale(1.05);
+        }
+
+        /* .error-screen é column: sem esta linha os dois botões empilham. */
+        .error-actions {
+            display: flex;
+            gap: 8px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .error-btn-secondary {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }

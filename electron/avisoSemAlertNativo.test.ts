@@ -59,7 +59,9 @@ describe('avisos do renderer: nada de diálogo nativo', () => {
         ['src/components/ProfileManager.tsx', 'pm-aviso', 10002],
         ['src/pages/ProfileSelector.tsx', 'profile-aviso', 1000],
     ])('ponta B: %s avisa in-app, por cima dos modais', (rel, classe, zDosModais) => {
-        const fonte = ler(rel)
+        // O CSS pode morar num .css ao lado do componente (ProfileManager.css).
+        const cssRel = rel.replace(/\.tsx$/, '.css')
+        const fonte = ler(rel) + (fs.existsSync(path.join(RAIZ, cssRel)) ? '\n' + ler(cssRel) : '')
         // A recusa continua avisando (não virou silêncio).
         expect(fonte.includes('setAviso(')).toBe(true)
         expect(fonte.includes(`className="${classe}"`)).toBe(true)

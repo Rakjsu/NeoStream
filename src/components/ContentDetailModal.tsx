@@ -18,6 +18,7 @@ import { BotoesDaFicha } from './ficha/BotoesDaFicha';
 import { MinhaNotaETags } from './ficha/MinhaNotaETags';
 import { SeletorDeDownloadDaFicha } from './ficha/SeletorDeDownloadDaFicha';
 import { FaixaDaColecao, FaixaDeParecidos, FaixaDoElenco, FaixaDaFilmografia } from './ficha/FaixasTmdbDaFicha';
+import './ContentDetailModal.css';
 
 interface ContentDetailModalProps {
     onClose: () => void;
@@ -113,24 +114,6 @@ export function ContentDetailModal({
                 animation: 'fadeIn 0.2s ease'
             }}
         >
-            <style>{`
-                @keyframes fadeIn {
-                    from { opacity: 0; }
-                    to { opacity: 1; }
-                }
-                @keyframes slideUp {
-                    from { opacity: 0; transform: translateY(30px) scale(0.85); }
-                    to { opacity: 1; transform: translateY(0) scale(1); }
-                }
-                @keyframes ratingPulse {
-                    0%, 100% { transform: scale(1); box-shadow: 0 0 0 rgba(251, 191, 36, 0); }
-                    50% { transform: scale(1.05); box-shadow: 0 0 20px rgba(251, 191, 36, 0.4); }
-                }
-                @keyframes starSpin {
-                    0% { transform: rotate(0deg); }
-                    100% { transform: rotate(360deg); }
-                }
-            `}</style>
 
             <div
                 style={{
@@ -145,7 +128,7 @@ export function ContentDetailModal({
                     flexDirection: 'column',
                     boxShadow: '0 30px 70px rgba(0, 0, 0, 0.6)',
                     border: '1px solid rgba(var(--ns-accent-rgb), 0.3)',
-                    animation: 'slideUp 0.34s cubic-bezier(.32,1.28,.5,1)'
+                    animation: 'contentDetailSlideUp 0.34s cubic-bezier(.32,1.28,.5,1)'
                 }}
             >
                 {/* Close Button */}
