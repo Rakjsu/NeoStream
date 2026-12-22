@@ -95,4 +95,20 @@ describe('chave antiga de titulo continua valendo (N135)', () => {
         expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(false);
         expect(await indexedDBCache.getHiddenItems('movie')).toEqual([]);
     });
+
+    it('desfazer o oculto (unhideItem) apaga tambem o registro da chave antiga', async () => {
+        await gravarAntigo('hidden_items', { id: 'movie_caf', type: 'movie', name: 'caf', hiddenAt: 1 });
+        await indexedDBCache.unhideItem('movie', 'Café');
+        expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(false);
+    });
+
+    it('liberacao gravada na chave antiga vale (isItemLiberado) e revogar volta a esconder', async () => {
+        await gravarAntigo('hidden_items', { id: 'movie_caf', type: 'movie', name: 'caf', hiddenAt: 1, liberadoEm: 5 });
+        expect(await indexedDBCache.isItemLiberado('movie', 'Café')).toBe(true);
+        expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(false);
+
+        await indexedDBCache.revogarLiberacao('movie', 'Café');
+        expect(await indexedDBCache.isItemLiberado('movie', 'Café')).toBe(false);
+        expect(await indexedDBCache.isItemHidden('movie', 'Café')).toBe(true);
+    });
 });
