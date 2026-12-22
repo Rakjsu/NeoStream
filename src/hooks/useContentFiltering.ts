@@ -259,7 +259,7 @@ export function useContentFiltering<T>({
             // Check Parental Control restriction
             if (isParentalActive && certification) {
                 if (parentalService.isContentBlocked(certification)) {
-                    avisarBloqueio(`"${name}" está bloqueado pelo controle parental (${certification})`);
+                    avisarBloqueio(t('home', 'blockedByParental').replace('{name}', () => name).replace('{rating}', () => certification));
                     return;
                 }
             }

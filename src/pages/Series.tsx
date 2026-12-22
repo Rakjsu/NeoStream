@@ -120,7 +120,8 @@ export function Series() {
         playingSeries?.tmdb_id,
         selectedSeason,
         selectedEpisode,
-        seriesInfo?.episodes?.[selectedSeason]
+        seriesInfo?.episodes?.[selectedSeason],
+        t('player', 'episodeWord')
     );
 
     // Kids profile + Parental Control filtering and click-gating

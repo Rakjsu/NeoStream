@@ -853,6 +853,7 @@
     "cancel": "Cancel"
   },
   "player": {
+    "episodeWord": "Episode",
     "qrHandoff": "Continue on phone",
     "qrHandoffHint": "Shows a QR to resume on your phone",
     "qrHandoffClose": "Close",
@@ -965,6 +966,7 @@
     "seekLabel": "Playback position"
   },
   "home": {
+    "blockedByParental": "\"{name}\" is blocked by parental controls ({rating})",
     "dontRecommend": "Don't recommend this",
     "resumeOpenTitle": "Pick up where you left off?",
     "resumeOpenPlay": "Resume",

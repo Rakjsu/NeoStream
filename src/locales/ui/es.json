@@ -853,6 +853,7 @@
     "cancel": "Cancelar"
   },
   "player": {
+    "episodeWord": "Episodio",
     "qrHandoff": "Continuar en el móvil",
     "qrHandoffHint": "Muestra un QR para retomar en el celular",
     "qrHandoffClose": "Cerrar",
@@ -965,6 +966,7 @@
     "seekLabel": "Posición de reproducción"
   },
   "home": {
+    "blockedByParental": "\"{name}\" está bloqueado por el control parental ({rating})",
     "dontRecommend": "No me recomiendes esto",
     "resumeOpenTitle": "¿Continuar donde lo dejaste?",
     "resumeOpenPlay": "Reanudar",

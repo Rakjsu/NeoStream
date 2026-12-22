@@ -722,6 +722,7 @@
     "cancel": "Cancelar"
   },
   "player": {
+    "episodeWord": "Episódio",
     "qrHandoff": "Continuar no celular",
     "qrHandoffHint": "Mostra um QR pra retomar no celular",
     "qrHandoffClose": "Fechar",
@@ -965,6 +966,7 @@
     "disclaimer": "NeoStream não fornece conteúdo. Use sua própria assinatura IPTV."
   },
   "home": {
+    "blockedByParental": "\"{name}\" está bloqueado pelo controle parental ({rating})",
     "dontRecommend": "Não me recomende isso",
     "resumeOpenTitle": "Continuar de onde parou?",
     "resumeOpenPlay": "Retomar",
