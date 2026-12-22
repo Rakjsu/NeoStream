@@ -141,7 +141,11 @@ async function lerClassificacoesDoBanco(
                 const ocultos = tx.objectStore(HIDDEN_ITEMS_STORE).getAll();
                 ocultos.onsuccess = () => {
                     (ocultos.result as HiddenItem[]).forEach(item => {
-                        if (item.type === type && item.liberadoEm) liberados.add(item.name);
+                        if (item.type !== type || !item.liberadoEm) return;
+                        // A liberacao pode estar numa chave e a classificacao na outra
+                        // (liberado antes da N135, reclassificado depois): saem as duas.
+                        liberados.add(item.name);
+                        if (item.titulo) chavesDe(item.titulo).forEach(chave => liberados.add(chave));
                     });
                 };
             }
@@ -319,14 +323,20 @@ export const indexedDBCache = {
             return new Promise((resolve) => {
                 const tx = db.transaction(HIDDEN_ITEMS_STORE, 'readwrite');
                 const store = tx.objectStore(HIDDEN_ITEMS_STORE);
-                const atual = store.get(id);
-                atual.onsuccess = () => {
-                    // O responsável liberou este título: a classificação
-                    // automática (inclusive o caminho de fundo do perfil
-                    // adulto) não passa por cima da decisão dele.
-                    if ((atual.result as HiddenItem | undefined)?.liberadoEm) return;
-                    store.put(item);
-                };
+                // O responsável liberou este título: a classificação
+                // automática (inclusive o caminho de fundo do perfil
+                // adulto) não passa por cima da decisão dele — esteja ela
+                // na chave nova ou na antiga (N135).
+                const ids = chavesDe(name).map(chave => `${type}_${chave}`);
+                let faltam = ids.length;
+                let liberado = false;
+                ids.forEach(cada => {
+                    const atual = store.get(cada);
+                    atual.onsuccess = () => {
+                        if ((atual.result as HiddenItem | undefined)?.liberadoEm) liberado = true;
+                        if (--faltam === 0 && !liberado) store.put(item);
+                    };
+                });
                 tx.oncomplete = () => { houveMudanca(); resolve(); };
                 tx.onerror = () => resolve();
             });
