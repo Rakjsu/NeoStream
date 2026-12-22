@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { pedirAberturaDeFicha } from '../services/abrirFicha';
 import { movieProgressService } from '../services/movieProgressService';
+import { newEpisodesService } from '../services/newEpisodesService';
 import { CastDeviceSelector } from './CastDeviceSelector';
 import { ModalBase } from './ModalBase';
 import { useLanguage } from '../services/languageService';
@@ -78,6 +79,18 @@ export function ContentDetailModal({
         onClose();
         navigate(pedirAberturaDeFicha(kind, catalogId));
     };
+
+    // Abrir a ficha de uma SÉRIE consome o selo de "episódio novo", venha o
+    // clique da Série, da Início, dos Favoritos ou do Ver depois. É aqui (e não
+    // em cada tela) porque a ficha só é montada depois do portão parental; e
+    // `suspended` (player por cima) não conta como abrir. A ref evita regravar
+    // quando a ficha volta do suspenso; filme com o mesmo id nunca entra.
+    const serieMarcadaRef = useRef<string | null>(null);
+    useEffect(() => {
+        if (contentType !== 'series' || suspended || serieMarcadaRef.current === contentId) return;
+        serieMarcadaRef.current = contentId;
+        newEpisodesService.markSeen(contentId);
+    }, [contentType, contentId, suspended]);
 
     // Stack episodes below the trailer on narrow windows.
     useEffect(() => {

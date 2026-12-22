@@ -123,8 +123,7 @@ export function Series() {
         getItemName: (s) => s.name,
         getItemCategoryIds: (s) => Array.isArray(s.category_id) ? s.category_id : [s.category_id],
         onAllowed: (s) => {
-            // Opening the series consumes its "new episodes" badge.
-            newEpisodesService.markSeen(s.series_id, s.last_modified);
+            // O selo no storage é consumido pela ficha (ContentDetailModal); aqui só o estado da tela.
             setUpdatedSeriesIds(prev => {
                 if (!prev.has(String(s.series_id))) return prev;
                 const next = new Set(prev);
