@@ -21,6 +21,13 @@ export function isCategoryNameBlocked(categoryName: string | number | null | und
     return BLOCKED_CATEGORY_PATTERNS.some(p => lowerName.includes(p));
 }
 
+/**
+ * Categorias de TV ao vivo que o PARENTAL bloqueia. Sem "terror/horror", ao
+ * contrário de filmes e séries: um canal de filmes de terror não é conteúdo
+ * adulto (é a regra que a TV ao vivo e o Guia sempre usaram).
+ */
+export const LIVE_BLOCKED_CATEGORY_PATTERNS = ['adult', 'adulto', '+18', '18+', 'xxx', 'erotic', 'erótico'];
+
 /** Na TV ao vivo o perfil infantil é WHITELIST: só estas categorias passam. */
 export const KIDS_ALLOWED_CATEGORY_PATTERNS = ['infantil', 'infantis', 'kids', 'criança', '24 horas infantis'];
 
@@ -196,6 +203,43 @@ export function isLiveChannelVisible(canal: CanalDoPortao, gate: PortaoDeCanais)
     const porCanal = gate.kidsAllowedChannelIds;
     if (porCanal && porCanal.size > 0 && !porCanal.has(canal.streamId)) return false;
     return true;
+}
+
+/**
+ * O portão dos canais para ESTE perfil, a partir das categorias do provedor.
+ *
+ * Infantil sem NENHUMA categoria infantil no provedor: a whitelist vazia não
+ * filtra (a conta não pode ficar sem canal), mas as adultas saem mesmo assim —
+ * o "mostra tudo" desse caso incluía os canais adultos.
+ */
+export function montarPortaoDeCanais(
+    categorias: Iterable<{ category_id?: unknown; category_name?: unknown }>,
+    estado: ContentGateState,
+    canaisMarcados: ReadonlySet<string>
+): PortaoDeCanais {
+    const permitidas = new Set<string>();
+    const adultas = new Set<string>();
+    const doParental = new Set<string>();
+    for (const cat of categorias) {
+        const id = String(cat.category_id ?? '');
+        const nome = String(cat.category_name ?? '').toLowerCase();
+        if (isCategoryNameKidsAllowed(nome)) permitidas.add(id);
+        if (isCategoryNameBlocked(nome)) adultas.add(id);
+        if (LIVE_BLOCKED_CATEGORY_PATTERNS.some(p => nome.includes(p))) doParental.add(id);
+    }
+    const parentalBloqueia = isParentalActive(estado) && estado.blockAdultCategories;
+    if (!estado.isKidsProfile) {
+        return {
+            blockedCategoryIds: parentalBloqueia ? doParental : new Set(),
+            allowedCategoryIds: null,
+            kidsAllowedChannelIds: null,
+        };
+    }
+    return {
+        blockedCategoryIds: parentalBloqueia || permitidas.size === 0 ? adultas : new Set(),
+        allowedCategoryIds: permitidas,
+        kidsAllowedChannelIds: canaisMarcados,
+    };
 }
 
 /**

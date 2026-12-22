@@ -1,14 +1,15 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import { indexedDBCache } from '../services/indexedDBCache';
 import { parentalService } from '../services/parentalService';
-import { searchMovieByName, searchSeriesByName, isKidsFriendly } from '../services/tmdb';
-import { infantilPodeAbrir } from '../services/liberacaoInfantil';
+import { isKidsFriendly } from '../services/tmdb';
+import { avisoDeBloqueio, checarClique, estadoDoPortao, resolverClassificacao } from '../services/checagemDoClique';
 import { useLanguage } from '../services/languageService';
 
 import { categoriasAdultas } from '../services/categoriasAdultas';
 import {
     BLOCKED_CATEGORY_PATTERNS,
     isCategoryNameBlocked,
+    isContentGateOff,
     criarFiltroDeItens,
     isItemVisibleUnderGate,
     normalizeContentName,
@@ -16,7 +17,6 @@ import {
     shouldBlockAdultCategories,
 } from '../services/contentGate';
 import { aoMudarOCache, versaoDoCacheDeClassificacao } from '../services/versaoDoCacheDeClassificacao';
-import { yearOf } from '../utils/catalogFilter';
 import { useFlashMessage } from './useFlashMessage';
 
 // As regras puras mudaram de casa (services/contentGate) pra que o controle
@@ -64,35 +64,6 @@ export function useContentFiltering<T>({
     // t('home','notAvailableForProfile') (src/pages/Home.tsx) — esta era a
     // unica copia cravada dela no codigo.
     const { t } = useLanguage();
-
-    const getCachedItem = (name: string) => contentType === 'series'
-        ? indexedDBCache.getCachedSeries(name)
-        : indexedDBCache.getCachedMovie(name);
-
-    const setCachedItem = (name: string, certification: string | null, genres: string[]) => contentType === 'series'
-        ? indexedDBCache.setCacheSeries(name, certification, genres)
-        : indexedDBCache.setCacheMovie(name, certification, genres);
-
-    const searchTmdb = contentType === 'series' ? searchSeriesByName : searchMovieByName;
-
-    /**
-     * Classificacao do titulo: cache primeiro; sem cache, TMDB (com o ano do
-     * nome, via yearOf) e grava no cache. Os dois caminhos do clique usavam
-     * a mesma sequencia, cada um com a sua regex de ano (N105).
-     * `daTmdb` so e true quando a TMDB respondeu agora (e o cache foi gravado).
-     */
-    const resolverClassificacao = async (name: string): Promise<{ certification: string | null; daTmdb: boolean }> => {
-        const cached = await getCachedItem(name);
-        if (cached) return { certification: cached.certification, daTmdb: false };
-
-        const ano = yearOf({ name });
-        const tmdbResult = await searchTmdb(name, ano === null ? undefined : String(ano));
-        if (!tmdbResult) return { certification: null, daTmdb: false };
-
-        const certification = tmdbResult.certification || null;
-        await setCachedItem(name, certification, tmdbResult.genres?.map(g => g.name) || []);
-        return { certification, daTmdb: true };
-    };
 
     // Load hidden items from IndexedDB on mount (for Kids profile)
     useEffect(() => {
@@ -207,17 +178,16 @@ export function useContentFiltering<T>({
             return;
         }
 
-        // Get parental control config
-        const parentalConfig = parentalService.getConfig();
-        const isParentalActive = parentalConfig.enabled && !parentalService.isSessionUnlocked();
+        // Lido no clique, não no render: o PIN pode ter destravado a sessão.
+        const estado = estadoDoPortao(isKidsProfile);
 
         // If no restrictions, just open and cache in background
-        if (!isKidsProfile && !isParentalActive) {
+        if (isContentGateOff(estado)) {
             aoLiberar(item);
 
             // Background caching for cross-profile benefit
             (async () => {
-                const { certification, daTmdb } = await resolverClassificacao(name);
+                const { certification, daTmdb } = await resolverClassificacao(contentType, name);
                 // Esconder é PERMANENTE e global (não há tela para
                 // revisar por perfil), então só vale quando a TMDB de
                 // fato classificou o título. Sem certificação — chave
@@ -232,51 +202,14 @@ export function useContentFiltering<T>({
 
         // Need to check rating - show loading
         setCheckingItem(name);
-
         try {
-            const { certification, daTmdb } = await resolverClassificacao(name);
+            // Infantil, parental e falha na consulta: a regra ÚNICA do clique.
+            const veredicto = await checarClique(contentType, name, estado);
             // Update local cache for immediate filtering
-            if (daTmdb) setCachedRatings(prev => new Map(prev).set(normalizedName, certification));
-
-            // Check Kids profile restriction
-            if (isKidsProfile) {
-                // Classificação infantil OU liberado pelo responsável (D115).
-                if (await infantilPodeAbrir(contentType, name, certification)) {
-                    aoLiberar(item);
-                } else {
-                    avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-                    // Mesma regra: sem classificação, bloqueia agora e pronto.
-                    // Gravar o oculto aqui era o que apagava o catálogo do
-                    // perfil infantil clique a clique quando faltava a chave
-                    // da TMDB — e sem volta, porque a store é global e não
-                    // havia como desfazer.
-                    if (certification) {
-                        await indexedDBCache.hideItem(contentType, name);
-                        setHiddenItems(prev => new Set(prev).add(normalizedName));
-                    }
-                }
-                return;
-            }
-
-            // Check Parental Control restriction
-            if (isParentalActive && certification) {
-                if (parentalService.isContentBlocked(certification)) {
-                    avisarBloqueio(t('home', 'blockedByParental').replace('{name}', () => name).replace('{rating}', () => certification));
-                    return;
-                }
-            }
-
-            // Allow access
-            aoLiberar(item);
-        } catch (error) {
-            console.error(`Error checking ${contentType} rating:`, error);
-            // Falha FECHADA: com filtro valendo, erro na checagem nao abre o
-            // titulo. Sem filtro nenhum, abre como sempre.
-            if (isKidsProfile || isParentalActive) {
-                avisarBloqueio(`"${name}" ${t('home', 'notAvailableForProfile')}`);
-            } else {
-                aoLiberar(item);
-            }
+            if (veredicto.daTmdb) setCachedRatings(prev => new Map(prev).set(normalizedName, veredicto.certification));
+            if (veredicto.escondeu) setHiddenItems(prev => new Set(prev).add(normalizedName));
+            if (veredicto.pode) aoLiberar(item);
+            else avisarBloqueio(avisoDeBloqueio(t, name, veredicto));
         } finally {
             setCheckingItem(null);
         }

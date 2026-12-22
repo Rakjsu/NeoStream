@@ -13,6 +13,10 @@ import {
     type ContentGateState,
     isLiveChannelVisible,
     marcadosComVariantes,
+
+    montarPortaoDeCanais,
+
+    type PortaoDeCanais,
 } from './contentGate'
 
 const state = (over: Partial<ContentGateState> = {}): ContentGateState => ({
@@ -330,5 +334,36 @@ describe('marcadosComVariantes (👶 no card vale para as qualidades do card)', 
         const marcados = new Set(['1'])
         marcadosComVariantes(marcados, [grupo])
         expect([...marcados]).toEqual(['1'])
+    })
+})
+
+describe('montarPortaoDeCanais', () => {
+    const cats = [
+        { category_id: 1, category_name: 'Infantil' },
+        { category_id: '2', category_name: 'Adultos' },
+        { category_id: '3', category_name: 'Terror' },
+        { category_id: '4', category_name: 'Esportes' },
+    ]
+    const ve = (portao: PortaoDeCanais, categoryId: string, streamId = '10') => isLiveChannelVisible({ streamId, categoryId }, portao)
+
+    it('adulto sem parental: tudo passa, e a marca 👶 não vale para ele', () => {
+        const p = montarPortaoDeCanais(cats, state(), new Set(['99']))
+        expect(['1', '2', '3', '4'].map(c => ve(p, c))).toEqual([true, true, true, true])
+    })
+
+    it('parental: sai a adulta; terror ao vivo continua (regra da TV ao vivo)', () => {
+        const p = montarPortaoDeCanais(cats, state({ parentalEnabled: true, blockAdultCategories: true }), new Set())
+        expect(['1', '2', '3', '4'].map(c => ve(p, c))).toEqual([true, false, true, true])
+    })
+
+    it('infantil: só a categoria infantil (id numérico vale como texto) e só os marcados', () => {
+        const p = montarPortaoDeCanais(cats, state({ isKidsProfile: true }), new Set(['10']))
+        expect(['1', '2', '3', '4'].map(c => ve(p, c))).toEqual([true, false, false, false])
+        expect(ve(p, '1', '11')).toBe(false)
+    })
+
+    it('infantil num provedor sem categoria infantil: mostra os canais, menos os adultos', () => {
+        const p = montarPortaoDeCanais(cats.slice(1), state({ isKidsProfile: true }), new Set())
+        expect(['2', '3', '4'].map(c => ve(p, c))).toEqual([false, false, true])
     })
 })
