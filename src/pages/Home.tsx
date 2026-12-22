@@ -164,6 +164,23 @@ export function Home() {
         episodes: { [season: string]: SeriesEpisode[] };
     } | null>(null);
 
+    // Animação de entrada: a busca do catálogo pode terminar DEPOIS de a Home sair
+    // da tela, então não basta cancelar o timer, é preciso não criar outro.
+    const naTelaRef = useRef(false);
+    const timerDeEntradaRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => {
+        naTelaRef.current = true;
+        return () => {
+            naTelaRef.current = false;
+            if (timerDeEntradaRef.current) clearTimeout(timerDeEntradaRef.current);
+        };
+    }, []);
+    const mostrarComEntrada = useCallback(() => {
+        if (!naTelaRef.current) return;
+        if (timerDeEntradaRef.current) clearTimeout(timerDeEntradaRef.current);
+        timerDeEntradaRef.current = setTimeout(() => setIsVisible(true), 100);
+    }, []);
+
     useEffect(() => {
         const fetchData = async () => {
             try {
@@ -178,7 +195,7 @@ export function Home() {
                     setRecentMovies(pickMostRecent(dataCache.movies, 30, x => x.stream_id));
 
                     setLoading(false);
-                    setTimeout(() => setIsVisible(true), 100);
+                    mostrarComEntrada();
                     return;
                 }
 
@@ -226,7 +243,7 @@ export function Home() {
                 // renderer, então remontar a Home não sobrescreve o boot.
                 bootProfiler.mark('homeReady');
                 // Trigger entry animation after a small delay
-                setTimeout(() => setIsVisible(true), 100);
+                mostrarComEntrada();
             }
         };
 
@@ -235,7 +252,7 @@ export function Home() {
         // Update time every minute (not every second to prevent re-renders)
         const interval = setInterval(() => setCurrentTime(new Date()), 60000);
         return () => clearInterval(interval);
-    }, [catalogTick]);
+    }, [catalogTick, mostrarComEntrada]);
 
     // Listen for mini player expand event to reopen full player
     useMiniPlayerExpand(allMovies, allSeries, setPlayingContent);
