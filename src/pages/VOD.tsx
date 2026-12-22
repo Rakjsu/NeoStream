@@ -22,7 +22,6 @@ import { useContentFiltering } from '../hooks/useContentFiltering';
 import { useWindowedGrid } from '../hooks/useWindowedGrid';
 import { useResetOnFilterChange } from '../hooks/useResetOnFilterChange';
 import { HoverPreviewCard } from '../components/HoverPreviewCard';
-import { closeAllPreviews } from '../components/hoverPreviewActions';
 import { textoDoErroDeLista } from '../services/xtreamLoginError';
 import { useLanguage } from '../services/languageService';
 import { isRecentlyAdded } from '../services/catalogNew';
@@ -130,11 +129,6 @@ export function VOD() {
         categoriaConferida.current = true;
         if (!categoriaLembradaExiste(selectedCategory, streams)) setSelectedCategory('');
     }, [loading, streams, selectedCategory, setSelectedCategory]);
-
-    // Close any open previews when this page mounts
-    useEffect(() => {
-        closeAllPreviews();
-    }, []);
 
     // Reset on filter change: busca/categoria fecham a ficha e voltam ao topo;
     // o recálculo da grade (resize, os 200 ms) só reajusta o visibleCount.
