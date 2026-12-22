@@ -2,7 +2,6 @@ import { useNavigate } from 'react-router-dom';
 import { User, Lock, Server, LogIn, Tv, ArrowLeft, Play, Film, PlaySquare, Sparkles } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useLanguage } from '../services/languageService';
-import { hasTmdbApiKey, setTmdbOnboardingPending } from '../services/tmdbKey';
 import { playlistService } from '../services/playlistService';
 import { textoDoErroDeLogin } from '../services/xtreamLoginError';
 
@@ -83,10 +82,10 @@ export function Login() {
                 console.error('Failed to rename playlist:', err);
             }
         }
-        // First playlist just added: after the reload, the dashboard walks the
-        // user to Configurações → APIs to set up their own (free) TMDB key.
-        if (!hasTmdbApiKey()) setTmdbOnboardingPending();
-        window.location.reload();
+        // Recarregar AQUI, em `#/login`, reabria este formulário com a sessão já
+        // aberta para quem tinha perfil escolhido: só entrava fechando o app.
+        // Mesmo caminho dos outros cadastros (e do convite da chave da TMDB).
+        playlistService.reloadIntoDashboard(true);
     };
 
     const handleBack = () => {

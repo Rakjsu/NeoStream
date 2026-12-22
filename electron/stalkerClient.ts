@@ -50,6 +50,23 @@ function cacheKey(loadUrl: string, mac: string): string {
     return `${loadUrl}|${mac}`
 }
 
+/**
+ * O redirecionamento continua no portal que a pessoa cadastrou? Só então o MAC
+ * e o token seguem junto: mesmo endereço ou subdomínio dele, sem cair de https
+ * para http. Compara sempre com o portal CADASTRADO, não com o salto anterior,
+ * senão um desvio para outro domínio viraria "o mesmo" no salto seguinte.
+ */
+export function continuaNoPortal(portal: string, destino: string): boolean {
+    try {
+        const de = new URL(portal)
+        const para = new URL(destino)
+        if (de.protocol === 'https:' && para.protocol !== 'https:') return false
+        return para.host === de.host || para.host.endsWith(`.${de.host}`)
+    } catch {
+        return false
+    }
+}
+
 export class StalkerClient {
     constructor(
         private readonly loadUrl: string,
@@ -62,6 +79,10 @@ export class StalkerClient {
         // repetir a resolução por tentativa refaria o probe de TLS (e poderia
         // repetir o diálogo de confiança) a cada falha de rede.
         const httpsAgent = await resolveProviderHttpsAgent(this.loadUrl, this.loadUrl)
+        const identidade: Record<string, string> = {
+            Cookie: buildStalkerCookie(this.mac),
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        }
         // One retry for transient failures (network blip / 5xx); permanent
         // portal errors (401/404) rethrow untouched.
         const response = await requestWithRetry(() => axios.get(url, {
@@ -78,11 +99,16 @@ export class StalkerClient {
             }],
             headers: {
                 'User-Agent': STALKER_USER_AGENT,
-                'Cookie': buildStalkerCookie(this.mac),
                 'X-User-Agent': 'Model: MAG250; Link: WiFi',
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
+                ...identidade,
             },
             httpsAgent,
+            // Desde o axios 1.21 todo redirecionamento que muda de origem perde
+            // Cookie e Authorization, inclusive o portal cadastrado em http que
+            // manda para o próprio https: sem o MAC o handshake não dá token.
+            beforeRedirect: (destino) => {
+                if (continuaNoPortal(this.loadUrl, String(destino.href))) Object.assign(destino.headers, identidade)
+            },
         }))
         return response.data
     }
