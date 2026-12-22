@@ -344,3 +344,32 @@ describe('dvrHandlers — só http/https vai pro ffmpeg (#N066)', () => {
         expect(state.procs).toHaveLength(0)
     })
 })
+
+describe('dvr:list-files — arquivo que some no meio (#N067)', () => {
+    beforeEach(() => {
+        state.handlers.clear()
+        state.videosDir = fs.mkdtempSync(path.join(os.tmpdir(), 'neostream-dvr-'))
+        setupDvrHandlers()
+    })
+    afterEach(() => {
+        vi.restoreAllMocks()
+        fs.rmSync(state.videosDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })
+    })
+
+    it('um stat que falha tira só aquele arquivo da lista', async () => {
+        const pasta = path.join(state.videosDir, 'NeoStream', 'Gravacoes')
+        fs.mkdirSync(pasta, { recursive: true })
+        fs.writeFileSync(path.join(pasta, 'a.ts'), 'a')
+        fs.writeFileSync(path.join(pasta, 'sumiu.ts'), 'b')
+        fs.writeFileSync(path.join(pasta, 'c.mp4'), 'c')
+        const stat = fs.promises.stat.bind(fs.promises)
+        vi.spyOn(fs.promises, 'stat').mockImplementation(((p: fs.PathLike) => {
+            if (String(p).endsWith('sumiu.ts')) return Promise.reject(Object.assign(new Error('ENOENT'), { code: 'ENOENT' }))
+            return stat(p)
+        }) as typeof fs.promises.stat)
+
+        const r = await invoke('dvr:list-files') as { success: boolean; files: { name: string }[] }
+        expect(r.success).toBe(true)
+        expect(r.files.map(f => f.name).sort()).toEqual(['a.ts', 'c.mp4'])
+    })
+})

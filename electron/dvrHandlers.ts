@@ -409,11 +409,13 @@ export function setupDvrHandlers() {
             const dir = recordingsDir()
             fs.mkdirSync(dir, { recursive: true })
             const activeFiles = new Set(Array.from(active.values()).map(r => r.file))
-            const files = fs.readdirSync(dir)
-                .filter(name => /\.(ts|mp4)$/i.test(name))
-                .map(name => {
-                    const full = path.join(dir, name)
-                    const stat = fs.statSync(full)
+            // Um arquivo pode sumir entre o readdir e o stat (o usuário apagou, o
+            // antivírus levou): só ele fica de fora, a lista inteira não falha.
+            const nomes = (await fs.promises.readdir(dir)).filter(name => /\.(ts|mp4)$/i.test(name))
+            const itens = await Promise.all(nomes.map(async name => {
+                const full = path.join(dir, name)
+                try {
+                    const stat = await fs.promises.stat(full)
                     return {
                         name,
                         path: full,
@@ -421,7 +423,12 @@ export function setupDvrHandlers() {
                         mtimeMs: stat.mtimeMs,
                         recording: activeFiles.has(full),
                     }
-                })
+                } catch {
+                    return null
+                }
+            }))
+            const files = itens
+                .filter((f): f is NonNullable<typeof f> => f !== null)
                 .sort((a, b) => b.mtimeMs - a.mtimeMs)
             return { success: true, files }
         } catch (err) {
