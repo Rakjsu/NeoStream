@@ -637,6 +637,7 @@
     "confirmImportConfirm": "Restaurar",
     "confirmImportCancel": "Cancelar",
     "importSuccess": "¡Copia restaurada con éxito! Reinicia la aplicación para aplicar todos los cambios.",
+    "importPartial": "Restauración parcial: el disco se quedó sin espacio y algunos datos no se guardaron. Libera espacio y restaura de nuevo.",
     "credentialsNote": "La copia incluye tus playlists (contraseñas de proveedores codificadas). Guarda el archivo en un lugar seguro."
   },
   "diagnostics": {
@@ -817,6 +818,7 @@
     "pinError4Digits": "Ingresa 4 dígitos",
     "pinCurrentToChange": "Ingresa el PIN actual para poder cambiarlo",
     "pinIncorrect": "PIN incorrecto",
+    "pinLocked": "Demasiados intentos fallidos. Inténtalo de nuevo en {tempo}.",
     "pinMismatch": "Los PINs no coinciden",
     "sessionUnlock": "Liberar en esta sesión",
     "sessionLockAgain": "Bloquear de nuevo",

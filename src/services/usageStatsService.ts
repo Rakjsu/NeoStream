@@ -266,9 +266,9 @@ class UsageStatsService {
         this.updateStreak(stats, today);
 
         // Keep a full year of daily stats (fuels the 365-day heatmap)
-        const ninetyDaysAgo = new Date();
-        ninetyDaysAgo.setDate(ninetyDaysAgo.getDate() - 365);
-        const cutoffDate = diaLocal(ninetyDaysAgo);
+        const umAnoAtras = new Date();
+        umAnoAtras.setDate(umAnoAtras.getDate() - 365);
+        const cutoffDate = diaLocal(umAnoAtras);
         stats.dailyStats = stats.dailyStats.filter(d => d.date >= cutoffDate);
 
         // Keep only current month sessions

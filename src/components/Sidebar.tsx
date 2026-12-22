@@ -2,6 +2,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import { Tv, Film, PlaySquare, Settings, LogOut, Home, Users, Heart, Check, Download, History, Search, CalendarRange } from 'lucide-react';
 import { GLOBAL_SEARCH_OPEN_EVENT } from './GlobalSearch';
 import { profileService } from '../services/profileService';
+import { textoErroPin, escopoPinPerfil } from '../services/pinTentativas';
 import { limparSessao } from '../services/chavesDeSessao';
 import { useState, useEffect } from 'react';
 import { UpdateNotificationBadge } from './UpdateNotificationBadge';
@@ -82,7 +83,7 @@ export function Sidebar() {
                 window.location.reload();
             }, 300);
         } else {
-            setPinError(t('nav', 'incorrectPin'));
+            setPinError(textoErroPin(escopoPinPerfil(pendingProfile.id), t('parental', 'pinLocked'), t('nav', 'incorrectPin')));
             setPinInput('');
         }
     };

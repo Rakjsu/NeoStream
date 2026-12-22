@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { profileService } from '../services/profileService';
+import { textoErroPin, escopoPinPerfil } from '../services/pinTentativas';
 import type { Profile } from '../types/profile';
 import { ProfileCard } from '../components/ProfileCard';
 import { CreateProfileModal } from '../components/CreateProfileModal';
@@ -83,7 +84,7 @@ export function ProfileSelector({ onProfileSelected }: ProfileSelectorProps) {
 
         const isValid = await profileService.verifyPin(selectedProfileForPin.id, pinInput);
         if (!isValid) {
-            setPinError(t('nav', 'incorrectPin') + '. ' + t('profile', 'tryAgain') + '.');
+            setPinError(textoErroPin(escopoPinPerfil(selectedProfileForPin.id), t('parental', 'pinLocked'), t('nav', 'incorrectPin') + '. ' + t('profile', 'tryAgain') + '.'));
             setPinInput('');
             return;
         }

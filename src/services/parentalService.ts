@@ -4,6 +4,8 @@
  */
 
 import { logParentalEvent } from './parentalLogService';
+import { randomSaltHex, hashPinSalgado as hashPin } from './pinCrypto';
+import { bloqueioRestanteMs, registrarFalhaPin, registrarAcertoPin, ESCOPO_PIN_PARENTAL } from './pinTentativas';
 
 export interface ParentalConfig {
     enabled: boolean;
@@ -35,18 +37,6 @@ const SETTINGS_UNLOCK_KEY = 'parentalSettingsUnlocked';
  * backup antigo restaurado também —, então ela é podada ao carregar.
  */
 const CHAVES_APOSENTADAS = ['filterByTMDB'] as const;
-
-function randomSaltHex(): string {
-    const bytes = new Uint8Array(16);
-    crypto.getRandomValues(bytes);
-    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-}
-
-async function hashPin(pin: string, saltHex: string): Promise<string> {
-    const data = new TextEncoder().encode(`${saltHex}:${pin}`);
-    const digest = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
-}
 
 class ParentalService {
     private config: ParentalConfig = DEFAULT_CONFIG;
@@ -105,7 +95,10 @@ class ParentalService {
 
     async verifyPin(inputPin: string): Promise<boolean> {
         if (!this.config.pinHash || !this.config.pinSalt) return false;
+        // Muitas tentativas erradas: nem confere o hash enquanto durar o bloqueio.
+        if (bloqueioRestanteMs(ESCOPO_PIN_PARENTAL) > 0) return false;
         const ok = (await hashPin(inputPin, this.config.pinSalt)) === this.config.pinHash;
+        if (ok) registrarAcertoPin(ESCOPO_PIN_PARENTAL); else registrarFalhaPin(ESCOPO_PIN_PARENTAL);
         logParentalEvent(ok ? 'pin_ok' : 'pin_fail', 'PIN parental');
         return ok;
     }

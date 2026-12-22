@@ -19,7 +19,7 @@ export function BackupSection() {
     const [successMessage, setSuccessMessage] = useState<string | null>(null);
     const [pendingImportJson, setPendingImportJson] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
-    // Senha opcional: cifra o export e destranca imports NEOENC2.
+    // Senha opcional: cifra o export e destranca imports NEOENC2 e NEOENC3.
     const [backupPassword, setBackupPassword] = useState('');
     // Auto-backup config (lives in the main process store)
     const [autoBackup, setAutoBackup] = useState<{ enabled: boolean; dirPath: string; lastBackupAt: number } | null>(null);
@@ -194,7 +194,8 @@ export function BackupSection() {
                     .catch((error: unknown) => console.error('[Backup] OpenSubtitles restore failed:', error));
             }
 
-            setSuccessMessage(t('backup', 'importSuccess'));
+            if (report.failed.length > 0) setErrorMessage(t('backup', 'importPartial'));
+            else setSuccessMessage(t('backup', 'importSuccess'));
         } catch (error) {
             console.error('[Backup] Apply failed:', error);
             setErrorMessage(t('backup', 'invalidFile'));
