@@ -1,0 +1,20 @@
+                @keyframes updateBadgePulse {
+                    0%, 100% {
+                        opacity: 1;
+                    }
+                    50% {
+                        opacity: 0.6;
+                    }
+                }
+
+                @keyframes ping {
+                    75%, 100% {
+                        transform: scale(2);
+                        opacity: 0;
+                    }
+                }
+
+                .update-notification-badge:hover svg {
+                    stroke: #34d399 !important;
+                    transform: scale(1.2);
+                }

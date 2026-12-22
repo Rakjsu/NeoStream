@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '../services/languageService';
 import { useDialogA11y } from '../hooks/useDialogA11y';
 import { formatClock as formatTime } from '../utils/videoHelpers';
+import './ResumeModal.css';
 
 interface ResumeModalProps {
     seriesName: string;
@@ -62,39 +63,6 @@ export function ResumeModal({
             }}
             onClick={onCancel}
         >
-            <style>{`
-                @keyframes modalSlideIn {
-                    from {
-                        opacity: 0;
-                        transform: translateY(30px) scale(0.9);
-                    }
-                    to {
-                        opacity: 1;
-                        transform: translateY(0) scale(1);
-                    }
-                }
-                @keyframes iconPulse {
-                    0%, 100% { transform: scale(1); }
-                    50% { transform: scale(1.1); }
-                }
-                @keyframes progressGlow {
-                    0%, 100% { box-shadow: 0 0 20px rgba(var(--ns-accent-rgb), 0.4); }
-                    50% { box-shadow: 0 0 40px rgba(var(--ns-accent-rgb), 0.8); }
-                }
-                @keyframes shimmer {
-                    0% { background-position: -200% 0; }
-                    100% { background-position: 200% 0; }
-                }
-                @keyframes floatIn {
-                    from { opacity: 0; transform: translateY(10px); }
-                    to { opacity: 1; transform: translateY(0); }
-                }
-                @keyframes ringPulse {
-                    0% { transform: scale(0.8); opacity: 0.5; }
-                    50% { transform: scale(1.2); opacity: 0; }
-                    100% { transform: scale(0.8); opacity: 0; }
-                }
-            `}</style>
 
             <div
                 ref={containerRef}
@@ -109,7 +77,7 @@ export function ResumeModal({
                     boxShadow: '0 40px 100px -20px rgba(0, 0, 0, 0.8), 0 0 80px rgba(var(--ns-accent-rgb), 0.15)',
                     border: '1px solid rgba(var(--ns-accent-rgb), 0.25)',
                     overflow: 'hidden',
-                    animation: isVisible ? 'modalSlideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards' : 'none'
+                    animation: isVisible ? 'resumeModalSlideIn 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards' : 'none'
                 }}
             >
                 {/* Decorative gradient header */}
@@ -117,7 +85,7 @@ export function ResumeModal({
                     height: 6,
                     background: 'linear-gradient(90deg, var(--ns-accent), var(--ns-accent-grad-to), var(--ns-accent-light), var(--ns-accent))',
                     backgroundSize: '200% 100%',
-                    animation: 'shimmer 3s linear infinite'
+                    animation: 'resumeShimmer 3s linear infinite'
                 }} />
 
                 {/* Content */}
@@ -136,7 +104,7 @@ export function ResumeModal({
                             height: 100,
                             borderRadius: '50%',
                             border: '2px solid rgba(var(--ns-accent-rgb), 0.3)',
-                            animation: 'ringPulse 2s ease-out infinite'
+                            animation: 'resumeRingPulse 2s ease-out infinite'
                         }} />
                         <div style={{
                             position: 'absolute',
@@ -144,7 +112,7 @@ export function ResumeModal({
                             height: 100,
                             borderRadius: '50%',
                             border: '2px solid rgba(var(--ns-accent-grad-to-rgb), 0.3)',
-                            animation: 'ringPulse 2s ease-out 0.5s infinite'
+                            animation: 'resumeRingPulse 2s ease-out 0.5s infinite'
                         }} />
 
                         {/* Main icon */}
@@ -277,7 +245,7 @@ export function ResumeModal({
                                     right: 0,
                                     bottom: 0,
                                     background: 'linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.3), transparent)',
-                                    animation: 'shimmer 2s linear infinite'
+                                    animation: 'resumeShimmer 2s linear infinite'
                                 }} />
                             </div>
                             {/* Thumb indicator */}
@@ -293,7 +261,7 @@ export function ResumeModal({
                                 boxShadow: '0 2px 8px rgba(0, 0, 0, 0.3)',
                                 border: '3px solid var(--ns-accent)',
                                 transition: 'left 1s cubic-bezier(0.16, 1, 0.3, 1)',
-                                animation: 'progressGlow 2s ease-in-out infinite'
+                                animation: 'resumeProgressGlow 2s ease-in-out infinite'
                             }} />
                         </div>
                     </div>

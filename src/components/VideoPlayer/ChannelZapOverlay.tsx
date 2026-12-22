@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { computeListWindow, scrollTopForIndex, scrollTopToCenter } from '../../utils/listWindow';
 import { useLanguage } from '../../services/languageService';
 import { normalizarBase } from '../../utils/textNormalize';
+import './ChannelZapOverlay.css';
 
 export interface PlayerChannel {
     id: string | number;
@@ -291,9 +292,6 @@ export function ChannelZapOverlay({ channels, currentId, visible, onSelect, onCl
                 animation: 'fadeIn 0.2s ease'
             }}
         >
-            <style>{`
-                .zap-row.kb-focus { outline: 2px solid var(--ns-accent); outline-offset: -2px; }
-            `}</style>
             <div style={{ padding: '18px 20px 10px', color: 'white', fontSize: 16, fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <span>📺 {t('liveTV', 'zapChannels')}</span>
                 {hasFavorites && (

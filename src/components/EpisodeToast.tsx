@@ -3,6 +3,7 @@ import { X, Tv } from 'lucide-react';
 import { episodeNotificationService, type AppNotification } from '../services/episodeNotificationService';
 import { anunciar } from '../services/anunciador';
 import { useLanguage } from '../services/languageService';
+import './EpisodeToast.css';
 
 interface EpisodeToastProps {
     onNavigateToSeries?: (seriesId: string) => void;
@@ -78,28 +79,6 @@ export function EpisodeToast({ onNavigateToSeries }: EpisodeToastProps) {
             zIndex: 10000,
             pointerEvents: 'none'
         }}>
-            <style>{`
-                @keyframes slideInRight {
-                    from { 
-                        opacity: 0; 
-                        transform: translateX(100px); 
-                    }
-                    to { 
-                        opacity: 1; 
-                        transform: translateX(0); 
-                    }
-                }
-                @keyframes slideOutRight {
-                    from { 
-                        opacity: 1; 
-                        transform: translateX(0); 
-                    }
-                    to { 
-                        opacity: 0; 
-                        transform: translateX(100px); 
-                    }
-                }
-            `}</style>
 
             {toasts.map(toast => (
                 <div
