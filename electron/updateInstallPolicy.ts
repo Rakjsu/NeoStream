@@ -11,10 +11,31 @@ export interface UpdateBusyContext {
     castActive: boolean
     /**
      * Reprodução que o processo principal enxerga por conta própria, sem
-     * depender de `media:state`: janela de PiP ou multi-view destacada e o
-     * processo do mpv vivo. Opcional para quem só tem os três sinais antigos.
+     * depender de `media:state`: janela de PiP ou multi-view destacada,
+     * processo do mpv vivo e qualquer janela com som. Opcional para quem só
+     * tem os três sinais antigos.
      */
     externalPlayback?: boolean
+}
+
+interface JanelaComSom {
+    isDestroyed(): boolean
+    webContents: { isCurrentlyAudible(): boolean }
+}
+
+/**
+ * Alguma janela do app está tocando som agora? O mini player e o painel de
+ * Canais ao vivo tocam direto no renderer, sem `media:state`, e o Chromium é
+ * quem sabe. Janela sendo destruída não pode derrubar a decisão.
+ */
+export function algumaJanelaComSom(janelas: readonly JanelaComSom[]): boolean {
+    return janelas.some(janela => {
+        try {
+            return !janela.isDestroyed() && janela.webContents.isCurrentlyAudible()
+        } catch {
+            return false
+        }
+    })
 }
 
 export function updateInstallDecision(ctx: UpdateBusyContext): 'install' | 'defer' {

@@ -23,6 +23,7 @@ const h = vi.hoisted(() => {
         shell: { openExternal: vi.fn() },
         store: { data: {} as Record<string, unknown> },
         fsState: { yml: '' as string | null, existe: false },
+        tocando: false,
     }
 })
 
@@ -30,7 +31,7 @@ vi.mock('electron-updater', () => ({ autoUpdater: h.updater }))
 vi.mock('electron', () => ({
     app: h.app,
     shell: h.shell,
-    BrowserWindow: class {},
+    BrowserWindow: { getAllWindows: () => [{ isDestroyed: () => false, webContents: { isCurrentlyAudible: () => h.tocando } }] },
     ipcMain: { handle: (canal: string, fn: (...args: any[]) => any) => { h.handlers.set(canal, fn) } },
 }))
 vi.mock('node:fs', () => {
@@ -184,6 +185,18 @@ describe('autoUpdater: instalacao', () => {
         expect(h.updater.quitAndInstall).not.toHaveBeenCalled()
         await vi.advanceTimersByTimeAsync(1)
         expect(h.updater.quitAndInstall).toHaveBeenCalledWith(true, true)
+    })
+
+    it('autoInstall nao reinicia com som tocando numa janela (mini player, painel de Canais)', async () => {
+        h.store.data.updateConfig = { autoInstall: true }
+        h.tocando = true
+        try {
+            iniciar()
+            emite('update-downloaded', infoBoa)
+            await vi.advanceTimersByTimeAsync(6000)
+            expect(h.updater.quitAndInstall).not.toHaveBeenCalled()
+            expect(janela.webContents.send).toHaveBeenCalledWith('update:install-deferred', infoBoa)
+        } finally { h.tocando = false }
     })
 
     it('autoInstall fora do mac baixa sozinho ao anunciar a versao', () => {

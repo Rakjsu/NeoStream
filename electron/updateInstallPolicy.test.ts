@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fs from 'node:fs'
 import path from 'node:path'
-import { updateInstallDecision } from './updateInstallPolicy'
+import { algumaJanelaComSom, updateInstallDecision } from './updateInstallPolicy'
 
 describe('updateInstallDecision', () => {
     const livre = { hasMedia: false, activeRecordings: 0, castActive: false }
@@ -22,6 +22,16 @@ describe('updateInstallDecision', () => {
         expect(updateInstallDecision({ ...livre, externalPlayback: true })).toBe('defer')
         expect(updateInstallDecision({ ...livre, externalPlayback: false })).toBe('install')
     })
+    it('som em qualquer janela conta; janela destruida ou que lanca nao derruba a decisao', () => {
+        const janela = (som: boolean, destruida = false) => ({
+            isDestroyed: () => destruida,
+            webContents: { isCurrentlyAudible: () => { if (destruida) throw new Error('Object has been destroyed'); return som } },
+        })
+        const lanca = { isDestroyed: () => false, webContents: { isCurrentlyAudible: (): boolean => { throw new Error('destroyed') } } }
+        expect(algumaJanelaComSom([])).toBe(false)
+        expect(algumaJanelaComSom([janela(false), janela(true, true), lanca])).toBe(false)
+        expect(algumaJanelaComSom([janela(false), janela(true)])).toBe(true)
+    })
 })
 
 describe('autoUpdater consulta a política antes de reiniciar', () => {
@@ -39,7 +49,7 @@ describe('autoUpdater consulta a política antes de reiniciar', () => {
         expect(src).toMatch(/hasMedia:\s*hasMediaOpen\(\)/)
         expect(src).toMatch(/activeRecordings:\s*activeRecordingCount\(\)/)
         expect(src).toMatch(/castActive:\s*isCastSessionActive\(\)/)
-        expect(src).toMatch(/externalPlayback:\s*hasDetachedPlaybackWindow\(\)\s*\|\|\s*isMpvRunning\(\)/)
+        expect(src).toMatch(/externalPlayback:\s*hasDetachedPlaybackWindow\(\)\s*\|\|\s*isMpvRunning\(\)\s*\|\|\s*algumaJanelaComSom\(BrowserWindow\.getAllWindows\(\)\)/)
         const tray = fs.readFileSync(path.join(__dirname, 'trayMode.ts'), 'utf-8')
         expect(tray).toMatch(/hasMediaOpen\(\)[^{]*\{\s*return mediaState\.hasMedia/)
     })

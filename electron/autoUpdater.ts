@@ -7,7 +7,7 @@ import log from './logger';
 import { checkUpdateArtifacts, checkUpdateFeedConfig, type PolicyVerdict } from './updatePolicy';
 import { instalaAtualizacaoSozinho, urlDaRelease } from './macUpdateSupport';
 import { getErrorMessage } from './errorMessage';
-import { updateInstallDecision } from './updateInstallPolicy';
+import { algumaJanelaComSom, updateInstallDecision } from './updateInstallPolicy';
 import { hasMediaOpen } from './trayMode';
 import { activeRecordingCount } from './dvrHandlers';
 import { isCastSessionActive } from './castHandlers';
@@ -212,9 +212,11 @@ export function initializeAutoUpdater(janelaOuGetter: BrowserWindow | (() => Bro
                     hasMedia: hasMediaOpen(),
                     activeRecordings: activeRecordingCount(),
                     castActive: isCastSessionActive(),
-                    // PiP, multi-view destacado e mpv não passam por media:state
-                    // (ou passam tarde): o main pergunta direto a quem sabe.
+                    // PiP, multi-view destacado, mpv, mini player e painel de
+                    // Canais não passam por media:state (ou passam tarde): o
+                    // main pergunta direto a quem sabe.
                     externalPlayback: hasDetachedPlaybackWindow() || isMpvRunning()
+                        || algumaJanelaComSom(BrowserWindow.getAllWindows())
                 });
                 if (decisao === 'defer') {
                     log.info('[update] instalação automática adiada: reprodução, gravação ou cast em andamento');
