@@ -332,7 +332,23 @@ describe('dvrHandlers — só http/https vai pro ffmpeg (#N066)', () => {
         fs.rmSync(state.videosDir, { recursive: true, force: true, maxRetries: 3, retryDelay: 30 })
     })
 
-    it.each(['file:///C:/Windows/win.ini', 'concat:a.ts|b.ts', 'rtmp://host/app', ''])(
+    it.each(['rtmp://host/app', 'rtsp://host/x', 'udp://@239.0.0.1:1234'])('dvr:start grava %s', async (url) => {
+        const r = await invoke('dvr:start', { url, channelName: 'X' }) as StartResult
+        expect(r.success).toBe(true)
+        const { args } = state.procs[0]
+        expect(args[args.indexOf('-i') + 1]).toBe(url)
+        expect(args).not.toContain('-reconnect')
+        state.procs[0].exitAndClose(0)
+        expect(activeRecordingCount()).toBe(0)
+    })
+
+    it('clip:export segue só com http/https ou arquivo do app', async () => {
+        const r = await invoke('clip:export', { url: 'rtmp://host/app', start: 1, end: 5 }) as SimpleResult
+        expect(r.success).toBe(false)
+        expect(state.procs).toHaveLength(0)
+    })
+
+    it.each(['file:///C:/Windows/win.ini', 'concat:a.ts|b.ts', 'C:\\Windows\\win.ini', ''])(
         'dvr:start recusa %s sem abrir o ffmpeg',
         async (url) => {
             const r = await invoke('dvr:start', { url, channelName: 'X' }) as StartResult

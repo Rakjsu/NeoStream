@@ -1177,6 +1177,8 @@
     "rulesPattern": "Title regex (e.g. ^News)",
     "rulesChannel": "Channel (optional)",
     "rulesEmpty": "No rules yet — future matching programs get scheduled automatically.",
+    "rulesRefused": "Rule not created: it already exists, is longer than {max} characters or the pattern is invalid.",
+    "rulesIgnored": "This rule is not recording: the pattern is invalid. Delete it and create a simpler one.",
     "replay": "Replay",
     "replayBadge": "Replay available ({days} days)",
     "replayOf": "Watch replay of {title}",
