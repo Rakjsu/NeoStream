@@ -10,7 +10,7 @@
  *
  * Channels:
  *   mpv:available      -> { path, configuredPath, downloadSupported } (o download automatico e so Windows)
- *   mpv:play           -> { success, reason? }   ({ url, title?, start?, hwdec? })
+ *   mpv:play           -> { success, reason? }   ({ url, title?, start?, hwdec?, escala? })
  *   mpv:pause / mpv:resume / mpv:stop -> { success }
  *   mpv:seek           -> { success }            ({ seconds })
  *   mpv:set-volume     -> { success }            ({ volume: 0..100 })
@@ -74,6 +74,8 @@ interface MpvSession {
     stopRequested: boolean
     /** App window the mpv window follows (pseudo-embedding) — null when standalone. */
     followWindow: BrowserWindow | null
+    /** Zoom da interface quando o vídeo abriu (não dá para mudar com ele aberto). */
+    escala: number
     /** Removes the move/resize/minimize/... listeners from followWindow. */
     detachFollow: (() => void) | null
 }
@@ -226,8 +228,8 @@ function sendCommand(command: ReadonlyArray<string | number | boolean>): boolean
  * The controls strip is subtracted in DIP (it's a CSS height) before the
  * conversion; dipToScreenRect handles per-monitor scale factors.
  */
-function embeddedGeometryFor(win: BrowserWindow) {
-    const dip = computeMpvGeometry(win.getContentBounds())
+function embeddedGeometryFor(win: BrowserWindow, escala: number) {
+    const dip = computeMpvGeometry(win.getContentBounds(), escala)
     if (process.platform !== 'win32') return dip
     return screen.dipToScreenRect(win, { x: dip.x, y: dip.y, width: dip.width, height: dip.height })
 }
@@ -242,7 +244,7 @@ function applyGeometryFromWindow(current: MpvSession) {
     const win = current.followWindow
     if (!win || win.isDestroyed() || win.isMinimized()) return
     if (current.status.fullscreen) return
-    sendCommand(['set_property', 'geometry', formatMpvGeometry(embeddedGeometryFor(win))])
+    sendCommand(['set_property', 'geometry', formatMpvGeometry(embeddedGeometryFor(win, current.escala))])
 }
 
 /**
@@ -393,7 +395,7 @@ function teardownSession(killProcess: boolean) {
 }
 
 export async function launchMpv(
-    options: { url: string; title?: string; start?: number; hwdec?: boolean },
+    options: { url: string; title?: string; start?: number; hwdec?: boolean; escala?: number },
     followWindow?: BrowserWindow | null,
 ): Promise<{ success: boolean; reason?: string }> {
     const mpvPath = await resolveMpvPath()
@@ -407,12 +409,13 @@ export async function launchMpv(
     instanceCounter += 1
     const pipeName = buildPipeName(process.pid, instanceCounter, process.platform, app.getPath('temp'))
     const embedTarget = followWindow && !followWindow.isDestroyed() ? followWindow : null
+    const escala = options.escala ?? 1
     const args = buildMpvArgs(pipeName, {
         url: options.url,
         title: options.title,
         startSeconds: options.start,
         hwdec: options.hwdec,
-        geometry: embedTarget ? embeddedGeometryFor(embedTarget) : undefined,
+        geometry: embedTarget ? embeddedGeometryFor(embedTarget, escala) : undefined,
     })
 
     try {
@@ -426,6 +429,7 @@ export async function launchMpv(
             readBuffer: '',
             stopRequested: false,
             followWindow: null,
+            escala,
             detachFollow: null,
         }
         session = current
@@ -529,7 +533,7 @@ export function setupMpvHandlers() {
         return { path, configuredPath: getConfiguredPath(), downloadSupported: mpvDownloadSupported(process.platform) }
     })
 
-    ipcMain.handle('mpv:play', async (event, payload: { url?: string; title?: string; start?: number; hwdec?: boolean }) => {
+    ipcMain.handle('mpv:play', async (event, payload: { url?: string; title?: string; start?: number; hwdec?: boolean; escala?: number }) => {
         const url = typeof payload?.url === 'string' ? payload.url : ''
         // http(s) segue direto; o resto só passa se for arquivo NOSSO no disco.
         const alvo = /^https?:\/\//i.test(url) ? url : midiaLocalDoMpv(url)
@@ -544,6 +548,8 @@ export function setupMpvHandlers() {
             start: typeof payload?.start === 'number' ? payload.start : undefined,
             // Só boolean vale; ausente ou qualquer outra coisa = ligada (o padrão).
             hwdec: payload?.hwdec === false ? false : true,
+            // Fora da faixa que a tela de Aparência e o Modo TV produzem = 1.
+            escala: typeof payload?.escala === 'number' && payload.escala >= 0.5 && payload.escala <= 3 ? payload.escala : undefined,
         }, BrowserWindow.fromWebContents(event.sender))
     })
 

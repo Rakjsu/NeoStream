@@ -106,7 +106,11 @@ class MpvService {
         // `MpvPlayerView`, que cai no player interno — e lá o overlay aparece.
         if (isWatchBlockedNow()) return { success: false, reason: 'kids-limit' };
         try {
-            const result = await window.ipcRenderer.invoke('mpv:play', { url, title, start: startSeconds, hwdec });
+            const result = await window.ipcRenderer.invoke('mpv:play', {
+                url, title, start: startSeconds, hwdec,
+                // As faixas que o mpv deixa livres ficam dentro do body com zoom.
+                escala: Number(getComputedStyle(document.body).zoom) || 1,
+            });
             return result ?? { success: false, reason: 'no-response' };
         } catch (error) {
             console.warn('[MPV] play failed:', error);

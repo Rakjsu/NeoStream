@@ -108,9 +108,14 @@ describe('computeMpvGeometry', () => {
         })
     })
 
-    it('accepts custom strip heights and never collapses below 1px', () => {
-        expect(computeMpvGeometry({ x: 0, y: 0, width: 800, height: 600 }, 100, 0).height).toBe(500)
-        expect(computeMpvGeometry({ x: 0, y: 0, width: 800, height: 50 }, 100, 0).height).toBe(1)
+    it('com a interface ampliada, as faixas da barra de título e dos controles crescem junto', () => {
+        // 125% de escala com Modo TV (1,25 × 1,25): 36 e 96 px viram 56,25 e 150.
+        expect(computeMpvGeometry({ x: 0, y: 0, width: 1920, height: 1080 }, 1.5625))
+            .toEqual({ x: 0, y: 56, width: 1920, height: 874 })
+    })
+
+    it('never collapses below 1px', () => {
+        expect(computeMpvGeometry({ x: 0, y: 0, width: 800, height: 50 }).height).toBe(1)
         expect(computeMpvGeometry({ x: 0, y: 0, width: 0, height: 200 }).width).toBe(1)
     })
 
