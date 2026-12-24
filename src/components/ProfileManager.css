@@ -799,7 +799,7 @@
         display: flex;
         align-items: center;
         gap: 10px;
-        max-width: min(520px, 90vw);
+        max-width: min(520px, calc(90 * var(--ns-vw)));
         padding: 14px 18px;
         border-radius: 12px;
         background: rgba(239, 68, 68, 0.16);

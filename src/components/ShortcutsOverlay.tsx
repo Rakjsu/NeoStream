@@ -164,7 +164,7 @@ export function ShortcutsOverlay() {
                 style={{
                     width: '90%',
                     maxWidth: 680,
-                    maxHeight: '80vh',
+                    maxHeight: 'calc(80 * var(--ns-vh))',
                     overflowY: 'auto',
                     background: 'linear-gradient(135deg, var(--ns-bg-panel, #181829) 0%, var(--ns-bg-deep, #0f0f1e) 100%)',
                     border: '1px solid rgba(var(--ns-accent-rgb), 0.3)',

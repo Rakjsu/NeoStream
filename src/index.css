@@ -40,7 +40,7 @@ body {
 }
 
 #root {
-    height: calc(100vh - 36px);
+    height: calc(100 * var(--ns-vh) - 36px);
     overflow: hidden;
 }
 
@@ -132,6 +132,14 @@ html[data-motion='reduced'] *::after {
    inline venceria esta regra e o seletor de escala parava de valer (D129). */
 body {
     zoom: calc(var(--ns-ui-scale, 1) * var(--ns-tv-zoom, 1));
+}
+
+/* 1% da janela DEPOIS da escala. Dentro do body com zoom, 100vh a 125% mede
+   125% da janela, e o fim da tela ficava fora do alcance. Usar no lugar de
+   vh/vw: calc(80 * var(--ns-vh)). Tela dentro do painel usa height: 100%. */
+:root {
+    --ns-vh: calc(1vh / (var(--ns-ui-scale, 1) * var(--ns-tv-zoom, 1)));
+    --ns-vw: calc(1vw / (var(--ns-ui-scale, 1) * var(--ns-tv-zoom, 1)));
 }
 
 /* 👶 UI kids: accent verde-vivo com gradiente quente e cantos mais redondos

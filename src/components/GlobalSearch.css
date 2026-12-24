@@ -7,7 +7,7 @@
     display: flex;
     align-items: flex-start;
     justify-content: center;
-    padding-top: 12vh;
+    padding-top: calc(12 * var(--ns-vh));
     animation: gsearchFadeIn 0.2s ease;
 }
 
@@ -19,7 +19,7 @@
 .gsearch-panel {
     width: 90%;
     max-width: 640px;
-    max-height: 70vh;
+    max-height: calc(70 * var(--ns-vh));
     display: flex;
     flex-direction: column;
     background: linear-gradient(135deg, var(--ns-bg-panel) 0%, var(--ns-bg-deep) 100%);
