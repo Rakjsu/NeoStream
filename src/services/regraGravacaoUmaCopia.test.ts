@@ -193,7 +193,7 @@ describe('B) pular reprises', () => {
 });
 
 describe('C) guardar só as últimas N', () => {
-    const arq = (nome: string, mtimeMs: number, extra: object = {}) => ({ path: `C:\\Videos\\Gravacoes\\${nome}.ts`, mtimeMs, ...extra });
+    const arq = (nome: string, mtimeMs: number, extra: object = {}) => ({ path: `C:\\Videos\\Gravacoes\\${nome}.ts`, mtimeMs, sizeBytes: 100, ...extra });
 
     it('normaliza N: vazio, zero, negativo, decimal e texto = todas', () => {
         expect(normalizarManterUltimas('')).toBeUndefined();
@@ -206,13 +206,13 @@ describe('C) guardar só as últimas N', () => {
     });
 
     it('apaga só o excesso das mais antigas da regra', () => {
-        const registro = ['a', 'b', 'c', 'd'].map((n, i) => ({ regraId: 'r1', path: arq(n, 0).path, at: 1000 + i }));
+        const registro = ['a', 'b', 'c', 'd'].map((n, i) => ({ regraId: 'r1', path: arq(n, 0).path, at: 1000 + i, bytes: 100 }));
         const listados = [arq('a', 1000), arq('b', 1001), arq('c', 1002), arq('d', 1003)];
         expect(escolherParaApagar(registro, listados, 2, new Set())).toEqual([arq('b', 0).path, arq('a', 0).path]);
     });
 
     it('nunca apaga protegida (e ela não conta no N), em andamento, manual nem arquivo mexido depois', () => {
-        const registro = ['a', 'b', 'c', 'd', 'e'].map((n, i) => ({ regraId: 'r1', path: arq(n, 0).path, at: 1000 + i }));
+        const registro = ['a', 'b', 'c', 'd', 'e'].map((n, i) => ({ regraId: 'r1', path: arq(n, 0).path, at: 1000 + i, bytes: 100 }));
         const listados = [
             arq('a', 1000),
             arq('b', 1001),                       // protegida
@@ -228,9 +228,9 @@ describe('C) guardar só as últimas N', () => {
 
     it('arquivo renomeado (sumiu da listagem) nunca é apagado e sai do registro', async () => {
         const antigo = arq('velho', 1000).path;
-        registrarArquivoDaRegra('r1', antigo, 1000);
-        registrarArquivoDaRegra('r1', arq('b', 1001).path, 1001);
-        registrarArquivoDaRegra('r1', arq('c', 1002).path, 1002);
+        registrarArquivoDaRegra('r1', antigo, 1000, 100);
+        registrarArquivoDaRegra('r1', arq('b', 1001).path, 1001, 100);
+        registrarArquivoDaRegra('r1', arq('c', 1002).path, 1002, 100);
         const apagados: string[] = [];
         const invoke = vi.fn(async (canal: string, dados?: { path?: string }) => {
             if (canal === 'dvr:list-files') return { success: true, files: [arq('velho-renomeado', 999), arq('b', 1001), arq('c', 1002)] };
@@ -245,8 +245,8 @@ describe('C) guardar só as últimas N', () => {
 
     it('só a regra dona: arquivo de outra regra não entra', () => {
         const registro = [
-            { regraId: 'r1', path: arq('a', 0).path, at: 1000 },
-            { regraId: 'r1', path: arq('b', 0).path, at: 1001 }
+            { regraId: 'r1', path: arq('a', 0).path, at: 1000, bytes: 100 },
+            { regraId: 'r1', path: arq('b', 0).path, at: 1001, bytes: 100 }
         ];
         const listados = [arq('a', 1000), arq('b', 1001), arq('outra-regra', 900)];
         expect(escolherParaApagar(registro, listados, 1, new Set())).toEqual([arq('a', 0).path]);
@@ -255,7 +255,7 @@ describe('C) guardar só as últimas N', () => {
     it('remover a regra esquece histórico e registro, e não pede para apagar arquivo nenhum', () => {
         recordingRuleService.add('Novela', undefined, { manterUltimas: 2 });
         const id = recordingRuleService.list()[0].id;
-        registrarArquivoDaRegra(id, arq('a', 0).path, 1000);
+        registrarArquivoDaRegra(id, arq('a', 0).path, 1000, 100);
         registrarNoHistorico(id, ['k'], AGORA);
         const invoke = vi.fn();
         (window as unknown as { ipcRenderer: unknown }).ipcRenderer = { invoke };
@@ -290,11 +290,11 @@ describe('C) fim da gravação da regra', () => {
     it('gravação que terminou bem registra o arquivo e apaga o excesso; gravação manual não mexe em nada', async () => {
         recordingRuleService.add('Novela', undefined, { manterUltimas: 1 });
         const id = recordingRuleService.list()[0].id;
-        registrarArquivoDaRegra(id, `${dir}antiga.ts`, 1000);
+        registrarArquivoDaRegra(id, `${dir}antiga.ts`, 1000, 100);
         const apagados: string[] = [];
         const invoke = vi.fn(async (canal: string, dados?: { path?: string }) => {
             if (canal === 'dvr:list-files') {
-                return { success: true, files: [{ path: `${dir}antiga.ts`, mtimeMs: 1000 }, { path: `${dir}nova.ts`, mtimeMs: Date.now() }, { path: `${dir}manual.ts`, mtimeMs: 5 }] };
+                return { success: true, files: [{ path: `${dir}antiga.ts`, mtimeMs: 1000, sizeBytes: 100 }, { path: `${dir}nova.ts`, mtimeMs: Date.now(), sizeBytes: 100 }, { path: `${dir}manual.ts`, mtimeMs: 5 }] };
             }
             if (canal === 'dvr:delete-file') { apagados.push(dados?.path ?? ''); return { success: true }; }
             return { success: false };
@@ -328,5 +328,74 @@ describe('backup e sync', () => {
             expect(isBackupKey(k)).toBe(false);
             expect(isSyncKey(k)).toBe(false);
         }
+    });
+});
+
+describe('E) correções da revisão', () => {
+    const dir = 'C:\\Videos\\Gravacoes\\';
+    type Interno = {
+        gravacoesDeRegra: Map<string, { regraId: string }>;
+        lembrarGravacaoDeRegra(rec: object, recId: string, file?: string): void;
+        fire(rec: object): Promise<void>;
+    };
+    const servico = () => scheduledRecordingService as unknown as Interno;
+    const base = { channelName: 'Canal Um', streamId: 1, title: 'Novela', startIso: hora(2), endIso: hora(3) };
+
+    it('boletins curtos seguidos no MESMO canal são programas diferentes: grava os três', () => {
+        recordingRuleService.add('Boletim');
+        const grade = { 'Canal Um': [prog('Boletim', hora(1)), prog('Boletim', new Date(Date.parse(hora(1)) + 3 * 60_000).toISOString()), prog('Boletim', new Date(Date.parse(hora(1)) + 6 * 60_000).toISOString())] };
+        expect(aplicar([canal('Canal Um', 1, 'x')], grade)).toBe(3);
+    });
+
+    it('nem por cadeia através de outro canal: dois do mesmo canal não caem no mesmo grupo', () => {
+        recordingRuleService.add('Boletim');
+        const t = (min: number) => new Date(Date.parse(hora(1)) + min * 60_000).toISOString();
+        const grade = {
+            'Canal Um': [prog('Boletim', t(0)), prog('Boletim', t(4))],
+            'Canal Dois': [prog('Boletim', t(2))]
+        };
+        expect(aplicar([canal('Canal Um', 1, 'x'), canal('Canal Dois', 2, 'x')], grade)).toBe(2);
+        expect(agendados().some(s => s.startIso === t(4) && s.channelName === 'Canal Um')).toBe(true);
+    });
+
+    it('faxina: registro sem tamanho, tamanho diferente ou data distante não apaga', () => {
+        const f = (extra: object) => ({ path: `${dir}a.ts`, mtimeMs: 1000, sizeBytes: 100, ...extra });
+        const reg = (extra: object) => [{ regraId: 'r', path: `${dir}a.ts`, at: 1000, ...extra }, { regraId: 'r', path: `${dir}b.ts`, at: 2000, bytes: 5 }];
+        const outro = { path: `${dir}b.ts`, mtimeMs: 2000, sizeBytes: 5 };
+        expect(escolherParaApagar(reg({ bytes: 100 }), [f({}), outro], 1, new Set())).toEqual([`${dir}a.ts`]);
+        expect(escolherParaApagar(reg({}), [f({}), outro], 1, new Set())).toEqual([]);
+        expect(escolherParaApagar(reg({ bytes: 100 }), [f({ sizeBytes: 101 }), outro], 1, new Set())).toEqual([]);
+        expect(escolherParaApagar(reg({ bytes: 100 }), [f({ mtimeMs: 1000 - 10 * 60_000 }), outro], 1, new Set())).toEqual([]);
+    });
+
+    it('arquivo registrado guarda o tamanho', () => {
+        registrarArquivoDaRegra('r', `${dir}a.ts`, 1000, 123);
+        expect(arquivosDaRegra('r')[0].bytes).toBe(123);
+    });
+
+    it('perfil que agendou à mão o mesmo programa: a gravação não vira "da regra"', () => {
+        const manual = scheduledRecordingService.add(base);
+        servico().lembrarGravacaoDeRegra({ ...manual, regraId: 'r1' }, 'rec_1', `${dir}a.ts`);
+        expect(servico().gravacoesDeRegra.has('rec_1')).toBe(false);
+    });
+
+    it('só a regra querendo o programa: registra; agendar à mão depois tira o registro', () => {
+        const daRegra = scheduledRecordingService.add({ ...base, regraId: 'r1' });
+        servico().lembrarGravacaoDeRegra(daRegra, 'rec_2', `${dir}a.ts`);
+        expect(servico().gravacoesDeRegra.has('rec_2')).toBe(true);
+        (scheduledRecordingService as unknown as { activeRecIds: Map<string, string> }).activeRecIds.set(daRegra.id, 'rec_2');
+        scheduledRecordingService.add(base);
+        expect(servico().gravacoesDeRegra.has('rec_2')).toBe(false);
+    });
+
+    it('agendamento da regra que venceu sem gravar sai do histórico (a reprise volta a valer)', async () => {
+        (window as unknown as { ipcRenderer: unknown }).ipcRenderer = {
+            invoke: vi.fn(async () => ({ success: true, recordings: [] })), send: vi.fn()
+        };
+        const velho = { ...base, startIso: hora(-3), endIso: hora(-2) };
+        const rec = scheduledRecordingService.add({ ...velho, regraId: 'r1', chaves: ['cK', 'pK'] });
+        registrarNoHistorico('r1', ['cK', 'pK'], AGORA);
+        await servico().fire(rec);
+        expect(lerHistorico('r1', AGORA).has('cK')).toBe(false);
     });
 });

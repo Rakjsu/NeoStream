@@ -140,6 +140,8 @@ export interface ArquivoDaRegra {
     path: string;
     /** Quando a gravação terminou bem (Date.now()). */
     at: number;
+    /** Tamanho do arquivo quando a gravação terminou. Sem ele, a faxina não apaga. */
+    bytes?: number;
 }
 
 function lerArquivos(): ArquivoDaRegra[] {
@@ -156,11 +158,11 @@ function chaveDeCaminho(caminho: string): string {
     return caminho.replace(/\\/g, '/').toLowerCase();
 }
 
-export function registrarArquivoDaRegra(regraId: string, caminho: string, nowMs = Date.now()): void {
+export function registrarArquivoDaRegra(regraId: string, caminho: string, nowMs = Date.now(), bytes?: number): void {
     if (!regraId || !caminho) return;
     const alvo = chaveDeCaminho(caminho);
     const resto = lerArquivos().filter(e => chaveDeCaminho(e.path) !== alvo);
-    resto.push({ regraId, path: caminho, at: nowMs });
+    resto.push({ regraId, path: caminho, at: nowMs, ...(Number.isFinite(bytes) && (bytes as number) > 0 ? { bytes } : {}) });
     gravarJson(ARQUIVOS_KEY, resto.length > TETO_ARQUIVOS ? resto.slice(resto.length - TETO_ARQUIVOS) : resto);
 }
 
@@ -189,6 +191,7 @@ export function esquecerRegra(regraId: string): void {
 export interface ArquivoListado {
     path: string;
     mtimeMs: number;
+    sizeBytes?: number;
     recording?: boolean;
 }
 
@@ -196,7 +199,7 @@ export interface ArquivoListado {
  * Quais arquivos a regra deve apagar para ficar com as últimas N. PURO.
  *
  * Só entra quem está no registro DA regra, aparece na listagem agora, não está
- * gravando, não é 🔐 protegido e não foi mexido depois do registro (mtime): um
+ * gravando, não é 🔐 protegido tem o mesmo tamanho e a mesma data de alteração de quando foi registrado: um
  * arquivo novo que caiu no mesmo caminho depois de o antigo ser renomeado ou
  * apagado não é o que a regra gravou. Protegida não conta no N.
  */
@@ -215,7 +218,9 @@ export function escolherParaApagar(
         const f = porCaminho.get(chaveDeCaminho(r.path));
         if (!f || f.recording) continue;
         if (protegidosChave.has(chaveDeCaminho(f.path))) continue;
-        if (!(f.mtimeMs > 0) || f.mtimeMs > r.at + FOLGA_MTIME_MS) continue;
+        if (!(f.mtimeMs > 0) || Math.abs(f.mtimeMs - r.at) > FOLGA_MTIME_MS) continue;
+        // Sem tamanho no registro (ou tamanho diferente) não dá para provar que é o mesmo arquivo.
+        if (!(Number(r.bytes) > 0) || f.sizeBytes !== r.bytes) continue;
         nossos.push(f);
     }
     return nossos

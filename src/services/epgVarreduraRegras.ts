@@ -90,6 +90,8 @@ export const JANELA_MESMO_PROGRAMA_MS = 5 * 60_000;
 
 /** Um programa (já agendado ou candidato) com o que serve para provar que é o mesmo. */
 interface Exibicao {
+    /** Nome do canal: no MESMO canal só vale o id (canal + início), nunca a proximidade. */
+    canalNome: string;
     titulo: string;
     inicioMs: number;
     base: string;
@@ -98,6 +100,8 @@ interface Exibicao {
 }
 
 function mesmaExibicao(a: Exibicao, b: Exibicao): boolean {
+    // Boletins de 3 em 3 minutos no mesmo canal são programas diferentes.
+    if (a.canalNome === b.canalNome) return false;
     if (!a.titulo || a.titulo !== b.titulo) return false;
     if (Math.abs(a.inicioMs - b.inicioMs) > JANELA_MESMO_PROGRAMA_MS) return false;
     return a.base === b.base || (a.epg !== '' && a.epg === b.epg) || (a.desc !== '' && a.desc === b.desc);
@@ -152,6 +156,7 @@ export function aplicarRegrasDeGravacao(
             if (!regra) continue;
             agendados.add(id); // o mesmo canal/horário não entra duas vezes na passada
             candidatos.push({
+                canalNome: canal.name,
                 titulo: chaveDeTitulo(programa.title),
                 inicioMs,
                 base: variantBaseName(canal.name),
@@ -169,6 +174,7 @@ export function aplicarRegrasDeGravacao(
     const porTitulo = new Map<string, Exibicao[]>();
     for (const s of existentes) {
         const e: Exibicao = {
+            canalNome: s.channelName,
             titulo: chaveDeTitulo(s.title),
             inicioMs: Date.parse(s.startIso),
             base: variantBaseName(s.channelName),
@@ -187,6 +193,7 @@ export function aplicarRegrasDeGravacao(
         while (pai[i] !== i) { pai[i] = pai[pai[i]]; i = pai[i]; }
         return i;
     };
+    const canaisDoGrupo = new Map<number, Set<string>>();
     const porTituloCand = new Map<string, number[]>();
     candidatos.forEach((c, i) => {
         const lista = porTituloCand.get(c.titulo) ?? [];
@@ -196,9 +203,16 @@ export function aplicarRegrasDeGravacao(
     for (const indices of porTituloCand.values()) {
         for (let x = 0; x < indices.length; x++) {
             for (let y = x + 1; y < indices.length; y++) {
-                if (mesmaExibicao(candidatos[indices[x]], candidatos[indices[y]])) {
-                    pai[raiz(indices[x])] = raiz(indices[y]);
-                }
+                if (!mesmaExibicao(candidatos[indices[x]], candidatos[indices[y]])) continue;
+                const rx = raiz(indices[x]);
+                const ry = raiz(indices[y]);
+                if (rx === ry) continue;
+                // Nem por cadeia: dois programas do mesmo canal nunca acabam no mesmo grupo.
+                const canaisX = canaisDoGrupo.get(rx) ?? new Set([candidatos[rx].canalNome]);
+                const canaisY = canaisDoGrupo.get(ry) ?? new Set([candidatos[ry].canalNome]);
+                if ([...canaisX].some(c => canaisY.has(c))) continue;
+                pai[rx] = ry;
+                canaisDoGrupo.set(ry, new Set([...canaisX, ...canaisY]));
             }
         }
     }
