@@ -23,6 +23,7 @@ export interface PlaybackConfig {
     forcedSubtitlesEnabled: boolean; // Auto-load forced subtitles (signs/foreign dialogue)
     clickThroughEnabled: boolean; // PiP click-through mode (mouse passes through)
     mpvEnabled: boolean; // play live/movies in the embedded MPV window (stable since v4.8)
+    mpvHwdec: boolean; // MPV decodifica na placa de vídeo (menos processador); padrão ligado
     // Qual versão representa o card de filme com mais de uma versão (dublado/legendado).
     preferredVersionAudio: PreferenciaDeAudio;
 }
@@ -69,6 +70,7 @@ function getDefaultConfig(): PlaybackConfig {
         forcedSubtitlesEnabled: true, // Enabled by default
         clickThroughEnabled: false, // Disabled by default
         mpvEnabled: false, // opt-in: the HTML5 player stays the default
+        mpvHwdec: true, // a placa cai sozinha para software quando não suporta o formato
         preferredVersionAudio: 'none' // sem preferência: o card segue a ordem da grade
     };
 }

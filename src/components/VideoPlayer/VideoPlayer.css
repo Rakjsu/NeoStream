@@ -454,8 +454,8 @@
     bottom: 50px;
     right: 0;
     width: 304px;
-    max-width: calc(100vw - 32px);
-    max-height: min(70vh, 560px);
+    max-width: calc(100 * var(--ns-vw) - 32px);
+    max-height: min(calc(70 * var(--ns-vh)), 560px);
     overflow-y: auto;
     background: rgba(18, 23, 31, 0.92);
     -webkit-backdrop-filter: blur(26px) saturate(1.3);

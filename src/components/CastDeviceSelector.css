@@ -21,7 +21,7 @@
     position: relative;
     width: 90%;
     max-width: 480px;
-    max-height: 85vh;
+    max-height: calc(85 * var(--ns-vh));
     background: linear-gradient(135deg, var(--ns-bg-panel) 0%, var(--ns-bg-tint) 100%);
     border: 1px solid rgba(var(--ns-accent-rgb), 0.2);
     border-radius: 24px;
@@ -126,7 +126,7 @@
     position: relative;
     z-index: 10;
     padding: 24px;
-    max-height: calc(85vh - 100px);
+    max-height: calc(85 * var(--ns-vh) - 100px);
     overflow-y: auto;
 }
 

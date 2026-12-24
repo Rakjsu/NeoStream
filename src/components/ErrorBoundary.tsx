@@ -96,7 +96,7 @@ const errorBoundaryStyles = `
     display: flex;
     align-items: center;
     justify-content: center;
-    min-height: 60vh;
+    min-height: calc(60 * var(--ns-vh));
     padding: 32px;
 }
 .eb-card {

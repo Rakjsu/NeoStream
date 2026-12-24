@@ -172,3 +172,23 @@ describe('playbackService: versão preferida do filme', () => {
         expect(playbackService.getConfig().preferredVersionAudio).toBe('none');
     });
 });
+
+describe('playbackService: MPV na placa de vídeo', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        vi.resetModules();
+    });
+
+    it('vem ligado, inclusive para quem já tinha configuração salva sem o campo', async () => {
+        localStorage.setItem('playbackConfig', JSON.stringify({ bufferSize: '10', mpvEnabled: true }));
+        const { playbackService } = await import('./playbackService');
+        expect(playbackService.getConfig().mpvHwdec).toBe(true);
+    });
+
+    it('desligar fica guardado', async () => {
+        const { playbackService } = await import('./playbackService');
+        playbackService.setConfig({ mpvHwdec: false });
+        vi.resetModules();
+        expect((await import('./playbackService')).playbackService.getConfig().mpvHwdec).toBe(false);
+    });
+});

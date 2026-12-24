@@ -415,9 +415,10 @@ const historyStyles = `
 /* Page Container */
 .history-page {
     position: relative;
-    min-height: 100vh;
+    height: 100%;
     padding: 32px;
     overflow-x: hidden;
+    overflow-y: auto;
     background: linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%);
 }
 
@@ -703,7 +704,7 @@ const historyStyles = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 80vh;
+    min-height: calc(70 * var(--ns-vh));
     text-align: center;
     animation: historyFadeIn 0.6s ease;
 }

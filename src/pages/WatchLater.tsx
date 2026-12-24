@@ -519,7 +519,7 @@ const watchLaterStyles = `
 /* Page Container */
 .watchlater-page {
     position: relative;
-    min-height: 100vh;
+    min-height: 100%;
     padding: 32px;
     overflow-x: hidden;
     background: linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%);
@@ -976,7 +976,7 @@ const watchLaterStyles = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 80vh;
+    min-height: calc(70 * var(--ns-vh));
     text-align: center;
     animation: fadeIn 0.6s ease;
 }

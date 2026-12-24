@@ -450,14 +450,15 @@ export function ProfileSelector({ onProfileSelected }: ProfileSelectorProps) {
 const profileSelectorStyles = `
 /* Page Container */
 .profile-selector-page {
-    min-height: 100vh;
+    height: 100%;
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: safe center;
     padding: 40px;
     position: relative;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
     background: linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%);
 }
 
@@ -1085,7 +1086,7 @@ const profileSelectorStyles = `
     display: flex;
     align-items: center;
     gap: 10px;
-    max-width: min(520px, 90vw);
+    max-width: min(520px, calc(90 * var(--ns-vw)));
     padding: 14px 18px;
     border-radius: 12px;
     background: rgba(239, 68, 68, 0.16);
