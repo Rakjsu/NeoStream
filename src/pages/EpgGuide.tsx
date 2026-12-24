@@ -588,7 +588,7 @@ export function EpgGuide() {
                         >
                             <div
                                 onClick={(e) => e.stopPropagation()}
-                                style={{ width: 460, maxHeight: '70vh', overflowY: 'auto', background: 'var(--ns-bg-panel, #181829)', border: '1px solid rgba(var(--ns-accent-rgb), 0.35)', borderRadius: 14, padding: 18 }}
+                                style={{ width: 460, maxHeight: 'calc(70 * var(--ns-vh))', overflowY: 'auto', background: 'var(--ns-bg-panel, #181829)', border: '1px solid rgba(var(--ns-accent-rgb), 0.35)', borderRadius: 14, padding: 18 }}
                             >
                                 <div style={{ color: 'white', fontWeight: 700, fontSize: 15, marginBottom: 12 }}>
                                     {t('guide', 'rulesTitle')}
@@ -1300,7 +1300,7 @@ function ChannelLetterFallback({ name }: { name: string }) {
 
 const pageWrapperStyle: React.CSSProperties = {
     position: 'relative',
-    height: '100vh',
+    height: '100%',
     overflow: 'hidden',
     display: 'flex',
     flexDirection: 'column'

@@ -555,19 +555,21 @@ const welcomeStyles = `
 }
 
 .welcome-container {
-    min-height: 100vh;
+    height: 100%;
     display: flex;
-    align-items: center;
+    align-items: safe center;
     justify-content: center;
     padding: 40px 20px;
     background: linear-gradient(135deg, #0a0a0f 0%, #0d0d15 50%, #0a0f1a 100%);
     position: relative;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .welcome-bg {
-    position: absolute;
+    position: fixed;
     inset: 0;
+    overflow: hidden;
     pointer-events: none;
 }
 
@@ -833,7 +835,7 @@ const welcomeStyles = `
     top: 0;
     left: 0;
     width: 340px;
-    height: 100vh;
+    height: calc(100 * var(--ns-vh));
     background: linear-gradient(180deg, var(--ns-bg-panel) 0%, var(--ns-bg-tint) 100%);
     border-right: 1px solid rgba(255,255,255,0.1);
     z-index: 101;

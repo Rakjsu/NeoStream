@@ -271,19 +271,21 @@ export function Login() {
 
 const loginStyles = `
 .login-container {
-    min-height: 100vh;
+    height: 100%;
     display: flex;
-    align-items: center;
+    align-items: safe center;
     justify-content: center;
     padding: 40px 20px;
     background: linear-gradient(135deg, #0a0a0f 0%, #0d0d15 50%, #0a0f1a 100%);
     position: relative;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .login-bg {
-    position: absolute;
+    position: fixed;
     inset: 0;
+    overflow: hidden;
     pointer-events: none;
 }
 

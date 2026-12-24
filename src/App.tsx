@@ -44,7 +44,7 @@ const MultiViewWindow = lazy(() => import('./pages/MultiViewWindow'));
 
 function PageLoader() {
   return (
-    <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#0c0c0cff' }}>
+    <div className="h-full flex items-center justify-center" style={{ backgroundColor: '#0c0c0cff' }}>
       <div className="text-white text-xl">Carregando...</div>
     </div>
   );
@@ -333,7 +333,7 @@ function App() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#0c0c0cff' }}>
+      <div className="h-full flex items-center justify-center" style={{ backgroundColor: '#0c0c0cff' }}>
         <div className="text-white text-xl">Carregando...</div>
       </div>
     );
