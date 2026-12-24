@@ -141,6 +141,9 @@ const VOLATILE_KEYS = [
     'neostream_error_log_v1',         // log de erros desta maquina
     'neostream_parental_log',         // auditoria de PIN: evento local, nao configuracao
     'neostream_dvr_protected',        // CAMINHOS de arquivo das gravacoes protegidas
+    'neostream_regra_arquivos_v1',    // regra -> CAMINHO do arquivo que ela gravou: levado a outra
+                                      // maquina, a faxina "ultimas N" apagaria arquivo alheio
+    'neostream_regra_historico_v1',   // programas que cada regra ja agendou NESTA maquina
     'neostream_catalog_last_refresh', // quando ATUALIZOU aqui (a config em horas viaja)
     // Ledgers de "ja avisei": ressincronizar reabre ou silencia avisos
     'neostream_epg_keyword_seen',     // (as PALAVRAS, neostream_epg_keywords, viajam)

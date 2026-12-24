@@ -18,6 +18,8 @@ import { isContentGateOff, isLiveChannelVisible, type ContentGateState } from '.
 import { asList } from '../utils/catalogPayload';
 import { computeDelay } from './reminderService';
 import { espacoParaGravacao } from './dvrSweep';
+import { esquecerDoHistorico, limparGravacoesDaRegra, registrarArquivoDaRegra } from './regraGravacaoMemoria';
+import { recordingRuleService } from './recordingRuleService';
 import { languageService } from './languageService';
 import { ehJanelaSecundaria } from '../utils/janelaSecundaria';
 
@@ -30,6 +32,22 @@ export interface ScheduledRecording {
     /** Program start/end in ISO-8601. */
     startIso: string;
     endIso: string;
+    /** Opcionais, só para agendamentos que uma REGRA criou. */
+    regraId?: string;
+    /** Chaves de histórico da regra (conteúdo e exibição): saem se a gravação falhar. */
+    chaves?: string[];
+    /** Provas de "mesmo programa" para a regra não agendar a mesma exibição em outra variante do canal. */
+    epgChannelId?: string;
+    descricaoChave?: string;
+}
+
+/** Gravação em curso que uma regra agendou: o que precisa para registrar o arquivo no fim. */
+interface GravacaoDeRegra {
+    regraId: string;
+    /** id do agendamento (canal + início): serve para conferir quem mais o quer. */
+    agendamentoId?: string;
+    chaves: string[];
+    file?: string;
 }
 
 const STORAGE_KEY_PREFIX = 'scheduled_recordings';
@@ -82,7 +100,7 @@ export const RETRY_DELAY_MS = 30_000;
 /** Resposta do canal `dvr:active` (gravações em curso no main). */
 interface DvrActiveResponse {
     success?: boolean;
-    recordings?: Array<{ id: string; channelName?: string }>;
+    recordings?: Array<{ id: string; channelName?: string; file?: string }>;
 }
 
 /** Delay até ligar a gravação — início anunciado menos a margem (clamp 0). */
@@ -185,6 +203,9 @@ class ScheduledRecordingService {
     /** Live DVR recording ids for schedules currently recording. */
     private activeRecIds = new Map<string, string>();
     private listeners: ScheduleCallback[] = [];
+    /** recId do main -> regra que agendou (só as agendadas por regra). */
+    private gravacoesDeRegra = new Map<string, GravacaoDeRegra>();
+    private ouvindoParadas = false;
 
     private chaveDoPerfil(perfilId: string): string {
         return `${STORAGE_KEY_PREFIX}_${perfilId}`;
@@ -254,6 +275,21 @@ class ScheduledRecordingService {
         return [...porId.values()];
     }
 
+    /** Todos os agendamentos da máquina com este id (um por perfil que o tenha). */
+    private todosComId(id: string): ScheduledRecording[] {
+        const achados: ScheduledRecording[] = [];
+        for (const chave of this.chavesDeTodosOsPerfis()) {
+            this.lerChave(chave).forEach(s => { if (s.id === id) achados.push(s); });
+        }
+        return achados;
+    }
+
+    /** O arquivo só é "da regra" se todo agendamento da máquina com este id é dessa mesma regra. */
+    private somenteDaRegra(id: string, regraId: string): boolean {
+        const todos = this.todosComId(id);
+        return todos.length > 0 && todos.every(s => s.regraId === regraId);
+    }
+
     /**
      * Tira o agendamento da agenda de TODO perfil que o tenha — é o que o
      * timer faz quando a gravação acaba (ou o programa já passou). Usar a
@@ -287,6 +323,11 @@ class ScheduledRecordingService {
         const rec: ScheduledRecording = { ...input, id: scheduleId(input.channelName, input.startIso) };
         const all = this.list().filter(s => s.id !== rec.id);
         all.push(rec);
+        // Agendar à mão (ou por outra regra) um programa que a regra já grava: o
+        // arquivo deixa de ser "da regra" e a faxina não pode apagá-lo.
+        const emCurso = this.activeRecIds.get(rec.id);
+        const meta = emCurso ? this.gravacoesDeRegra.get(emCurso) : undefined;
+        if (emCurso && meta && meta.regraId !== rec.regraId) this.gravacoesDeRegra.delete(emCurso);
         this.save(all);
         this.arm(rec);
         return rec;
@@ -319,6 +360,7 @@ class ScheduledRecordingService {
         // antes de o outro subir, nenhum vê nada, e saem DOIS ffmpeg no mesmo
         // canal (e dois "Gravação concluída" no fim). A principal cuida (D119).
         if (ehJanelaSecundaria()) return;
+        this.ouvirParadas();
         const now = Date.now();
         const vivos = new Map<string, ScheduledRecording>();
         const encerrados = new Map<string, ScheduledRecording>();
@@ -342,10 +384,71 @@ class ScheduledRecordingService {
         this.pushCountToMain(vivos.size);
     }
 
+    /**
+     * `dvr:stopped` é o aviso do main de que o ffmpeg fechou o arquivo. Só a
+     * janela principal escuta (init sai antes nas secundárias). Gravação de
+     * regra que terminou bem: registra o arquivo e roda a faxina "últimas N".
+     * Terminou com erro: o programa sai do histórico, para a reprise poder gravar.
+     */
+    private ouvirParadas(): void {
+        if (this.ouvindoParadas || typeof window === 'undefined' || !window.ipcRenderer?.on) return;
+        this.ouvindoParadas = true;
+        window.ipcRenderer.on('dvr:stopped', (...args: unknown[]) => {
+            const payload = (args.length > 1 ? args[1] : args[0]) as { id?: string; file?: string; seconds?: number; error?: string } | undefined;
+            if (payload?.id) void this.aoPararGravacao(payload);
+        });
+    }
+
+    private async aoPararGravacao(p: { id?: string; file?: string; seconds?: number; error?: string }): Promise<void> {
+        const meta = p.id ? this.gravacoesDeRegra.get(p.id) : undefined;
+        if (!meta || !p.id) return;
+        this.gravacoesDeRegra.delete(p.id);
+        if (p.error || !(Number(p.seconds) > 0)) {
+            esquecerDoHistorico(meta.regraId, meta.chaves);
+            return;
+        }
+        const arquivo = p.file || meta.file;
+        if (!arquivo) return;
+        // Entrou alguém que não é a regra querendo este programa: não é "da regra".
+        if (meta.agendamentoId) {
+            const todos = this.todosComId(meta.agendamentoId);
+            if (todos.some(s => s.regraId !== meta.regraId)) return;
+        }
+        registrarArquivoDaRegra(meta.regraId, arquivo, Date.now(), await this.tamanhoDoArquivo(arquivo));
+        const regra = recordingRuleService.list().find(r => r.id === meta.regraId);
+        if (!regra?.manterUltimas) return;
+        try {
+            await limparGravacoesDaRegra(regra.id, regra.manterUltimas);
+        } catch (err) {
+            console.warn('[DVR] faxina das últimas N falhou:', err);
+        }
+    }
+
+    /** Tamanho do arquivo na pasta de gravações (para a faxina provar que é o mesmo arquivo). */
+    private async tamanhoDoArquivo(arquivo: string): Promise<number | undefined> {
+        try {
+            const res = await window.ipcRenderer?.invoke('dvr:list-files') as { success?: boolean; files?: Array<{ path?: string; sizeBytes?: number }> } | null;
+            if (!res?.success || !Array.isArray(res.files)) return undefined;
+            const chave = (c: string) => c.replace(/\\/g, '/').toLowerCase();
+            return res.files.find(f => typeof f.path === 'string' && chave(f.path) === chave(arquivo))?.sizeBytes;
+        } catch {
+            return undefined;
+        }
+    }
+
+    /** O agendamento não vai gravar: o programa pode voltar a ser agendado (ou a reprise gravar). */
+    private esquecerProgramaFalho(rec: ScheduledRecording): void {
+        if (rec.regraId && rec.chaves?.length) esquecerDoHistorico(rec.regraId, rec.chaves);
+    }
+
     /** Encerra no main uma gravação deste agendamento que tenha ficado órfã. */
     private async stopOrphanRecording(rec: ScheduledRecording): Promise<void> {
         const recId = await this.findActiveRecording(rec);
-        if (!recId) return;
+        if (!recId) {
+            // Venceu sem gravar nada: a reprise não pode ficar pulada para sempre.
+            this.esquecerProgramaFalho(rec);
+            return;
+        }
         try {
             await window.ipcRenderer?.invoke('dvr:stop', { id: recId });
         } catch { /* best-effort: o usuário ainda pode parar em Downloads → Gravações */ }
@@ -373,9 +476,10 @@ class ScheduledRecordingService {
         // que o primeiro está escrevendo.
         // Vem antes dos guards de propósito: sair por "expirado" ou "fila cheia"
         // sem adotar deixaria a gravação existente órfã, sem ninguém pra parar.
-        const alreadyRecording = await this.findActiveRecording(rec);
+        const alreadyRecording = await this.acharGravacaoAtiva(rec);
         if (alreadyRecording) {
-            this.activeRecIds.set(rec.id, alreadyRecording);
+            this.activeRecIds.set(rec.id, alreadyRecording.id);
+            this.lembrarGravacaoDeRegra(rec, alreadyRecording.id, alreadyRecording.file);
             this.armStop(rec);
             return;
         }
@@ -383,6 +487,7 @@ class ScheduledRecordingService {
         // Program already over (slept laptop, long downtime) → drop silently.
         if (isScheduleExpired(rec.endIso, Date.now())) {
             this.descartar(rec.id);
+            this.esquecerProgramaFalho(rec);
             return;
         }
         // 🚦 Fila: com o limite de gravações simultâneas atingido, re-tenta a
@@ -412,6 +517,7 @@ class ScheduledRecordingService {
                 // Sem re-tentar: o disco não se esvazia sozinho às 3h da manhã,
                 // e insistir a cada 30s só enche a fila de notificação.
                 this.startTimers.delete(rec.id);
+                this.esquecerProgramaFalho(rec);
                 return;
             }
 
@@ -425,6 +531,7 @@ class ScheduledRecordingService {
             if (!started?.success) throw new Error(started?.error || 'dvr:start falhou');
 
             this.activeRecIds.set(rec.id, started.id);
+            this.lembrarGravacaoDeRegra(rec, started.id, started.file);
             this.avisar(rec, {
                 type: 'dvr_recording',
                 title: languageService.t('notifications', 'scheduledRecStartedTitle'),
@@ -447,6 +554,7 @@ class ScheduledRecordingService {
                 return;
             }
             this.descartar(rec.id);
+            this.esquecerProgramaFalho(rec);
             this.avisar(rec, {
                 type: 'dvr_recording',
                 title: languageService.t('notifications', 'scheduledRecFailedTitle'),
@@ -493,16 +601,29 @@ class ScheduledRecordingService {
         return `${rec.title} (${rec.channelName})`;
     }
 
-    /** Id da gravação deste agendamento que já esteja rodando no main, se houver. */
-    private async findActiveRecording(rec: ScheduledRecording): Promise<string | null> {
+    private lembrarGravacaoDeRegra(rec: ScheduledRecording, recId: string, file?: string): void {
+        // Na dúvida (outro perfil quer o mesmo programa sem ser pela regra), não registra.
+        if (rec.regraId && this.somenteDaRegra(rec.id, rec.regraId)) {
+            this.gravacoesDeRegra.set(recId, { regraId: rec.regraId, agendamentoId: rec.id, chaves: rec.chaves ?? [], file });
+        }
+    }
+
+    /** A gravação deste agendamento que já esteja rodando no main (id e arquivo), se houver. */
+    private async acharGravacaoAtiva(rec: ScheduledRecording): Promise<{ id: string; file?: string } | null> {
         try {
             const res = await window.ipcRenderer?.invoke('dvr:active') as DvrActiveResponse | undefined;
             if (!res?.success || !Array.isArray(res.recordings)) return null;
             const label = this.recordingLabel(rec);
-            return res.recordings.find(r => r.channelName === label)?.id ?? null;
+            const achada = res.recordings.find(r => r.channelName === label);
+            return achada ? { id: achada.id, file: achada.file } : null;
         } catch {
             return null; // sem preload (testes) ou main indisponível → segue o fluxo normal
         }
+    }
+
+    /** Id da gravação deste agendamento que já esteja rodando no main, se houver. */
+    private async findActiveRecording(rec: ScheduledRecording): Promise<string | null> {
+        return (await this.acharGravacaoAtiva(rec))?.id ?? null;
     }
 
     /** Agenda o encerramento no fim do programa (+ padding). Idempotente. */
