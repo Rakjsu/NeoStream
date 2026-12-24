@@ -24,7 +24,19 @@ interface SyncFolderConfig {
     dirPath: string
     machineId: string
     lastSyncAt: number
+    /** Senha de sincronização (opcional). Fica só nesta máquina: nunca vai ao arquivo nem volta inteira à tela. */
+    syncPassword?: string
 }
+
+/** O que a tela recebe: nunca a senha, só se existe. */
+function publicConfig(config: SyncFolderConfig) {
+    const { syncPassword, ...rest } = config
+    return { ...rest, hasPassword: !!syncPassword }
+}
+
+/** Mesmo mínimo exigido na tela (src/services/syncCipher.ts). */
+const PASSWORD_MIN_LENGTH = 6
+const ENCRYPTED_RE = /^NEOENC[23]:/
 
 export interface RemoteSyncFile {
     machineId: string
@@ -81,7 +93,8 @@ async function readRemoteFiles(config: SyncFolderConfig): Promise<RemoteSyncFile
         try {
             const json = await fsp.readFile(path.join(config.dirPath, name), 'utf-8')
             try {
-                JSON.parse(json)
+                // Cifrado passa (a tela abre com a senha); JSON pela metade continua descartado.
+                if (!ENCRYPTED_RE.test(json)) JSON.parse(json)
             } catch {
                 log.warn('[Sync] JSON inválido (ainda sendo gravado?) em', name, '— ignorado neste ciclo')
                 continue
@@ -95,6 +108,13 @@ async function readRemoteFiles(config: SyncFolderConfig): Promise<RemoteSyncFile
 }
 
 export function setupSyncFolder(getWin: () => BrowserWindow | null) {
+    // Laço de escrita: gravar dispara o watcher do outro computador, que grava o
+    // dele... Só se regrava quando o CONTEÚDO em claro mudou (a cifra muda o
+    // arquivo toda vez, a data de exportação também). `epoch` sobe a cada troca de
+    // senha: um ciclo que começou com a senha antiga não pode gravar depois dela.
+    let lastWrittenKey: string | null = null
+    let epoch = 0
+
     const startCycle = () => {
         const config = getConfig()
         if (!config.enabled || !config.dirPath) return
@@ -105,7 +125,7 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
         if (!win || win.isDestroyed()) return
         void readRemoteFiles(config)
             .then(files => {
-                win.webContents.send('sync:apply-remote', { files })
+                win.webContents.send('sync:apply-remote', { files, password: config.syncPassword ?? null, epoch })
             })
             .catch(error => log.warn('[Sync] cycle read failed:', error))
     }
@@ -152,7 +172,7 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
         }
     }
 
-    ipcMain.handle('sync:config-get', () => ({ success: true, config: getConfig() }))
+    ipcMain.handle('sync:config-get', () => ({ success: true, config: publicConfig(getConfig()) }))
 
     ipcMain.handle('sync:config-set', (_e, partial: { enabled?: boolean }) => {
         const next = setConfig({ enabled: partial?.enabled === true })
@@ -162,7 +182,18 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
         } else {
             stopWatcher()
         }
-        return { success: true, config: next }
+        return { success: true, config: publicConfig(next) }
+    })
+
+    // Define, troca ou tira (password vazio/null) a senha. O arquivo desta máquina é regravado logo.
+    ipcMain.handle('sync:password-set', (_e, { password }: { password?: string | null }) => {
+        const nova = typeof password === 'string' ? password.trim() : ''
+        if (nova && nova.length < PASSWORD_MIN_LENGTH) return { success: false, error: 'short' }
+        const next = setConfig({ syncPassword: nova || undefined })
+        epoch++
+        lastWrittenKey = null
+        startCycle()
+        return { success: true, config: publicConfig(next) }
     })
 
     ipcMain.handle('sync:choose-dir', async () => {
@@ -175,8 +206,9 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
             return { success: false, canceled: true }
         }
         const config = setConfig({ dirPath: result.filePaths[0] })
+        lastWrittenKey = null
         startWatcher()
-        return { success: true, config }
+        return { success: true, config: publicConfig(config) }
     })
 
     ipcMain.handle('sync:run-now', () => {
@@ -185,17 +217,25 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
     })
 
     // Renderer hands back the merged payload; main writes our machine's file.
-    ipcMain.handle('sync:save', async (_e, { json }: { json: string }) => {
+    ipcMain.handle('sync:save', async (_e, { json, contentKey, epoch: ciclo }: { json: string; contentKey?: string; epoch?: number }) => {
         try {
             const config = getConfig()
             if (!config.enabled || !config.dirPath) return { success: false, error: 'sync disabled' }
+            if (ciclo !== undefined && ciclo !== epoch) return { success: false, error: 'stale' }
             await fsp.mkdir(config.dirPath, { recursive: true })
             const filePath = path.join(config.dirPath, `${FILE_PREFIX}${config.machineId}.json`)
+            const existe = await fsp.access(filePath).then(() => true, () => false)
+            if (existe && contentKey && contentKey === lastWrittenKey) {
+                // Nada mudou desde a última gravação: o ciclo conta como feito, mas o arquivo fica quieto.
+                const parado = setConfig({ lastSyncAt: Date.now() })
+                return { success: true, skipped: true, path: filePath, config: publicConfig(parado) }
+            }
             // Atômico: outra máquina pode ler a qualquer instante e não pode pegar JSON pela metade.
             await writeFileAtomic(filePath, json)
+            lastWrittenKey = contentKey ?? null
             const next = setConfig({ lastSyncAt: Date.now() })
             log.info('[Sync] saved', filePath)
-            return { success: true, path: filePath, config: next }
+            return { success: true, path: filePath, config: publicConfig(next) }
         } catch (error) {
             log.error('[Sync] save failed:', error)
             return { success: false, error: getErrorMessage(error) }
