@@ -118,6 +118,6 @@ describe('geometria do mpv: main e renderer reservam as mesmas faixas', () => {
         for (const p of pxs(regras(INDEX_CSS, 'body'), 'padding-top')) expect(p).toBe(MPV_TITLEBAR_HEIGHT)
         const alturas = valores(regras(INDEX_CSS, '#root'), 'height')
         expect(alturas.length, '#root perdeu o height').toBeGreaterThan(0)
-        for (const h of alturas) expect(h).toBe(`calc(100vh - ${MPV_TITLEBAR_HEIGHT}px)`)
+        for (const h of alturas) expect(h).toBe(`calc(100 * var(--ns-vh) - ${MPV_TITLEBAR_HEIGHT}px)`)
     })
 })

@@ -7,7 +7,7 @@ export function LiveTvLoading({ t }: { t: Traduzir }) {
     return (
         <div style={{
             position: 'relative',
-            height: '100vh',
+            height: '100%',
             overflow: 'hidden',
             display: 'flex',
             flexDirection: 'column',

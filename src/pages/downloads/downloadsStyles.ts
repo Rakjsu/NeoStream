@@ -2,9 +2,10 @@
 export const downloadsStyles = `
 .downloads-page {
     position: relative;
-    min-height: 100vh;
+    height: 100%;
     padding: 32px;
     overflow-x: hidden;
+    overflow-y: auto;
     background: linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%);
 }
 
