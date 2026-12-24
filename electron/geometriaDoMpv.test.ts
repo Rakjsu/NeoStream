@@ -70,11 +70,11 @@ const pxs = (blocos: string[], prop: string): number[] => {
 
 describe('geometria do mpv: main e renderer reservam as mesmas faixas', () => {
     it('o main posiciona a janela do mpv com as alturas padrão', () => {
-        // computeMpvGeometry aceita alturas próprias; uma altura passada à mão
+        // Só a escala da interface pode mudar as faixas; qualquer outro valor
         // no main tira a janela do mpv da conta que este teste confere.
         const argumentos = [...MPV_PLAYER.matchAll(/computeMpvGeometry\((.*)$/gm)].map((m) => m[1].trim())
         expect(argumentos.length, 'o mpvPlayer.ts parou de chamar computeMpvGeometry').toBeGreaterThan(0)
-        for (const resto of argumentos) expect(resto).toBe('win.getContentBounds())')
+        for (const resto of argumentos) expect(resto).toBe('win.getContentBounds(), escala)')
     })
 
     it('CONTROLS_HEIGHT do MpvPlayerView = MPV_CONTROLS_HEIGHT', () => {

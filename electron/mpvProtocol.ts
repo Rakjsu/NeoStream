@@ -187,12 +187,17 @@ export interface MpvGeometry {
  * (screen coordinates of the client area): the full client area minus the
  * top strip for the app's title bar and the bottom strip for the in-app
  * controls bar.
+ *
+ * `escala` é o zoom do body (Escala da interface × Modo TV): as duas faixas são
+ * desenhadas dentro dele, então crescem junto. Sem isso, a 125% a janela do mpv
+ * cobria o alto dos controles, onde fica a barra de progresso.
  */
 export function computeMpvGeometry(
     contentBounds: { x: number; y: number; width: number; height: number },
-    controlsHeight: number = MPV_CONTROLS_HEIGHT,
-    titlebarHeight: number = MPV_TITLEBAR_HEIGHT,
+    escala = 1,
 ): MpvGeometry {
+    const titlebarHeight = MPV_TITLEBAR_HEIGHT * escala
+    const controlsHeight = MPV_CONTROLS_HEIGHT * escala
     return {
         x: Math.round(contentBounds.x),
         y: Math.round(contentBounds.y + titlebarHeight),
