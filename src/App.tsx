@@ -3,7 +3,7 @@ import { entrarNoInfantilPorHorario } from './services/infantilPorHorario';
 import { catalogRefreshService } from './services/catalogRefreshService';
 import { tvModeService } from './services/tvModeService';
 import { collectBackup, sanitizeBackupPlaylists, sanitizeBackupOpenSubtitles, toBackupPlaylist, toPlaylistImport, type BackupPlaylist, type MainPlaylistPayload, type OpenSubtitlesCreds } from './services/backupService';
-import { abrirArquivoRemoto, prepararArquivoDaSync, setMaquinasComOutraSenha } from './services/syncCipher';
+import { abrirArquivoRemoto, chaveDoConteudo, prepararArquivoDaSync, setMaquinasComOutraSenha } from './services/syncCipher';
 import { mergeSyncData } from './services/syncMerge';
 import { remapPlaylistScopedKeys, semEscopoDasRecusadas } from './services/playlistIdRemap';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -218,9 +218,14 @@ if (typeof window !== 'undefined' && window.ipcRenderer) {
 
             const merged = collectBackup(await exportPlaylistsForBackup(), await exportOpenSubtitlesForBackup());
             try {
-                const arquivo = await prepararArquivoDaSync(merged, payload?.password);
-                await window.ipcRenderer.invoke('sync:save', { ...arquivo, epoch: payload?.epoch })
-                    .catch(() => undefined);
+                // Pergunta ao main ANTES de cifrar (600 mil iterações): se nada mudou, não gasta a cifra.
+                const contentKey = await chaveDoConteudo(merged, !!payload?.password);
+                const previa = await window.ipcRenderer.invoke('sync:save', { contentKey, epoch: payload?.epoch }) as { success?: boolean; precisa?: boolean } | undefined;
+                if (previa?.success && previa.precisa) {
+                    const arquivo = await prepararArquivoDaSync(merged, payload?.password);
+                    await window.ipcRenderer.invoke('sync:save', { ...arquivo, epoch: payload?.epoch })
+                        .catch(() => undefined);
+                }
             } catch { /* cifra indisponível: não grava neste ciclo */ }
 
             if (totalAdded > 0) {

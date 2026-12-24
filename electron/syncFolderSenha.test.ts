@@ -5,6 +5,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import fs from 'node:fs'
 import os from 'node:os'
+import fsp from 'node:fs/promises'
 import path from 'node:path'
 
 const h = vi.hoisted(() => ({
@@ -115,5 +116,45 @@ describe('syncFolder: senha e laço de escrita', () => {
         const novo = await call('sync:save', { json: 'cifrado', contentKey: 'p:1', epoch: 1 })
         expect(novo.skipped).toBeUndefined()
         expect(fs.readFileSync(meuArquivo(), 'utf-8')).toBe('cifrado')
+    })
+
+    it('ciclo que já começou leva a senha e a época de quando começou, mesmo se a senha troca no meio', async () => {
+        let soltar!: (v: string[]) => void
+        const lento = new Promise<string[]>(r => { soltar = r })
+        vi.spyOn(fsp, 'readdir').mockImplementationOnce((() => lento) as never)
+        await call('sync:run-now') // ciclo 1 preso na leitura da pasta, época 0, sem senha
+        await call('sync:password-set', { password: 'segredo-forte' }) // época 1, ciclo 2 com a senha nova
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1))
+        expect(send.mock.calls[0][1]).toMatchObject({ password: 'segredo-forte', epoch: 1 })
+        soltar([])
+        await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2))
+        const velho = send.mock.calls.find(c => c[1].password === null)![1]
+        expect(velho.epoch).toBe(0)
+        // e o main recusa o que esse ciclo velho tentar gravar
+        const r = await call('sync:save', { json: 'com-senha-antiga', contentKey: 'c:1', epoch: velho.epoch })
+        expect(r).toMatchObject({ success: false, error: 'stale' })
+        expect(fs.existsSync(meuArquivo())).toBe(false)
+    })
+
+    it('a chave de conteúdo igual não vale entre senhas diferentes', async () => {
+        await call('sync:save', { json: 'A', contentKey: 'c:1', epoch: 0 })
+        await call('sync:password-set', { password: 'segredo-forte' })
+        const r = await call('sync:save', { json: 'B', contentKey: 'c:1' }) // sem época: vale a atual
+        expect(r.skipped).toBeUndefined()
+        expect(fs.readFileSync(meuArquivo(), 'utf-8')).toBe('B')
+    })
+
+    it('pergunta sem json: só diz se precisa gravar, sem gravar nada', async () => {
+        const antes = await call('sync:save', { contentKey: 'c:1', epoch: 0 })
+        expect(antes).toEqual({ success: true, precisa: true })
+        expect(fs.existsSync(meuArquivo())).toBe(false)
+        await call('sync:save', { json: 'A', contentKey: 'c:1', epoch: 0 })
+        const igual = await call('sync:save', { contentKey: 'c:1', epoch: 0 })
+        expect(igual).toMatchObject({ success: true, skipped: true })
+        expect(igual.config.lastSyncAt).toBeGreaterThan(0)
+        expect(await call('sync:save', { contentKey: 'c:2', epoch: 0 })).toEqual({ success: true, precisa: true })
+        expect(fs.readFileSync(meuArquivo(), 'utf-8')).toBe('A')
+        await call('sync:password-set', { password: 'segredo-forte' })
+        expect(await call('sync:save', { contentKey: 'c:1', epoch: 0 })).toMatchObject({ success: false, error: 'stale' })
     })
 })

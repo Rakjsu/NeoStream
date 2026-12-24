@@ -123,9 +123,13 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
         if (watcher === null) startWatcher()
         const win = getWin()
         if (!win || win.isDestroyed()) return
+        // Época e senha são lidas JUNTAS, antes de qualquer await: trocar a senha no
+        // meio do ciclo faz este ciclo (senha antiga) voltar como 'stale' em sync:save.
+        const cicloEpoch = epoch
+        const senha = config.syncPassword ?? null
         void readRemoteFiles(config)
             .then(files => {
-                win.webContents.send('sync:apply-remote', { files, password: config.syncPassword ?? null, epoch })
+                win.webContents.send('sync:apply-remote', { files, password: senha, epoch: cicloEpoch })
             })
             .catch(error => log.warn('[Sync] cycle read failed:', error))
     }
@@ -217,22 +221,28 @@ export function setupSyncFolder(getWin: () => BrowserWindow | null) {
     })
 
     // Renderer hands back the merged payload; main writes our machine's file.
-    ipcMain.handle('sync:save', async (_e, { json, contentKey, epoch: ciclo }: { json: string; contentKey?: string; epoch?: number }) => {
+    // Sem `json` é só a pergunta "precisa gravar?" (antes de gastar a cifra): responde
+    // { precisa: true } ou já conta o ciclo como feito ({ skipped: true }). Quem decide
+    // de verdade continua sendo esta função, de novo, na hora de gravar.
+    ipcMain.handle('sync:save', async (_e, { json, contentKey, epoch: ciclo }: { json?: string; contentKey?: string; epoch?: number }) => {
         try {
             const config = getConfig()
             if (!config.enabled || !config.dirPath) return { success: false, error: 'sync disabled' }
             if (ciclo !== undefined && ciclo !== epoch) return { success: false, error: 'stale' }
+            // A chave carrega a época: trocar a senha muda a chave mesmo com o mesmo conteúdo em claro.
+            const chave = contentKey ? `${epoch}|${contentKey}` : null
             await fsp.mkdir(config.dirPath, { recursive: true })
             const filePath = path.join(config.dirPath, `${FILE_PREFIX}${config.machineId}.json`)
             const existe = await fsp.access(filePath).then(() => true, () => false)
-            if (existe && contentKey && contentKey === lastWrittenKey) {
+            if (existe && chave && chave === lastWrittenKey) {
                 // Nada mudou desde a última gravação: o ciclo conta como feito, mas o arquivo fica quieto.
                 const parado = setConfig({ lastSyncAt: Date.now() })
                 return { success: true, skipped: true, path: filePath, config: publicConfig(parado) }
             }
+            if (json === undefined) return { success: true, precisa: true }
             // Atômico: outra máquina pode ler a qualquer instante e não pode pegar JSON pela metade.
             await writeFileAtomic(filePath, json)
-            lastWrittenKey = contentKey ?? null
+            lastWrittenKey = chave
             const next = setConfig({ lastSyncAt: Date.now() })
             log.info('[Sync] saved', filePath)
             return { success: true, path: filePath, config: publicConfig(next) }
