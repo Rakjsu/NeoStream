@@ -59,3 +59,34 @@ test('guia: ◀/▶ deslocam a janela de tempo e "Hoje / Agora" volta ao padrão
     await expect(firstTick).toHaveText(original);
     expect(later).not.toBe(original);
 });
+
+test('guia: regra com "pular reprises" e "guardar as últimas N" é criada e continua depois de recarregar', async () => {
+    const page = await openGuide();
+    const aberto = async () => {
+        await page.locator('button[title="Regras de gravação automática"]').click();
+        await expect(page.getByText('🔁 Gravar tudo que casar com a regra')).toBeVisible();
+    };
+
+    await aberto();
+    await page.getByPlaceholder('Regex do título (ex.: ^Jornal)').fill('^Novela');
+    await page.getByLabel('Pular reprises').check();
+    await page.getByPlaceholder('todas').first().fill('3');
+    await page.getByRole('button', { name: '＋' }).click();
+
+    const regra = page.locator('span', { hasText: '/^Novela/i' });
+    await expect(regra).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Pular reprises' }).last()).toBeChecked();
+    await expect(page.getByRole('spinbutton', { name: 'Guardar só as últimas' }).last()).toHaveValue('3');
+    await page.screenshot({
+        path: 'C:/Users/rakjs/AppData/Local/Temp/claude/a828ffb9176e28bc/2219621f-8b36-4b12-ab9f-6d01367ad2af/scratchpad/fotos/regras.png'
+    });
+
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    await page.locator('button.nav-item[title="Guia de TV"]').click();
+    await expect(page.getByText('Novela das Nove').first()).toBeVisible({ timeout: 20000 });
+    await aberto();
+    await expect(page.locator('span', { hasText: '/^Novela/i' })).toBeVisible();
+    await expect(page.getByRole('checkbox', { name: 'Pular reprises' }).last()).toBeChecked();
+    await expect(page.getByRole('spinbutton', { name: 'Guardar só as últimas' }).last()).toHaveValue('3');
+});

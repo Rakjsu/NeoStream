@@ -57,6 +57,7 @@ const invokeChannels = new Set([
     'sync:choose-dir',
     'sync:run-now',
     'sync:save',
+    'sync:password-set',
     'series:get-info',
     'player:save-frame',
     'categories:get-series',

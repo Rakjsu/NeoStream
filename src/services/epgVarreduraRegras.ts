@@ -20,7 +20,9 @@
  * uma vez (o limitador compartilhado tem 4 — sobram 2 para a tela do Guia) e
  * reuso do cache compartilhado com o Guia.
  */
-import { recordingRuleService, ruleMatches, prepararRegras, type RecordingRule } from './recordingRuleService';
+import { recordingRuleService, regraQueCasa, prepararRegras, type RecordingRule, type RegraPreparada } from './recordingRuleService';
+import { qualityRank, variantBaseName } from './channelVariantsService';
+import { chaveDeConteudo, chaveDeDescricao, chaveDeExibicao, chaveDeTitulo, lerHistorico, registrarNoHistorico } from './regraGravacaoMemoria';
 import { listKeywords, scanEpgForKeywords } from './epgKeywordAlertService';
 import { scheduledRecordingService, scheduleId } from './scheduledRecordingService';
 import { parentalService } from './parentalService';
@@ -83,41 +85,201 @@ export function filtrarCanaisPermitidos<S extends { category_id: string; stream_
     };
 }
 
+/** Dois programas "do mesmo grupo" começam com no máximo esta diferença. */
+export const JANELA_MESMO_PROGRAMA_MS = 5 * 60_000;
+
+/** Um programa (já agendado ou candidato) com o que serve para provar que é o mesmo. */
+interface Exibicao {
+    /** Nome do canal: no MESMO canal só vale o id (canal + início), nunca a proximidade. */
+    canalNome: string;
+    titulo: string;
+    inicioMs: number;
+    base: string;
+    epg: string;
+    desc: string;
+}
+
+function mesmaExibicao(a: Exibicao, b: Exibicao): boolean {
+    // Boletins de 3 em 3 minutos no mesmo canal são programas diferentes.
+    if (a.canalNome === b.canalNome) return false;
+    if (!a.titulo || a.titulo !== b.titulo) return false;
+    if (Math.abs(a.inicioMs - b.inicioMs) > JANELA_MESMO_PROGRAMA_MS) return false;
+    return a.base === b.base || (a.epg !== '' && a.epg === b.epg) || (a.desc !== '' && a.desc === b.desc);
+}
+
+interface Candidato extends Exibicao {
+    canal: { name: string; stream_id: number };
+    programa: GuiaEpgProgram;
+    regra: RegraPreparada;
+    rank: number;
+    ordem: number;
+}
+
 /**
- * Agenda os programas FUTUROS que casam com alguma regra (dedupe pelo
- * scheduleId). Devolve quantos agendou. É o mesmo passo que o Guia faz sobre
- * a grade carregada.
+ * Junta as exibições que são o MESMO programa (união-busca). Devolve os grupos
+ * como índices da lista recebida.
+ *
+ * Os pares mais próximos no horário se juntam primeiro e um grupo nunca tem
+ * dois programas do mesmo canal. Sem isso, com boletins de 3 em 3 minutos, o
+ * das 20:03 de um canal podia ocupar o grupo do das 20:00 do outro — e um dos
+ * dois ficava sem gravar. O desempate é por horário e nome, não pela ordem dos
+ * canais.
+ */
+function agruparExibicoes(exibicoes: Exibicao[]): number[][] {
+    const porTitulo = new Map<string, number[]>();
+    exibicoes.forEach((e, i) => {
+        const lista = porTitulo.get(e.titulo);
+        if (lista) lista.push(i); else porTitulo.set(e.titulo, [i]);
+    });
+    const pares: Array<{ a: number; b: number; dif: number }> = [];
+    for (const indices of porTitulo.values()) {
+        indices.sort((x, y) => exibicoes[x].inicioMs - exibicoes[y].inicioMs
+            || (exibicoes[x].canalNome < exibicoes[y].canalNome ? -1 : 1));
+        for (let x = 0; x < indices.length; x++) {
+            for (let y = x + 1; y < indices.length; y++) {
+                const dif = exibicoes[indices[y]].inicioMs - exibicoes[indices[x]].inicioMs;
+                if (dif > JANELA_MESMO_PROGRAMA_MS) break;
+                if (mesmaExibicao(exibicoes[indices[x]], exibicoes[indices[y]])) pares.push({ a: indices[x], b: indices[y], dif });
+            }
+        }
+    }
+    pares.sort((p, q) => p.dif - q.dif); // estável: no empate vale a ordem por horário e nome
+
+    const pai = exibicoes.map((_, i) => i);
+    const canais = exibicoes.map(e => new Set([e.canalNome]));
+    const raiz = (i: number): number => {
+        while (pai[i] !== i) { pai[i] = pai[pai[i]]; i = pai[i]; }
+        return i;
+    };
+    for (const { a, b } of pares) {
+        const ra = raiz(a);
+        const rb = raiz(b);
+        if (ra === rb || [...canais[ra]].some(c => canais[rb].has(c))) continue;
+        pai[ra] = rb;
+        canais[ra].forEach(c => canais[rb].add(c));
+    }
+    const grupos = new Map<number, number[]>();
+    exibicoes.forEach((_, i) => {
+        const r = raiz(i);
+        const lista = grupos.get(r);
+        if (lista) lista.push(i); else grupos.set(r, [i]);
+    });
+    return [...grupos.values()];
+}
+
+/**
+ * Agenda os programas FUTUROS que casam com alguma regra. Devolve quantos
+ * agendou. É o mesmo passo que o Guia faz sobre a grade carregada.
+ *
+ * UMA CÓPIA POR PROGRAMA: SD, HD, FHD e 4K do mesmo canal (e a mesma exibição
+ * em canais irmãos com a mesma prova) são um grupo só; agenda-se a melhor
+ * qualidade, e se QUALQUER membro já está agendado (inclusive à mão) nenhum
+ * outro entra. Canais diferentes com título genérico igual e sem prova
+ * continuam gravando os dois: perder gravação é pior que duplicar.
+ * O grupo sai de componentes conexos, então a ordem dos canais não muda quem
+ * entra — e, como o já agendado bloqueia o grupo, a grade que chega aos poucos
+ * no Guia (HD antes da 4K) não acaba gravando as duas.
+ *
+ * Canal que o perfil não pode ver já foi filtrado antes (filtrarCanaisPermitidos,
+ * no Guia e na varredura): não chega aqui.
  */
 export function aplicarRegrasDeGravacao(
-    canais: Array<{ name: string; stream_id: number }>,
+    canais: Array<{ name: string; stream_id: number; epg_channel_id?: string }>,
     programasDe: (channelName: string) => GuiaEpgProgram[] | undefined,
     nowMs = Date.now(),
     regras: RecordingRule[] = recordingRuleService.list()
 ): number {
     if (regras.length === 0) return 0;
     const prontas = prepararRegras(regras);
-    const agendados = new Set(scheduledRecordingService.list().map(s => s.id));
-    let novos = 0;
+    const existentes = scheduledRecordingService.list();
+    const agendados = new Set(existentes.map(s => s.id));
+
+    const candidatos: Candidato[] = [];
+    let ordem = 0;
     for (const canal of canais) {
         const programas = programasDe(canal.name);
         if (!programas) continue;
         for (const programa of programas) {
-            if (Date.parse(programa.start) <= nowMs) continue;
+            const inicioMs = Date.parse(programa.start);
+            if (inicioMs <= nowMs) continue;
             const id = scheduleId(canal.name, programa.start);
             if (agendados.has(id)) continue;
-            if (!ruleMatches(prontas, programa.title, canal.name)) continue;
-            scheduledRecordingService.add({
-                channelName: canal.name,
-                streamId: canal.stream_id,
-                title: programa.title,
-                startIso: programa.start,
-                endIso: programa.end
+            const regra = regraQueCasa(prontas, programa.title, canal.name);
+            if (!regra) continue;
+            agendados.add(id); // o mesmo canal/horário não entra duas vezes na passada
+            candidatos.push({
+                canalNome: canal.name,
+                titulo: chaveDeTitulo(programa.title),
+                inicioMs,
+                base: variantBaseName(canal.name),
+                epg: String(canal.epg_channel_id ?? '').trim(),
+                desc: chaveDeDescricao(programa.description),
+                canal, programa, regra,
+                rank: qualityRank(canal.name),
+                ordem: ordem++
             });
-            agendados.add(id);
-            novos += 1;
         }
     }
-    return novos;
+    if (candidatos.length === 0) return 0;
+
+    // Já agendados (qualquer origem) entram como membros: bloqueiam o grupo.
+    const exibicoes: Exibicao[] = [...candidatos];
+    for (const s of existentes) {
+        const inicioMs = Date.parse(s.startIso);
+        if (Number.isNaN(inicioMs)) continue;
+        exibicoes.push({
+            canalNome: s.channelName,
+            titulo: chaveDeTitulo(s.title),
+            inicioMs,
+            base: variantBaseName(s.channelName),
+            epg: String(s.epgChannelId ?? '').trim(),
+            desc: s.descricaoChave ?? ''
+        });
+    }
+
+    const vencedores: Candidato[] = [];
+    for (const grupo of agruparExibicoes(exibicoes)) {
+        if (grupo.some(i => i >= candidatos.length)) continue;
+        vencedores.push(grupo.map(i => candidatos[i]).reduce((melhor, m) =>
+            m.rank < melhor.rank || (m.rank === melhor.rank && m.ordem < melhor.ordem) ? m : melhor));
+    }
+    // Do mais cedo ao mais tarde: a primeira exibição é a que grava, as reprises ficam para trás.
+    vencedores.sort((a, b) => a.inicioMs - b.inicioMs || a.ordem - b.ordem);
+
+    const historicos = new Map<string, Set<string>>();
+    const aceitos: Array<{ v: Candidato; chaves: string[] }> = [];
+    for (const v of vencedores) {
+        const chaveConteudo = chaveDeConteudo(v.programa.title, v.programa.description);
+        const chaveExibicao = chaveDeExibicao(v.programa.title, v.inicioMs);
+        let visto = historicos.get(v.regra.id);
+        if (!visto) {
+            visto = lerHistorico(v.regra.id, nowMs);
+            historicos.set(v.regra.id, visto);
+        }
+        // "Pular reprises": já agendado antes (reprise, ou cancelado à mão). Sem
+        // descrição não há prova de reprise, então só a exibição conta.
+        if (v.regra.pularReprises && (visto.has(chaveExibicao) || (chaveConteudo !== null && visto.has(chaveConteudo)))) continue;
+        const chaves = chaveConteudo ? [chaveConteudo, chaveExibicao] : [chaveExibicao];
+        chaves.forEach(k => visto.add(k));
+        aceitos.push({ v, chaves });
+    }
+    // Agenda na ordem dos canais/programas (a decisão acima foi do mais cedo ao mais tarde).
+    aceitos.sort((a, b) => a.v.ordem - b.v.ordem);
+    for (const { v, chaves } of aceitos) {
+        scheduledRecordingService.add({
+            channelName: v.canal.name,
+            streamId: v.canal.stream_id,
+            title: v.programa.title,
+            startIso: v.programa.start,
+            endIso: v.programa.end,
+            regraId: v.regra.id,
+            chaves,
+            ...(v.epg ? { epgChannelId: v.epg } : {}),
+            ...(v.desc ? { descricaoChave: v.desc } : {})
+        });
+        registrarNoHistorico(v.regra.id, chaves, nowMs);
+    }
+    return aceitos.length;
 }
 
 /**

@@ -122,6 +122,8 @@ export function EpgGuide() {
     const [rulePattern, setRulePattern] = useState('');
     const [ruleChannel, setRuleChannel] = useState('');
     const [ruleRefused, setRuleRefused] = useState(false);
+    const [ruleSkip, setRuleSkip] = useState(false);
+    const [ruleKeep, setRuleKeep] = useState('');
     const rowRefs = useRef(new Map<string, HTMLDivElement>());
 
     // "Now" line updates every minute
@@ -606,9 +608,11 @@ export function EpgGuide() {
                                     />
                                     <button
                                         onClick={() => {
-                                            if (recordingRuleService.add(rulePattern, ruleChannel || undefined)) {
+                                            if (recordingRuleService.add(rulePattern, ruleChannel || undefined, { pularReprises: ruleSkip, manterUltimas: ruleKeep })) {
                                                 setRulePattern('');
                                                 setRuleChannel('');
+                                                setRuleSkip(false);
+                                                setRuleKeep('');
                                                 setRuleRefused(false);
                                                 setRulesVersion(v => v + 1);
                                                 // A grade só cobre as linhas carregadas; a
@@ -622,6 +626,24 @@ export function EpgGuide() {
                                     >
                                         ＋
                                     </button>
+                                </div>
+                                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 14, margin: '-6px 0 12px', color: 'rgba(255,255,255,0.75)', fontSize: 12 }}>
+                                    <label title={t('guide', 'rulesSkipRerunsHint')} style={{ display: 'flex', alignItems: 'center', gap: 6, cursor: 'pointer' }}>
+                                        <input type="checkbox" checked={ruleSkip} onChange={(e) => setRuleSkip(e.target.checked)} />
+                                        {t('guide', 'rulesSkipReruns')}
+                                    </label>
+                                    <label title={t('guide', 'rulesKeepLastHint')} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                                        {t('guide', 'rulesKeepLast')}
+                                        <input
+                                            type="number"
+                                            min={1}
+                                            max={999}
+                                            value={ruleKeep}
+                                            placeholder={t('guide', 'rulesKeepLastAll')}
+                                            onChange={(e) => setRuleKeep(e.target.value)}
+                                            style={{ width: 64, padding: '4px 6px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 12, outline: 'none' }}
+                                        />
+                                    </label>
                                 </div>
                                 {ruleRefused && (
                                     <div role="alert" style={{ color: '#fbbf24', fontSize: 12, margin: '-6px 0 12px' }}>
@@ -644,6 +666,29 @@ export function EpgGuide() {
                                         {rule.channelName && (
                                             <span style={{ color: 'rgba(148,163,184,0.9)', fontSize: 12 }}>📡 {rule.channelName}</span>
                                         )}
+                                        <label title={t('guide', 'rulesSkipRerunsHint')} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'rgba(255,255,255,0.7)', fontSize: 11, cursor: 'pointer' }}>
+                                            <input
+                                                type="checkbox"
+                                                checked={rule.pularReprises === true}
+                                                aria-label={t('guide', 'rulesSkipReruns')}
+                                                onChange={(e) => { recordingRuleService.atualizar(rule.id, { pularReprises: e.target.checked }); setRulesVersion(v => v + 1); }}
+                                            />
+                                            {t('guide', 'rulesSkipRerunsBadge')}
+                                        </label>
+                                        <label title={t('guide', 'rulesKeepLastHint')} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'rgba(255,255,255,0.7)', fontSize: 11 }}>
+                                            {t('guide', 'rulesKeepLastBadge')}
+                                            <input
+                                                key={`${rule.id}:${rule.manterUltimas ?? ''}`}
+                                                type="number"
+                                                min={1}
+                                                max={999}
+                                                defaultValue={rule.manterUltimas ?? ''}
+                                                placeholder={t('guide', 'rulesKeepLastAll')}
+                                                aria-label={t('guide', 'rulesKeepLast')}
+                                                onBlur={(e) => { recordingRuleService.atualizar(rule.id, { manterUltimas: e.target.value }); setRulesVersion(v => v + 1); }}
+                                                style={{ width: 56, padding: '3px 5px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 11, outline: 'none' }}
+                                            />
+                                        </label>
                                         <button
                                             onClick={() => { recordingRuleService.remove(rule.id); setRuleRefused(false); setRulesVersion(v => v + 1); }}
                                             style={{ border: 'none', background: 'transparent', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 13 }}
