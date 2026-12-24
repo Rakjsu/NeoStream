@@ -77,9 +77,6 @@ test('guia: regra com "pular reprises" e "guardar as últimas N" é criada e con
     await expect(regra).toBeVisible();
     await expect(page.getByRole('checkbox', { name: 'Pular reprises' }).last()).toBeChecked();
     await expect(page.getByRole('spinbutton', { name: 'Guardar só as últimas' }).last()).toHaveValue('3');
-    await page.screenshot({
-        path: 'C:/Users/rakjs/AppData/Local/Temp/claude/a828ffb9176e28bc/2219621f-8b36-4b12-ab9f-6d01367ad2af/scratchpad/fotos/regras.png'
-    });
 
     await page.reload();
     await page.waitForLoadState('domcontentloaded');

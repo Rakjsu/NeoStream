@@ -995,7 +995,9 @@ function registrarPlaylistsGestaoHandlers() {
 function registrarContaHandlers() {
     // O app passou a usar o endereço reserva do provedor (ou voltou ao principal):
     // avisa as janelas para mostrarem um aviso discreto.
-    aoMudarDeEndereco(({ usandoReserva }) => {
+    aoMudarDeEndereco(({ principal, usandoReserva }) => {
+        // Conferência que terminou depois de trocar de lista: não é a da tela.
+        if (store.get('auth').url?.replace(/\/+$/, '') !== principal.replace(/\/+$/, '')) return
         // Ida ou volta: o "EPG indisponível" da sessão era do endereço de antes.
         limparEpgIndisponivel()
         for (const win of BrowserWindow.getAllWindows()) {

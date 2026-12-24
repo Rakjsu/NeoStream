@@ -189,9 +189,34 @@ describe('backup e sync', () => {
         const futuro = Date.now() + 10 * 86_400_000
         importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://futuro.exemplo', reserveUpdatedAt: futuro }])
         expect(lista().reserveUrl).toBe('http://futuro.exemplo')
-        // O carimbo local é o relógio daqui, não o do futuro: uma edição de agora segue valendo.
-        expect(lista().reserveUpdatedAt as number).toBeLessThan(futuro)
         updateStoredPlaylist(e.id, { reserveUrl: R })
+        expect(lista().reserveUrl).toBe(R)
+        // O arquivo de lá é relido a cada ciclo: não pode desfazer a edição daqui.
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://futuro.exemplo', reserveUpdatedAt: futuro }])
+        expect(lista().reserveUrl).toBe(R)
+        // E a daqui chega lá: o carimbo dela é maior que o do futuro.
+        expect(exportPlaylistsForBackup()[0].reserveUpdatedAt as number).toBeGreaterThan(futuro)
+    })
+
+    it('importar um arquivo velho não esconde a edição mais nova de lá', () => {
+        saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p' })
+        const t = Date.now() - 60_000
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://um.exemplo', reserveUpdatedAt: t }])
+        expect(lista().reserveUrl).toBe('http://um.exemplo')
+        // Editada lá 10 s depois do arquivo que já lemos, mas antes de agora.
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://dois.exemplo', reserveUpdatedAt: t + 10_000 }])
+        expect(lista().reserveUrl).toBe('http://dois.exemplo')
+        // Apagada lá: o arquivo antigo, relido, não a traz de volta.
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUpdatedAt: t + 20_000 }])
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://dois.exemplo', reserveUpdatedAt: t + 10_000 }])
+        expect(lista().reserveUrl).toBeUndefined()
+    })
+
+    it('carimbo absurdo no arquivo é ignorado', () => {
+        saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: R })
+        for (const ruim of [Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, -1, 1.5, Number.NaN]) {
+            importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://x.exemplo', reserveUpdatedAt: ruim }])
+        }
         expect(lista().reserveUrl).toBe(R)
     })
 

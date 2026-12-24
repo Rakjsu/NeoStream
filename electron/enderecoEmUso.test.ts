@@ -214,3 +214,18 @@ describe('voltarAoPrincipalSePossivel', () => {
         expect(usandoReserva(chave)).toBe(false)
     })
 })
+
+describe('sonda que termina depois de a lista ou a reserva mudar', () => {
+    it('não troca nem avisa: o registro dela já foi esquecido', async () => {
+        const avisos = vi.fn()
+        const parar = aoMudarDeEndereco(avisos)
+        let responder!: (v: boolean) => void
+        const troca = trocarParaReservaSePossivel(chave, P, R, () => new Promise<boolean>(ok => { responder = ok }))
+        esquecerEndereco(chave)
+        responder(true)
+        expect(await troca).toBe(false)
+        expect(usandoReserva(chave)).toBe(false)
+        expect(avisos).not.toHaveBeenCalled()
+        parar()
+    })
+})

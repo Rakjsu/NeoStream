@@ -306,32 +306,41 @@ export interface PlaylistBackupEntry {
  * Reserva do arquivo contra a daqui, na lista que já mora aqui (xtream). Com o
  * carimbo, vale a edição mais nova, inclusive apagar. Sem o carimbo (backup
  * antigo) nunca apaga nem troca: só preenche o vazio de quem nunca editou a
- * reserva. Devolve a lista nova, ou null se nada muda. O carimbo local é o
- * relógio DESTA máquina ao aplicar (como a senha): relógio adiantado de fora
- * não trava as edições daqui.
+ * reserva. Devolve a lista nova, ou null se nada muda.
+ *
+ * O carimbo do arquivo é guardado COMO VEIO: o arquivo da outra máquina é
+ * relido a cada ciclo, e recarimbar com o relógio daqui faria a mesma edição
+ * parecer nova de novo (desfazendo a daqui) ou esconder uma mais nova de lá.
+ * Relógio adiantado não trava nada: a próxima edição usa `carimboDaReserva`.
  */
 export function aplicarReservaDoArquivo(
     playlists: PlaylistEntry[],
-    entry: { url: string; username: string; reserveUrl?: unknown; reserveUpdatedAt?: unknown },
-    agora: number = Date.now()
+    entry: { url: string; username: string; reserveUrl?: unknown; reserveUpdatedAt?: unknown }
 ): PlaylistEntry[] | null {
     const local = playlists.find(p => p.url === entry.url && p.username === entry.username)
     if (!local || (local.type ?? 'xtream') !== 'xtream') return null
     const doArquivo = reservaDeArquivo(entry.reserveUrl)
-    const remotoEm = typeof entry.reserveUpdatedAt === 'number' && Number.isFinite(entry.reserveUpdatedAt) && entry.reserveUpdatedAt > 0
-        ? entry.reserveUpdatedAt : 0
+    const remotoEm = carimboDeArquivo(entry.reserveUpdatedAt) ?? 0
     const localEm = local.reserveUpdatedAt ?? 0
     let novo: Partial<PlaylistEntry> | null = null
     if (remotoEm) {
         // Texto inválido no arquivo não vale como "apagou".
         if (typeof entry.reserveUrl === 'string' && entry.reserveUrl.trim() && !doArquivo) return null
-        if (remotoEm > localEm && doArquivo !== local.reserveUrl) novo = { reserveUrl: doArquivo, reserveUpdatedAt: agora }
+        // Empate de carimbo com valores diferentes: as duas máquinas escolhem o mesmo.
+        if (remotoEm > localEm || (remotoEm === localEm && (doArquivo ?? '') > (local.reserveUrl ?? ''))) {
+            novo = { reserveUrl: doArquivo, reserveUpdatedAt: remotoEm }
+        }
     } else if (!local.reserveUrl && !localEm && doArquivo) {
         novo = { reserveUrl: doArquivo }
     }
     if (!novo) return null
-    esquecerEndereco(chaveDaLista(local.url, local.username))
+    if (novo.reserveUrl !== local.reserveUrl) esquecerEndereco(chaveDaLista(local.url, local.username))
     return playlists.map(p => (p.id === local.id ? { ...p, ...novo } : p))
+}
+
+/** Carimbo vindo de arquivo, ou undefined se não serve. */
+function carimboDeArquivo(valor: unknown): number | undefined {
+    return typeof valor === 'number' && Number.isSafeInteger(valor) && valor > 0 && valor < Number.MAX_SAFE_INTEGER ? valor : undefined
 }
 
 /** Reserva vinda de arquivo: só http/https e de tamanho razoável; o resto é ignorado. */
@@ -523,7 +532,8 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
             // isso um arquivo antigo rebaixaria um Stalker que funcionava.
             type: entry.type === 'm3u' || entry.type === 'stalker' ? entry.type : undefined,
             // Lista que já mora aqui: a reserva passa pelo carimbo, logo abaixo.
-            reserveUrl: existia || entry.type === 'm3u' || entry.type === 'stalker' ? undefined : reservaDeArquivo(entry.reserveUrl)
+            reserveUrl: existia || entry.type === 'm3u' || entry.type === 'stalker' ? undefined : reservaDeArquivo(entry.reserveUrl),
+            reserveUpdatedAt: carimboDeArquivo(entry.reserveUpdatedAt)
         })
         playlists = result.playlists
         if (existia) playlists = aplicarReservaDoArquivo(playlists, entry) ?? playlists

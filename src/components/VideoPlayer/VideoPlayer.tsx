@@ -2,6 +2,7 @@ import React, { memo, useState, useEffect, useRef, useCallback } from 'react';
 import { Play, Pause, Volume2, Volume1, Volume, VolumeX, Maximize, Minimize, Minimize2, Cast, Captions, PictureInPicture2 } from 'lucide-react';
 import { useVideoPlayer } from '../../hooks/useVideoPlayer';
 import { useHls } from '../../hooks/useHls';
+import { useEnderecoReserva } from './useEnderecoReserva';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { CastDeviceSelector } from '../CastDeviceSelector';
 import { CastControls } from '../CastControls';
@@ -142,34 +143,8 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     // Bump reinicializa a MESMA fonte no useHls ("Tentar novamente").
     const [streamReloadToken, setStreamReloadToken] = useState(0);
 
-    // Endereço reserva: se o provedor tem reserva e o principal caiu com o
-    // vídeo aberto, o main devolve a MESMA URL no outro endereço. Uma vez por
-    // fonte; sem reserva cadastrada nem se pergunta nada na hora do erro.
-    const temReservaRef = useRef(false);
-    const reservaTentadaRef = useRef<string | null>(null);
-    const [srcDaReserva, setSrcDaReserva] = useState<{ de: string; para: string } | null>(null);
-    const srcEmUso = srcDaReserva && srcDaReserva.de === src ? srcDaReserva.para : src;
-    useEffect(() => {
-        void window.ipcRenderer?.invoke('provider:reserva-cadastrada')
-            .then((r: unknown) => { temReservaRef.current = r === true; })
-            .catch(() => { /* sem reserva */ });
-    }, []);
-    // true = a pergunta foi feita (o `seguir` roda depois dela, se a URL não trocar).
-    const tentarEnderecoReserva = useCallback((seguir: () => void): boolean => {
-        if (!temReservaRef.current || reservaTentadaRef.current === src) return false;
-        reservaTentadaRef.current = src;
-        void window.ipcRenderer.invoke('provider:url-falhou', { url: srcEmUso })
-            .then((r: { success?: boolean; url?: string } | null) => {
-                if (r?.success && r.url) {
-                    setFatalStreamError(false);
-                    setSrcDaReserva({ de: src, para: r.url });
-                } else {
-                    seguir();
-                }
-            })
-            .catch(seguir);
-        return true;
-    }, [src, srcEmUso]);
+    const limparErroFatal = useCallback(() => setFatalStreamError(false), []);
+    const { srcEmUso, tentarEnderecoReserva } = useEnderecoReserva(src, limparErroFatal);
 
     const retryStream = useCallback(() => {
         setFatalStreamError(false);

@@ -169,6 +169,17 @@ export interface UpsertInput {
     type?: 'xtream' | 'm3u' | 'stalker'
     /** Ausente = manter a que já existe. */
     reserveUrl?: string
+    /** Carimbo que veio do arquivo de outra máquina (lista nova no import). */
+    reserveUpdatedAt?: number
+}
+
+/**
+ * Carimbo de uma edição da reserva feita AQUI: sempre maior que o anterior,
+ * mesmo que ele tenha vindo de uma máquina com o relógio adiantado. É o que
+ * garante que a última edição vence, em qualquer computador.
+ */
+export function carimboDaReserva(anterior: number | undefined, agora: number = Date.now()): number {
+    return Math.max(agora, (anterior ?? 0) + 1)
 }
 
 export interface UpsertResult {
@@ -192,7 +203,7 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
             name: input.name?.trim() || existing.name,
             type: input.type ?? existing.type,
             ...(input.reserveUrl ? { reserveUrl: input.reserveUrl } : {}),
-            ...(input.reserveUrl && input.reserveUrl !== existing.reserveUrl ? { reserveUpdatedAt: Date.now() } : {})
+            ...(input.reserveUrl && input.reserveUrl !== existing.reserveUrl ? { reserveUpdatedAt: carimboDaReserva(existing.reserveUpdatedAt) } : {})
         }
         return {
             playlists: playlists.map(p => (p.id === existing.id ? updated : p)),
@@ -210,7 +221,7 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
         addedAt: Date.now(),
         credentialsUpdatedAt: Date.now(),
         type: input.type,
-        ...(input.reserveUrl ? { reserveUrl: input.reserveUrl, reserveUpdatedAt: Date.now() } : {})
+        ...(input.reserveUrl ? { reserveUrl: input.reserveUrl, reserveUpdatedAt: input.reserveUpdatedAt ?? Date.now() } : {})
     }
     return { playlists: [...playlists, entry], entry }
 }
@@ -347,7 +358,7 @@ export function updatePlaylist(
     const editada: PlaylistEntry = {
         ...atual,
         reserveUrl: alvo.reserveUrl,
-        reserveUpdatedAt: diff.reserveChanged ? now : atual.reserveUpdatedAt,
+        reserveUpdatedAt: diff.reserveChanged ? carimboDaReserva(atual.reserveUpdatedAt, now) : atual.reserveUpdatedAt,
         name: alvo.name,
         url: alvo.url,
         username: alvo.username,

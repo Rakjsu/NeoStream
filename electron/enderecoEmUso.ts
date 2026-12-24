@@ -119,7 +119,13 @@ function registro(chave: string): Registro {
     return r
 }
 
-function avisar(principal: string, usandoReserva: boolean): void {
+/** O registro ainda é o da lista? A reserva pode ter sido editada (ou apagada) com a sonda em voo. */
+function aindaVale(chave: string, r: Registro): boolean {
+    return registros.get(chave) === r
+}
+
+function avisar(chave: string, r: Registro, principal: string, usandoReserva: boolean): void {
+    if (!aindaVale(chave, r)) return
     for (const ouvinte of ouvintes) {
         try { ouvinte({ principal, usandoReserva }) } catch { /* ouvinte não derruba o provedor */ }
     }
@@ -148,7 +154,7 @@ export function enderecoEmUso(
         void sonda(principal).then(ok => {
             if (ok && r.usandoReserva) {
                 r.usandoReserva = false
-                avisar(principal, false)
+                avisar(chave, r, principal, false)
             }
         }).catch(() => { /* segue na reserva */ }).finally(() => { r.testandoPrincipal = false })
     }
@@ -158,6 +164,15 @@ export function enderecoEmUso(
 /** Está usando a reserva (só consulta; não dispara teste). */
 export function usandoReserva(chave: string): boolean {
     return registros.get(chave)?.usandoReserva === true
+}
+
+/**
+ * Adianta conferir se dá para ir à reserva agora? Não, quando ela acabou de
+ * falhar: com os dois endereços fora do ar, cada pedido esperaria à toa.
+ */
+export function podeIrParaReserva(chave: string, agora: number = Date.now()): boolean {
+    const r = registros.get(chave)
+    return !r || r.usandoReserva || r.confirmando !== null || agora - r.ultimaConfirmacaoDaReserva >= JANELA_CONFIRMAR_RESERVA_MS
 }
 
 /**
@@ -183,10 +198,10 @@ export async function trocarParaReservaSePossivel(
     r.ultimaConfirmacaoDaReserva = agora
     r.confirmando = (async () => {
         try {
-            if (!(await sonda(reserva))) return false
+            if (!(await sonda(reserva)) || !aindaVale(chave, r)) return false
             r.usandoReserva = true
             r.ultimoTesteDoPrincipal = Date.now()
-            avisar(principal, true)
+            avisar(chave, r, principal, true)
             return true
         } catch {
             return false
@@ -224,7 +239,7 @@ export async function voltarAoPrincipalSePossivel(
             if (!(await sonda(principal))) return false
             if (r.usandoReserva) {
                 r.usandoReserva = false
-                avisar(principal, false)
+                avisar(chave, r, principal, false)
             }
             r.ultimaConferencia = Date.now()
             return true
@@ -260,7 +275,7 @@ export function garantirEnderecoEmUso(
             if (await sonda(principal)) {
                 if (r.usandoReserva) {
                     r.usandoReserva = false
-                    avisar(principal, false)
+                    avisar(chave, r, principal, false)
                 }
             } else if (!r.usandoReserva) {
                 await trocarParaReservaSePossivel(chave, principal, reserva, sonda)

@@ -49,6 +49,16 @@ describe('XtreamClient com endereço reserva', () => {
         expect(cliente.getVodStreamUrl(1, 'mkv')).toBe(`${R}/movie/u/p/1.mkv`)
     })
 
+    it('os dois fora do ar: pedidos simultâneos dividem a conferência, e os seguintes nem conferem', async () => {
+        rede.responder = () => erroRede('ECONNREFUSED')
+        const cliente = new XtreamClient(P, 'u', 'p', R)
+        await Promise.allSettled([1, 2, 3, 4].map(() => cliente.getLiveStreams()))
+        // 4 ações + 1 conferência do principal + 1 da reserva
+        expect(rede.pedidos).toHaveLength(6)
+        await expect(cliente.getLiveStreams()).rejects.toThrow()
+        expect(rede.pedidos).toHaveLength(7)
+    })
+
     it('principal vivo: a reserva nunca é tocada', async () => {
         const cliente = new XtreamClient(P, 'u', 'p', R)
         await cliente.getLiveStreams()

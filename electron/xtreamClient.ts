@@ -2,7 +2,7 @@ import axios from 'axios'
 import { fetchWithRetry } from './fetchRetry'
 import { getInvalidCertificateGuidance, resolveProviderHttpsAgent, isTlsCertificateError } from './certificatePolicy'
 import { buildTimeshiftM3u8Url, buildTimeshiftPhpUrl } from './timeshiftProtocol'
-import { chaveDaLista, enderecoEmUso, erroDeConexao, garantirEnderecoEmUso, registrarContatoBom, trocarParaReservaSePossivel, usandoReserva, voltarAoPrincipalSePossivel } from './enderecoEmUso'
+import { chaveDaLista, enderecoEmUso, erroDeConexao, garantirEnderecoEmUso, podeIrParaReserva, registrarContatoBom, trocarParaReservaSePossivel, usandoReserva, voltarAoPrincipalSePossivel } from './enderecoEmUso'
 
 import log from './logger'
 export interface XtreamAccount {
@@ -60,8 +60,8 @@ export interface ContaXtream {
 
 /** Endereço em uso de uma conta (principal, ou a reserva quando o app já trocou). */
 export function enderecoEmUsoDaConta(conta: ContaXtream): string {
+    if (!conta.reserveUrl) return conta.url // sem reserva: como está gravado, nada muda
     const principal = semBarraFinal(conta.url)
-    if (!conta.reserveUrl) return principal
     const reserva = semBarraFinal(conta.reserveUrl)
     return enderecoEmUso(
         chaveDaLista(principal, conta.username),
@@ -77,6 +77,19 @@ function sondaDaConta(conta: ContaXtream, prazoMs?: number) {
     return (e: string) => enderecoResponde(e, conta.username, conta.password, prazoMs)
 }
 
+const conferenciasDoPrincipal = new Map<string, Promise<boolean>>()
+
+/** O principal responde? Pedidos que falham juntos (o catálogo dispara vários) dividem a conferência. */
+function principalResponde(chave: string, conta: ContaXtream, principal: string): Promise<boolean> {
+    let emVoo = conferenciasDoPrincipal.get(chave)
+    if (!emVoo) {
+        emVoo = enderecoResponde(principal, conta.username, conta.password)
+            .finally(() => { conferenciasDoPrincipal.delete(chave) })
+        conferenciasDoPrincipal.set(chave, emVoo)
+    }
+    return emVoo
+}
+
 /**
  * Um pedido ao provedor falhou em `baseUsada`. Devolve o endereço em que vale
  * repetir o pedido, ou null (sem reserva, erro que não é de conexão, ou o
@@ -90,8 +103,10 @@ export async function enderecoParaRepetir(conta: ContaXtream, baseUsada: string,
     const reserva = semBarraFinal(conta.reserveUrl)
     const chave = chaveDaLista(principal, conta.username)
     if (baseUsada === principal) {
+        if (usandoReserva(chave)) return reserva // outro pedido já trocou
+        if (!podeIrParaReserva(chave)) return null
         // Um 5xx ou queda numa ação só não vale trocar o app inteiro se o principal autentica.
-        if (await enderecoResponde(principal, conta.username, conta.password)) return null
+        if (await principalResponde(chave, conta, principal)) return null
         return (await trocarParaReservaSePossivel(chave, principal, reserva, sondaDaConta(conta))) ? reserva : null
     }
     return (await voltarAoPrincipalSePossivel(chave, principal, sondaDaConta(conta))) ? principal : null

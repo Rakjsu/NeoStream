@@ -1,6 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
-import { mkdirSync } from 'node:fs';
 import { launchApp, seedProfiles, startMockServer, USERNAME, PASSWORD, type LaunchedApp } from './helpers';
 
 /**
@@ -109,10 +108,6 @@ test('editar só a reserva pela tela: salva, não recarrega e mantém o id e o e
 
     const campo = page.getByPlaceholder('Endereço reserva (opcional)');
     await expect(campo).toHaveValue('');
-    // Captura do formulário com o campo (fica fora do commit).
-    const pasta = 'C:/Users/rakjs/AppData/Local/Temp/claude/a828ffb9176e28bc/2219621f-8b36-4b12-ab9f-6d01367ad2af/scratchpad/fotos';
-    mkdirSync(pasta, { recursive: true });
-    await page.screenshot({ path: `${pasta}/reserva.png` });
     // Reserva fora do ar: salva do mesmo jeito (ela pode estar desligada agora).
     await campo.fill(' 127.0.0.1:2 ');
     await page.getByRole('button', { name: 'Salvar' }).click();
@@ -130,8 +125,7 @@ test('editar só a reserva pela tela: salva, não recarrega e mantém o id e o e
 });
 
 test('principal vivo no começo e morto depois: abrir um canal toca pela reserva, sem recarregar o catálogo', async () => {
-    // Passa da validade do último contato (60 s) antes de abrir o canal.
-    test.setTimeout(240000);
+    test.setTimeout(120000);
     const principal = await startMockServer();
     let principalAberto = true;
     try {
@@ -146,13 +140,42 @@ test('principal vivo no começo e morto depois: abrir um canal toca pela reserva
         // O principal morre; o catálogo já está na tela (e em cache).
         await principal.close();
         principalAberto = false;
-        await page.waitForTimeout(65000);
+        // O último contato bom vale 60 s: adianta o relógio do main em vez de esperar.
+        await launched!.app.evaluate(() => {
+            const relogio = Date.now;
+            Date.now = () => relogio() + 61_000;
+        });
 
         const url = await urlDoCanal(page, 101);
         expect(url).toBeTruthy();
         expect(url!.startsWith(`${server.url}/live/`)).toBe(true);
         // O catálogo continua na tela: nada recarregou.
         await expect(page.getByText('Globo São Paulo HD').first()).toBeVisible();
+    } finally {
+        if (principalAberto) await principal.close();
+    }
+});
+
+test('o principal cai com o canal aberto: o player pede a mesma URL na reserva', async () => {
+    test.setTimeout(120000);
+    const principal = await startMockServer();
+    let principalAberto = true;
+    try {
+        const page = await abrir(lista(principal.url, server.url));
+        await expect(page.getByText(GREETING)).toBeVisible({ timeout: 45000 });
+        await page.locator('button.nav-item[title="TV ao Vivo"]').click();
+        await expect(page.getByText('Globo São Paulo HD').first()).toBeVisible({ timeout: 30000 });
+
+        // Dentro da validade do contato: a URL ainda sai do principal, que já morreu.
+        await principal.close();
+        principalAberto = false;
+        const noPrincipal = page.waitForRequest(r => r.url().startsWith(`${principal.url}/live/`), { timeout: 30000 });
+        const naReserva = page.waitForRequest(r => r.url().startsWith(`${server.url}/live/`), { timeout: 60000 });
+        await page.getByText('Globo São Paulo HD').first().click();
+        const antes = new URL((await noPrincipal).url());
+        await page.getByRole('button', { name: /Assistir Agora/ }).click();
+        expect(new URL((await naReserva).url()).pathname).toBe(antes.pathname);
+        await expect(page.getByText(/endereço reserva/i).first()).toBeVisible();
     } finally {
         if (principalAberto) await principal.close();
     }
