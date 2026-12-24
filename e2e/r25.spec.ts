@@ -1,14 +1,15 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mkdtempSync, writeFileSync, existsSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { launchApp, seedProfiles, startMockServer, type LaunchedApp } from './helpers';
+import { launchApp, seedProfiles, startMockServer, PASSWORD, type LaunchedApp } from './helpers';
 
 /**
  * Round 25 features: multi-machine sync (merge of another machine's file from
  * the synced folder) and the Wrapped retrospective overlay.
  */
 
+const SYNC_PNG = 'C:/Users/rakjs/AppData/Local/Temp/claude/a828ffb9176e28bc/2219621f-8b36-4b12-ab9f-6d01367ad2af/scratchpad/fotos/sync.png';
 const GREETING = /Bom dia|Boa tarde|Boa noite/;
 
 let server: Awaited<ReturnType<typeof startMockServer>>;
@@ -82,6 +83,30 @@ test('sync: mescla o arquivo de outra máquina e reescreve o próprio', async ()
     await expect.poll(() =>
         existsSync(path.join(syncDir, 'neostream-sync-e2e-local.json')), { timeout: 15000 }
     ).toBe(true);
+
+    // Senha da sincronização pelo cartão: o arquivo passa a sair cifrado (sem a senha do
+    // servidor, nem em base64) e a senha continua valendo depois de recarregar.
+    const meuArquivo = path.join(syncDir, 'neostream-sync-e2e-local.json');
+    await page.locator('button.nav-item[title="Configurações"]').click();
+    await page.locator('.settings-nav .nav-item', { hasText: 'Backup' }).click();
+    await page.getByPlaceholder('mín. 6 caracteres').fill('senha-e2e-123');
+    await page.getByRole('button', { name: 'Definir senha' }).click();
+    await expect.poll(() => readFileSync(meuArquivo, 'utf-8').startsWith('NEOENC'), { timeout: 30000 }).toBe(true);
+    const cifrado = readFileSync(meuArquivo, 'utf-8');
+    expect(cifrado).not.toContain(PASSWORD);
+    expect(cifrado).not.toContain(Buffer.from(PASSWORD).toString('base64'));
+    await expect(page.getByText(/Arquivo criptografado/)).toBeVisible();
+    mkdirSync(path.dirname(SYNC_PNG), { recursive: true });
+    await page.getByText(/Arquivo criptografado/).scrollIntoViewIfNeeded();
+    await page.screenshot({ path: SYNC_PNG });
+
+    await page.reload();
+    await expect(page.locator('button.nav-item[title="Configurações"]')).toBeVisible();
+    expect((await page.evaluate(() => window.ipcRenderer.invoke('sync:config-get')) as { config: { hasPassword: boolean } }).config.hasPassword).toBe(true);
+    await page.locator('button.nav-item[title="Configurações"]').click();
+    await page.locator('.settings-nav .nav-item', { hasText: 'Backup' }).click();
+    await expect(page.getByText(/Arquivo criptografado/)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Trocar senha' })).toBeVisible();
 
     rmSync(syncDir, { recursive: true, force: true });
 });

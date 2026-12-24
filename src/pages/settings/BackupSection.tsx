@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { useLanguage } from '../../services/languageService';
 import { collectBackup, applyBackup, decryptBackup, encryptBackup, isEncryptedBackup, toBackupPlaylist, toPlaylistImport, type BackupPlaylist, type MainPlaylistPayload } from '../../services/backupService';
 import { remapLocalStoragePlaylistScope } from '../../services/playlistIdRemap';
+import { SYNC_PASSWORD_MIN_LENGTH, getMaquinasComOutraSenha } from '../../services/syncCipher';
 import { useSaveAnimation } from './useSaveAnimation';
+
+interface SyncConfig { enabled: boolean; dirPath: string; machineId: string; lastSyncAt: number; hasPassword?: boolean }
 
 interface BackupFileResult {
     success: boolean;
@@ -24,7 +27,11 @@ export function BackupSection() {
     // Auto-backup config (lives in the main process store)
     const [autoBackup, setAutoBackup] = useState<{ enabled: boolean; dirPath: string; lastBackupAt: number } | null>(null);
     // Machine sync config (lives in the main process store)
-    const [syncConfig, setSyncConfig] = useState<{ enabled: boolean; dirPath: string; machineId: string; lastSyncAt: number } | null>(null);
+    const [syncConfig, setSyncConfig] = useState<SyncConfig | null>(null);
+    // Senha da sincronização: o campo é só digitação; o valor guardado nunca volta do main.
+    const [syncPassInput, setSyncPassInput] = useState('');
+    const [confirmRemovePass, setConfirmRemovePass] = useState(false);
+    const [machinesLocked, setMachinesLocked] = useState<string[]>(() => getMaquinasComOutraSenha());
     // ☁️ Pastas de nuvem detectadas (OneDrive/Dropbox/Google Drive locais)
     const [cloudDirs, setCloudDirs] = useState<{ provider: string; path: string }[]>([]);
 
@@ -41,7 +48,7 @@ export function BackupSection() {
             })
             .catch(() => undefined);
         window.ipcRenderer.invoke('sync:config-get')
-            .then((result: { success: boolean; config?: { enabled: boolean; dirPath: string; machineId: string; lastSyncAt: number } }) => {
+            .then((result: { success: boolean; config?: SyncConfig }) => {
                 if (!cancelled && result?.success && result.config) setSyncConfig(result.config);
             })
             .catch(() => undefined);
@@ -50,20 +57,49 @@ export function BackupSection() {
             if (added > 0) setSuccessMessage(t('backup', 'syncApplied').replace('{n}', String(added)));
         };
         window.addEventListener('neostream:sync-applied', onSyncApplied);
+        const onSyncLocked = (event: Event) => {
+            setMachinesLocked((event as CustomEvent<{ machines: string[] }>).detail?.machines ?? []);
+        };
+        window.addEventListener('neostream:sync-locked', onSyncLocked);
         return () => {
             cancelled = true;
+            window.removeEventListener('neostream:sync-locked', onSyncLocked);
             window.removeEventListener('neostream:sync-applied', onSyncApplied);
         };
     }, [t]);
 
     const handleSyncToggle = async (enabled: boolean) => {
         if (enabled && !syncConfig?.dirPath) {
-            const picked = await window.ipcRenderer.invoke('sync:choose-dir') as { success: boolean; config?: { enabled: boolean; dirPath: string; machineId: string; lastSyncAt: number } };
+            const picked = await window.ipcRenderer.invoke('sync:choose-dir') as { success: boolean; config?: SyncConfig };
             if (!picked.success || !picked.config) return; // canceled
             setSyncConfig(picked.config);
         }
-        const result = await window.ipcRenderer.invoke('sync:config-set', { enabled }) as { success: boolean; config?: { enabled: boolean; dirPath: string; machineId: string; lastSyncAt: number } };
+        const result = await window.ipcRenderer.invoke('sync:config-set', { enabled }) as { success: boolean; config?: SyncConfig };
         if (result.success && result.config) setSyncConfig(result.config);
+    };
+
+    const applySyncPassword = async (password: string | null) => {
+        setErrorMessage(null);
+        setSuccessMessage(null);
+        const result = await window.ipcRenderer.invoke('sync:password-set', { password }).catch(() => undefined) as
+            { success: boolean; config?: SyncConfig; error?: string } | undefined;
+        if (result?.success && result.config) {
+            setSyncConfig(result.config);
+            setSyncPassInput('');
+            setConfirmRemovePass(false);
+            setSuccessMessage(t('backup', password ? 'syncPassSaved' : 'syncPassRemoved'));
+        } else {
+            setErrorMessage(t('backup', result?.error === 'short' ? 'syncPassShort' : 'exportError'));
+        }
+    };
+
+    const handleSyncPasswordSave = () => {
+        const password = syncPassInput.trim();
+        if (password.length < SYNC_PASSWORD_MIN_LENGTH) {
+            setErrorMessage(t('backup', 'syncPassShort'));
+            return;
+        }
+        void applySyncPassword(password);
     };
 
     const handleSyncNow = async () => {
@@ -347,6 +383,69 @@ export function BackupSection() {
                             <span>{t('backup', 'syncNow')}</span>
                         </button>
                     </div>
+                )}
+
+                {syncConfig?.enabled && (
+                    <>
+                        <div className="setting-item">
+                            <div className="setting-info">
+                                <label>🔒 {t('backup', 'syncPassTitle')}</label>
+                                <p>{t('backup', 'syncPassDesc')}</p>
+                            </div>
+                            <input
+                                type="password"
+                                value={syncPassInput}
+                                onChange={(e) => setSyncPassInput(e.target.value)}
+                                placeholder={t('backup', 'syncPassPlaceholder')}
+                                autoComplete="new-password"
+                                style={{
+                                    width: 200, padding: '12px 14px', borderRadius: 10,
+                                    border: '1px solid rgba(255,255,255,.15)', background: 'rgba(255,255,255,.06)',
+                                    color: '#fff', fontSize: 14,
+                                }}
+                            />
+                        </div>
+                        <div className="backup-actions" style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                            <button
+                                className="check-btn"
+                                style={{ width: 'auto', padding: '10px 20px' }}
+                                onClick={handleSyncPasswordSave}
+                                disabled={!syncPassInput.trim()}
+                            >
+                                <span>{t('backup', syncConfig.hasPassword ? 'syncPassChange' : 'syncPassSet')}</span>
+                            </button>
+                            {syncConfig.hasPassword && !confirmRemovePass && (
+                                <button
+                                    className="check-btn"
+                                    style={{ width: 'auto', padding: '10px 20px' }}
+                                    onClick={() => setConfirmRemovePass(true)}
+                                >
+                                    <span>{t('backup', 'syncPassRemove')}</span>
+                                </button>
+                            )}
+                        </div>
+                        {confirmRemovePass && (
+                            <div className="certificate-warning">
+                                <p>{t('backup', 'syncPassRemoveWarn')}</p>
+                                <div style={{ display: 'flex', gap: 12, marginTop: 8 }}>
+                                    <button className="check-btn" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => void applySyncPassword(null)}>
+                                        <span>{t('backup', 'syncPassRemoveYes')}</span>
+                                    </button>
+                                    <button className="check-btn" style={{ width: 'auto', padding: '10px 20px' }} onClick={() => setConfirmRemovePass(false)}>
+                                        <span>{t('backup', 'syncPassRemoveNo')}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                        {syncConfig.hasPassword
+                            ? <div className="last-check"><span>{t('backup', 'syncPassOn')}</span></div>
+                            : <div className="certificate-warning">{t('backup', 'syncNoPassWarn')}</div>}
+                        {machinesLocked.length > 0 && (
+                            <div className="certificate-warning" style={{ borderColor: 'rgba(239, 68, 68, 0.4)', background: 'rgba(239, 68, 68, 0.12)' }}>
+                                ⚠️ {t('backup', 'syncLocked').replace('{machines}', machinesLocked.join(', '))}
+                            </div>
+                        )}
+                    </>
                 )}
 
                 {/* Credentials are not part of the backup */}
