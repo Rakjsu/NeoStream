@@ -21,10 +21,11 @@ describe('useEnderecoReserva', () => {
     let container: HTMLDivElement;
     let root: Root;
     let responder: (r: unknown) => void;
+    let respostas: Array<(r: unknown) => void>;
     let temReserva: boolean;
     const invoke = vi.fn((canal: string) => canal === 'provider:reserva-cadastrada'
         ? Promise.resolve(temReserva)
-        : new Promise(ok => { responder = ok; }));
+        : new Promise(ok => { responder = ok; respostas.push(ok); }));
 
     const abrir = (src: string) => act(async () => { root.render(<Player src={src} />); await Promise.resolve(); });
     const chegou = (r: unknown) => act(async () => { responder(r); await Promise.resolve(); await Promise.resolve(); });
@@ -33,6 +34,7 @@ describe('useEnderecoReserva', () => {
         (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
         vi.clearAllMocks();
         temReserva = true;
+        respostas = [];
         (window as unknown as { ipcRenderer: unknown }).ipcRenderer = { invoke };
         container = document.createElement('div');
         document.body.appendChild(container);
@@ -75,6 +77,33 @@ describe('useEnderecoReserva', () => {
         await chegou({ success: true, url: A_NA_RESERVA });
         expect(hook.srcEmUso).toBe(A_NA_RESERVA);
         expect(seguir).toHaveBeenCalledTimes(1);
+    });
+
+    it('sair e voltar ao canal: a resposta velha não vale, e a tentativa automática volta', async () => {
+        const velho = vi.fn();
+        const novo = vi.fn();
+        await abrir(A);
+        hook.tentarEnderecoReserva(velho);
+        await abrir(B);
+        await abrir(A);
+        await act(async () => { respostas[0]({ success: true, url: A_NA_RESERVA }); await Promise.resolve(); await Promise.resolve(); });
+        expect(hook.srcEmUso).toBe(A);
+        expect(velho).not.toHaveBeenCalled();
+
+        expect(hook.tentarEnderecoReserva(novo)).toBe(true);
+        await chegou({ success: false });
+        expect(novo).toHaveBeenCalledTimes(1);
+    });
+
+    it('"Tentar novamente" com a pergunta automática em voo: só o clique segue', async () => {
+        const automatico = vi.fn();
+        const clique = vi.fn();
+        await abrir(A);
+        hook.tentarEnderecoReserva(automatico);
+        hook.tentarEnderecoReserva(clique, true);
+        await act(async () => { respostas.forEach(r => r({ success: false })); await Promise.resolve(); await Promise.resolve(); });
+        expect(automatico).not.toHaveBeenCalled();
+        expect(clique).toHaveBeenCalledTimes(1);
     });
 
     it('resposta que chega depois de trocar de canal ou de fechar não mexe em nada', async () => {

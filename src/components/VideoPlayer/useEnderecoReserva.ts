@@ -11,15 +11,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  */
 export function useEnderecoReserva(src: string, aoTrocar: () => void) {
     const temReservaRef = useRef(false);
-    const tentadaRef = useRef<string | null>(null);
     const [troca, setTroca] = useState<{ de: string; para: string } | null>(null);
     const srcEmUso = troca && troca.de === src ? troca.para : src;
 
-    /** Fonte na tela agora; null depois de fechar. */
-    const naTelaRef = useRef<string | null>(null);
+    /**
+     * Desta visita à fonte. Sair dela (outro canal, fechar) cancela a pergunta
+     * em voo e devolve a tentativa automática, mesmo que a pessoa volte depois.
+     */
+    const visitaRef = useRef({ pergunta: 0, tentada: false });
     useEffect(() => {
-        naTelaRef.current = src;
-        return () => { naTelaRef.current = null; };
+        const visita = visitaRef.current;
+        return () => {
+            visita.pergunta += 1;
+            visita.tentada = false;
+        };
     }, [src]);
 
     useEffect(() => {
@@ -34,12 +39,15 @@ export function useEnderecoReserva(src: string, aoTrocar: () => void) {
      * ter voltado, então pergunta outra vez.
      */
     const tentarEnderecoReserva = useCallback((seguir: () => void, deNovo = false): boolean => {
-        if (!temReservaRef.current || (tentadaRef.current === src && !deNovo)) return false;
-        tentadaRef.current = src;
+        const visita = visitaRef.current;
+        if (!temReservaRef.current || (visita.tentada && !deNovo)) return false;
+        visita.tentada = true;
+        // Só a pergunta mais nova vale: o clique substitui a automática em voo.
+        const pergunta = ++visita.pergunta;
         void window.ipcRenderer.invoke('provider:url-falhou', { url: srcEmUso })
             .catch(() => null)
             .then((r: { success?: boolean; url?: string } | null) => {
-                if (naTelaRef.current !== src) return;
+                if (visita.pergunta !== pergunta) return;
                 if (r?.success && r.url) {
                     aoTrocar();
                     setTroca({ de: src, para: r.url });

@@ -533,7 +533,7 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
             type: entry.type === 'm3u' || entry.type === 'stalker' ? entry.type : undefined,
             // Lista que já mora aqui: a reserva passa pelo carimbo, logo abaixo.
             reserveUrl: existia || entry.type === 'm3u' || entry.type === 'stalker' ? undefined : reservaDeArquivo(entry.reserveUrl),
-            reserveUpdatedAt: carimboDeArquivo(entry.reserveUpdatedAt)
+            reserveUpdatedAt: entry.type === 'm3u' || entry.type === 'stalker' ? undefined : carimboDeArquivo(entry.reserveUpdatedAt)
         })
         playlists = result.playlists
         if (existia) playlists = aplicarReservaDoArquivo(playlists, entry) ?? playlists
