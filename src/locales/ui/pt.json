@@ -1203,7 +1203,7 @@
     "rulesRefused": "Regra não criada: ela já existe, passa de {max} caracteres ou o padrão é inválido.",
     "rulesIgnored": "Esta regra não está gravando: o padrão é inválido. Apague e crie outra mais simples.",
     "rulesSkipReruns": "Pular reprises",
-    "rulesSkipRerunsHint": "Não grava de novo um programa com o mesmo título e a mesma descrição que esta regra já agendou. Sem descrição, grava.",
+    "rulesSkipRerunsHint": "Não grava de novo um programa com o mesmo título e a mesma descrição que esta regra já agendou em outro horário. Grava se não houver descrição ou se for no mesmo horário de outro dia, como um jornal diário.",
     "rulesKeepLast": "Guardar só as últimas",
     "rulesKeepLastHint": "Depois de cada gravação desta regra, apaga as mais antigas que ela mesma gravou e fica só com este número. Gravação protegida (cadeado), em andamento ou feita à mão nunca é apagada. Vazio guarda todas.",
     "rulesKeepLastAll": "todas",

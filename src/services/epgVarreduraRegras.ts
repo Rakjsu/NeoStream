@@ -22,7 +22,7 @@
  */
 import { recordingRuleService, regraQueCasa, prepararRegras, type RecordingRule, type RegraPreparada } from './recordingRuleService';
 import { qualityRank, variantBaseName } from './channelVariantsService';
-import { chaveDeConteudo, chaveDeDescricao, chaveDeExibicao, chaveDeTitulo, lerHistorico, registrarNoHistorico } from './regraGravacaoMemoria';
+import { anotarAgendamento, chaveDeConteudo, chaveDeDescricao, chaveDeExibicao, chaveDeTitulo, ehReprise, lerHistorico, registrarNoHistorico, type Historico } from './regraGravacaoMemoria';
 import { listKeywords, scanEpgForKeywords } from './epgKeywordAlertService';
 import { scheduledRecordingService, scheduleId } from './scheduledRecordingService';
 import { parentalService } from './parentalService';
@@ -237,30 +237,34 @@ export function aplicarRegrasDeGravacao(
         });
     }
 
-    const vencedores: Candidato[] = [];
+    const vencedores: Array<{ v: Candidato; membros: Candidato[] }> = [];
     for (const grupo of agruparExibicoes(exibicoes)) {
         if (grupo.some(i => i >= candidatos.length)) continue;
-        vencedores.push(grupo.map(i => candidatos[i]).reduce((melhor, m) =>
-            m.rank < melhor.rank || (m.rank === melhor.rank && m.ordem < melhor.ordem) ? m : melhor));
+        const membros = grupo.map(i => candidatos[i]);
+        vencedores.push({
+            membros,
+            v: membros.reduce((melhor, m) =>
+                m.rank < melhor.rank || (m.rank === melhor.rank && m.ordem < melhor.ordem) ? m : melhor)
+        });
     }
     // Do mais cedo ao mais tarde: a primeira exibição é a que grava, as reprises ficam para trás.
-    vencedores.sort((a, b) => a.inicioMs - b.inicioMs || a.ordem - b.ordem);
+    vencedores.sort((a, b) => a.v.inicioMs - b.v.inicioMs || a.v.ordem - b.v.ordem);
 
-    const historicos = new Map<string, Set<string>>();
+    const historicos = new Map<string, Historico>();
     const aceitos: Array<{ v: Candidato; chaves: string[] }> = [];
-    for (const v of vencedores) {
+    for (const { v, membros } of vencedores) {
         const chaveConteudo = chaveDeConteudo(v.programa.title, v.programa.description);
-        const chaveExibicao = chaveDeExibicao(v.programa.title, v.inicioMs);
+        const daExibicao = (m: Candidato) => chaveDeExibicao(m.programa.title, m.base, m.inicioMs);
         let visto = historicos.get(v.regra.id);
         if (!visto) {
             visto = lerHistorico(v.regra.id, nowMs);
             historicos.set(v.regra.id, visto);
         }
-        // "Pular reprises": já agendado antes (reprise, ou cancelado à mão). Sem
-        // descrição não há prova de reprise, então só a exibição conta.
-        if (v.regra.pularReprises && (visto.has(chaveExibicao) || (chaveConteudo !== null && visto.has(chaveConteudo)))) continue;
-        const chaves = chaveConteudo ? [chaveConteudo, chaveExibicao] : [chaveExibicao];
-        chaves.forEach(k => visto.add(k));
+        // "Pular reprises": já agendado antes (reprise, ou cancelado à mão, em
+        // qualquer canal do grupo). Sem descrição não há prova de reprise.
+        if (v.regra.pularReprises && (membros.some(m => visto.has(daExibicao(m))) || ehReprise(visto, chaveConteudo, v.inicioMs))) continue;
+        const chaves = chaveConteudo ? [chaveConteudo, daExibicao(v)] : [daExibicao(v)];
+        anotarAgendamento(visto, chaves, v.inicioMs, nowMs);
         aceitos.push({ v, chaves });
     }
     // Agenda na ordem dos canais/programas (a decisão acima foi do mais cedo ao mais tarde).
@@ -277,7 +281,7 @@ export function aplicarRegrasDeGravacao(
             ...(v.epg ? { epgChannelId: v.epg } : {}),
             ...(v.desc ? { descricaoChave: v.desc } : {})
         });
-        registrarNoHistorico(v.regra.id, chaves, nowMs);
+        registrarNoHistorico(v.regra.id, chaves, nowMs, v.inicioMs);
     }
     return aceitos.length;
 }
