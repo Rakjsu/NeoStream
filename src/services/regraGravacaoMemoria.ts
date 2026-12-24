@@ -76,14 +76,16 @@ export function chaveDeExibicao(titulo: string, baseDoCanal: string, inicioMs: n
 /**
  * `n` = quantos agendamentos usam a chave (ausente = 1): original e reprise
  * dividem a do conteúdo. Só na de conteúdo: `m` = horários do dia (em minutos)
- * em que já foi agendado, e `f` = a descrição é FIXA (o mesmo texto voltou no
- * mesmo horário em outro dia), então não identifica episódio nenhum.
+ * em que já foi agendado, `r` = vezes que o mesmo texto voltou no mesmo horário
+ * de outro dia. Com duas voltas a descrição é FIXA: não identifica episódio.
  */
-export interface EntradaHistorico { k: string; t: number; n?: number; m?: number[]; f?: boolean }
+export interface EntradaHistorico { k: string; t: number; n?: number; m?: number[]; r?: number }
 export type Historico = Map<string, EntradaHistorico>;
 
 const MESMO_HORARIO_MIN = 30;
 const MAX_HORARIOS = 10;
+/** Uma volta só pode ser a reprise de 24 h de um canal em laço; duas, não. */
+const VOLTAS_DE_TEXTO_FIXO = 2;
 
 function minutoDoDia(ms: number): number {
     const d = new Date(ms);
@@ -104,7 +106,8 @@ function noMesmoHorario(entrada: EntradaHistorico, minuto: number): boolean {
  */
 export function ehReprise(historico: Historico, chaveConteudo: string | null, inicioMs: number): boolean {
     const entrada = chaveConteudo ? historico.get(chaveConteudo) : undefined;
-    if (!entrada || entrada.f) return false;
+    // Sem horário guardado não há prova de que foi em outro: grava.
+    if (!entrada?.m?.length || (entrada.r ?? 0) >= VOLTAS_DE_TEXTO_FIXO) return false;
     return !noMesmoHorario(entrada, minutoDoDia(inicioMs));
 }
 
@@ -118,7 +121,7 @@ export function anotarAgendamento(historico: Historico, chaves: string[], inicio
         const entrada = ja ?? { k, t: nowMs };
         historico.set(k, entrada);
         if (!k.startsWith('c')) continue;
-        if (noMesmoHorario(entrada, minuto)) entrada.f = true;
+        if (noMesmoHorario(entrada, minuto)) entrada.r = (entrada.r ?? 0) + 1;
         else entrada.m = [...(entrada.m ?? []), minuto].slice(-MAX_HORARIOS);
     }
 }

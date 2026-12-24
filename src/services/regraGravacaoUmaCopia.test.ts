@@ -173,6 +173,7 @@ describe('B) pular reprises', () => {
     it('ligada: jornal diário com a descrição sempre igual grava todos os dias', () => {
         recordingRuleService.add('Jornal', undefined, { pularReprises: true });
         const dias = [2, 26, 50, 74].map(h => prog('Jornal Hoje', hora(h), 'Notícias do dia'));
+        dias.push(prog('Jornal Hoje', hora(98), 'Notícias do dia'));
         aplicar([canal('Canal Um', 1)], { 'Canal Um': dias.slice(0, 2) });
         aplicar([canal('Canal Um', 1)], { 'Canal Um': dias }); // a varredura de amanhã
         expect(agendados().map(s => s.startIso).sort()).toEqual(dias.map(d => d.start).sort());
@@ -181,9 +182,16 @@ describe('B) pular reprises', () => {
     it('ligada: provado que a descrição é fixa, a edição de outro horário também grava', () => {
         recordingRuleService.add('Jornal', undefined, { pularReprises: true });
         const texto = 'Notícias do dia';
-        aplicar([canal('Canal Um', 1)], { 'Canal Um': [2, 9, 26, 33].map(h => prog('Jornal Hoje', hora(h), texto)) });
-        // No 1º dia a das 9 h parece reprise; no 2º o texto repetido no mesmo horário desfaz a dúvida.
-        expect(agendados().map(s => s.startIso).sort()).toEqual([hora(2), hora(26), hora(33)]);
+        aplicar([canal('Canal Um', 1)], { 'Canal Um': [2, 9, 26, 33, 50, 57].map(h => prog('Jornal Hoje', hora(h), texto)) });
+        // Nos 2 primeiros dias a da tarde parece reprise; o texto que volta pela 2ª vez no mesmo horário desfaz a dúvida.
+        expect(agendados().map(s => s.startIso).sort()).toEqual([hora(2), hora(26), hora(50), hora(57)]);
+    });
+
+    it('ligada: a repetição de 24 h não libera as outras reprises do mesmo episódio', () => {
+        recordingRuleService.add('Série', undefined, { pularReprises: true });
+        const texto = 'Sinopse só deste episódio';
+        aplicar([canal('Canal Um', 1)], { 'Canal Um': [2, 26, 33, 57].map(h => prog('Série X', hora(h), texto)) });
+        expect(agendados().map(s => s.startIso).sort()).toEqual([hora(2), hora(26)]);
     });
 
     it('ligada: sem descrição não há prova de reprise, grava', () => {
@@ -312,7 +320,7 @@ describe('C) guardar só as últimas N', () => {
 
 describe('C) fim da gravação da regra', () => {
     type Interno = {
-        gravacoesDeRegra: Map<string, { regraId: string; chaves: string[]; file?: string; duracaoMs?: number }>;
+        gravacoesDeRegra: Map<string, { regraId: string; chaves: string[]; file?: string; duracaoMs?: number; antesMs?: number }>;
         aoPararGravacao(p: { id?: string; file?: string; seconds?: number; error?: string }): Promise<void>;
     };
     const servico = () => scheduledRecordingService as unknown as Interno;
@@ -342,6 +350,11 @@ describe('C) fim da gravação da regra', () => {
         expect(apagados).toEqual([]);
         expect(arquivosDaRegra(id).map(a => a.path)).toEqual([`${dir}antiga.ts`]);
         expect(lerHistorico(id, AGORA).has('cCortada')).toBe(false);
+
+        // 30 min gravados de um programa de 30, mas 10 foram a margem antes dele: faltou um terço.
+        servico().gravacoesDeRegra.set('rec_7', { regraId: id, chaves: [], file: `${dir}nova.ts`, duracaoMs: 1_800_000, antesMs: 600_000 });
+        await servico().aoPararGravacao({ id: 'rec_7', file: `${dir}nova.ts`, seconds: 1800 });
+        expect(apagados).toEqual([]);
 
         servico().gravacoesDeRegra.set('rec_9', { regraId: id, chaves: [], file: `${dir}nova.ts`, duracaoMs: 3_600_000 });
         await servico().aoPararGravacao({ id: 'rec_9', file: `${dir}nova.ts`, seconds: 3700 });
