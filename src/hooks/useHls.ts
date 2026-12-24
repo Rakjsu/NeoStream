@@ -40,8 +40,6 @@ interface UseHlsOptions {
 // diferente é troca de verdade e nunca pode ser pulada (N024).
 const srcInitTimes = new WeakMap<HTMLVideoElement, { src: string; t: number }>();
 
-// Track retry attempts per source to trigger fallback after max retries
-const retryAttempts = new Map<string, number>();
 const MAX_RETRY_ATTEMPTS = 2; // Reduced from 3 for faster fallback
 const STREAM_TIMEOUT_MS = 10000; // 10 seconds timeout
 
@@ -111,6 +109,10 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
         const isHls = src.includes('.m3u8');
 
         if (isHls && Hls.isSupported()) {
+            // Falhas seguidas DESTE player. Num mapa por fonte, a falha da
+            // prévia do canal contava para o player principal, que ia direto
+            // para a troca de qualidade na primeira queda.
+            let falhas = 0;
 
             const hls = new Hls({
                 enableWorker: true,
@@ -155,7 +157,7 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
                     clearTimeout(timeoutRef.current);
                     timeoutRef.current = null;
                 }
-                retryAttempts.delete(src); // Reset retry counter on success
+                falhas = 0;
             };
             video.addEventListener('playing', handlePlaying);
 
@@ -201,13 +203,11 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
             hls.on(Hls.Events.ERROR, (_event, data) => {
                 if (data.fatal) {
                     console.error('HLS fatal error:', data);
-                    const currentAttempts = (retryAttempts.get(src) || 0) + 1;
-                    retryAttempts.set(src, currentAttempts);
+                    falhas += 1;
 
                     // If we've exceeded max retries, trigger fallback
-                    if (currentAttempts >= MAX_RETRY_ATTEMPTS) {
+                    if (falhas >= MAX_RETRY_ATTEMPTS) {
                         console.warn(`[HLS] Max retry attempts (${MAX_RETRY_ATTEMPTS}) reached, triggering fallback`);
-                        retryAttempts.delete(src); // Reset for next attempt
                         if (timeoutRef.current) {
                             clearTimeout(timeoutRef.current);
                             timeoutRef.current = null;
@@ -221,17 +221,16 @@ export function useHls({ src, videoRef, onStreamError, reloadToken = 0, reportBa
 
                     switch (data.type) {
                         case Hls.ErrorTypes.NETWORK_ERROR:
-                            console.warn(`[HLS] Network error, retry attempt ${currentAttempts}/${MAX_RETRY_ATTEMPTS}`);
+                            console.warn(`[HLS] Network error, retry attempt ${falhas}/${MAX_RETRY_ATTEMPTS}`);
                             hls.startLoad();
                             break;
                         case Hls.ErrorTypes.MEDIA_ERROR:
-                            console.warn(`[HLS] Media error, attempting recovery ${currentAttempts}/${MAX_RETRY_ATTEMPTS}`);
+                            console.warn(`[HLS] Media error, attempting recovery ${falhas}/${MAX_RETRY_ATTEMPTS}`);
                             hls.recoverMediaError();
                             break;
                         default:
                             // Unrecoverable error - trigger fallback immediately
                             console.error('[HLS] Unrecoverable error type:', data.type);
-                            retryAttempts.delete(src);
                             if (timeoutRef.current) {
                                 clearTimeout(timeoutRef.current);
                                 timeoutRef.current = null;
