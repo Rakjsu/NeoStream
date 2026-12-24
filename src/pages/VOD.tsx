@@ -884,7 +884,7 @@ const vodStyles = `
 /* Page Container */
 .vod-page {
     position: relative;
-    height: 100vh;
+    height: 100%;
     overflow: hidden;
     background: linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%);
 }
@@ -966,7 +966,7 @@ const vodStyles = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    height: 60vh;
+    height: calc(60 * var(--ns-vh));
     text-align: center;
     color: rgba(255, 255, 255, 0.6);
 }

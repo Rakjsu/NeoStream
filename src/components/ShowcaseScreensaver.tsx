@@ -166,10 +166,10 @@ export function ShowcaseScreensaver() {
                     <LazyImage
                         src={poster.icon}
                         alt=""
-                        style={{ maxHeight: '70vh', maxWidth: '60vw', borderRadius: 16, boxShadow: '0 12px 48px rgba(0,0,0,0.8)' }}
+                        style={{ maxHeight: 'calc(70 * var(--ns-vh))', maxWidth: 'calc(60 * var(--ns-vw))', borderRadius: 16, boxShadow: '0 12px 48px rgba(0,0,0,0.8)' }}
                         fallback={<div style={{ fontSize: 80 }}>🎬</div>}
                     />
-                    <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 18, fontWeight: 600, marginTop: 18, maxWidth: '60vw', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    <div style={{ color: 'rgba(255,255,255,0.85)', fontSize: 18, fontWeight: 600, marginTop: 18, maxWidth: 'calc(60 * var(--ns-vw))', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {poster.name}
                     </div>
                 </div>

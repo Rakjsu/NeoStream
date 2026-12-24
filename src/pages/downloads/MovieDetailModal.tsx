@@ -27,7 +27,7 @@ export function MovieDetailModal({ t, movie, setMovieModal, handlePlayOfflineMov
                     transform: 'translate(-50%, -50%)',
                     width: '90%',
                     maxWidth: 700,
-                    maxHeight: '85vh',
+                    maxHeight: 'calc(85 * var(--ns-vh))',
                     background: 'linear-gradient(135deg, var(--ns-bg-panel) 0%, var(--ns-bg-tint) 100%)',
                     borderRadius: 20,
                     overflow: 'hidden',

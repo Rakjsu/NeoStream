@@ -127,7 +127,7 @@ export function UpdateModal({ isOpen, onClose, updateInfo }: UpdateModalProps) {
                     borderRadius: '16px',
                     maxWidth: '500px',
                     width: '90%',
-                    maxHeight: '80vh',
+                    maxHeight: 'calc(80 * var(--ns-vh))',
                     overflowY: 'auto',
                     boxShadow: '0 20px 60px rgba(0, 0, 0, 0.5)',
                     border: '1px solid rgba(255, 255, 255, 0.1)',

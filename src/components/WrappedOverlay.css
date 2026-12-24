@@ -38,7 +38,7 @@
 
 .wrapped-card {
     position: relative;
-    width: min(440px, 92vw);
+    width: min(440px, calc(92 * var(--ns-vw)));
     min-height: 420px;
     border-radius: 24px;
     padding: 40px 32px 28px;

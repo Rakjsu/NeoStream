@@ -571,7 +571,7 @@ export function LiveTV() {
     };
 
     return (
-        <div style={{ position: 'relative', height: '100vh', overflow: 'hidden' }}>
+        <div style={{ position: 'relative', height: '100%', overflow: 'hidden' }}>
             {/* Animated Backdrop */}
             <div style={{
                 position: 'fixed',
@@ -668,7 +668,7 @@ export function LiveTV() {
                     />
                 )}
 
-                <div ref={scrollContainerRef} className="livetv-scroll-container p-8" style={{ paddingLeft: '60px', position: 'relative', zIndex: 1, height: 'calc(100vh - 120px)', overflowY: 'auto', paddingRight: '8px', scrollbarWidth: 'thin', scrollbarColor: 'rgba(var(--ns-accent-rgb), 0.4) transparent' }}>
+                <div ref={scrollContainerRef} className="livetv-scroll-container p-8" style={{ paddingLeft: '60px', position: 'relative', zIndex: 1, height: 'calc(100 * var(--ns-vh) - 120px)', overflowY: 'auto', paddingRight: '8px', scrollbarWidth: 'thin', scrollbarColor: 'rgba(var(--ns-accent-rgb), 0.4) transparent' }}>
                     <style>{LIVE_GRID_CSS}</style>
 
                     {filteredStreams.length === 0 ? (

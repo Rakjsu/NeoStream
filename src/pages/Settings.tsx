@@ -160,9 +160,11 @@ const settingsStyles = `
 /* Page Container */
 .settings-page {
     position: relative;
-    min-height: 100vh;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
     padding: 32px;
-    overflow-x: hidden;
+    overflow: hidden;
     background: linear-gradient(135deg, var(--ns-bg-deep) 0%, var(--ns-bg-panel) 50%, var(--ns-bg-tint) 100%);
 }
 
@@ -233,13 +235,17 @@ const settingsStyles = `
     z-index: 10;
     display: grid;
     grid-template-columns: 280px 1fr;
+    grid-template-rows: minmax(0, 1fr);
     gap: 32px;
     max-width: 1200px;
+    flex: 1;
+    min-height: 0;
 }
 
 @media (max-width: 900px) {
     .settings-layout {
         grid-template-columns: 1fr;
+        grid-template-rows: auto minmax(0, 1fr);
     }
 }
 
@@ -254,7 +260,7 @@ const settingsStyles = `
     border: 1px solid rgba(255, 255, 255, 0.05);
     /* Scroll the sidebar when the window is short so the bottom items
        (Backup) aren't cut off with no way to reach them. */
-    max-height: calc(100vh - 180px);
+    max-height: 100%;
     overflow-y: auto;
     scrollbar-width: thin;
     scrollbar-color: rgba(var(--ns-accent-rgb), 0.4) transparent;
@@ -321,7 +327,7 @@ const settingsStyles = `
    Reprodução with the MPV block) aren't cut off in the 800px window */
 .settings-content {
     flex: 1;
-    max-height: calc(100vh - 180px);
+    max-height: 100%;
     overflow-y: auto;
     padding-right: 6px;
     scrollbar-width: thin;

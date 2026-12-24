@@ -22,7 +22,7 @@
     transform: translate(-50%, -50%);
     width: 90%;
     max-width: 480px;
-    max-height: 80vh;
+    max-height: calc(80 * var(--ns-vh));
     overflow-y: auto;
     background: linear-gradient(135deg, var(--ns-bg-panel) 0%, var(--ns-bg-tint) 100%);
     border: 1px solid rgba(16, 185, 129, 0.3);

@@ -240,7 +240,7 @@ export function MultiView({ channels, initialChannelId, onClose, onDetach }: Mul
                 >
                     <div
                         onClick={(e) => e.stopPropagation()}
-                        style={{ width: 420, maxHeight: '70vh', display: 'flex', flexDirection: 'column', background: 'var(--ns-bg-panel, #181829)', borderRadius: 14, border: '1px solid rgba(var(--ns-accent-rgb), 0.35)', padding: 16 }}
+                        style={{ width: 420, maxHeight: 'calc(70 * var(--ns-vh))', display: 'flex', flexDirection: 'column', background: 'var(--ns-bg-panel, #181829)', borderRadius: 14, border: '1px solid rgba(var(--ns-accent-rgb), 0.35)', padding: 16 }}
                     >
                         <input
                             autoFocus

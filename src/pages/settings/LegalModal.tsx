@@ -85,7 +85,7 @@ const legalModalStyles = `
     padding: 32px;
     max-width: 700px;
     width: 100%;
-    max-height: 80vh;
+    max-height: calc(80 * var(--ns-vh));
     overflow: auto;
     border: 1px solid rgba(var(--legal-rgb), 0.3);
     box-shadow: 0 25px 80px rgba(0, 0, 0, 0.5), 0 0 40px rgba(var(--legal-rgb), 0.1);
