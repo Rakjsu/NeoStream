@@ -15,6 +15,7 @@ import {
     TETO_HISTORICO,
     arquivosDaRegra,
     escolherParaApagar,
+    esquecerDoHistorico,
     limparGravacoesDaRegra,
     lerHistorico,
     normalizarManterUltimas,
@@ -397,5 +398,40 @@ describe('E) correções da revisão', () => {
         registrarNoHistorico('r1', ['cK', 'pK'], AGORA);
         await servico().fire(rec);
         expect(lerHistorico('r1', AGORA).has('cK')).toBe(false);
+    });
+
+    it('boletins em duas variantes, uma com a grade incompleta: cada horário grava uma vez, em qualquer ordem de canais', () => {
+        const t = (min: number) => new Date(Date.parse(hora(1)) + min * 60_000).toISOString();
+        const grade = { 'Globo HD': [0, 3, 6].map(m => prog('Boletim', t(m))), 'Globo FHD': [prog('Boletim', t(3))] };
+        for (const canais of [[canal('Globo HD', 1), canal('Globo FHD', 2)], [canal('Globo FHD', 2), canal('Globo HD', 1)]]) {
+            localStorage.clear();
+            resetStorageJsonCache();
+            recordingRuleService.add('Boletim');
+            aplicar(canais, grade);
+            expect(agendados().map(s => `${s.channelName} ${s.startIso}`).sort())
+                .toEqual([`Globo FHD ${t(3)}`, `Globo HD ${t(0)}`, `Globo HD ${t(6)}`]);
+        }
+    });
+
+    it('boletim já agendado num canal não segura o de 3 minutos antes na outra variante', () => {
+        const t = (min: number) => new Date(Date.parse(hora(1)) + min * 60_000).toISOString();
+        recordingRuleService.add('Boletim');
+        scheduledRecordingService.add({ channelName: 'Globo HD', streamId: 1, title: 'Boletim', startIso: t(3), endIso: t(6) });
+        aplicar([canal('Globo HD', 1), canal('Globo FHD', 2)], {
+            'Globo HD': [prog('Boletim', t(0)), prog('Boletim', t(3))],
+            'Globo FHD': [prog('Boletim', t(0))]
+        });
+        expect(agendados().map(s => `${s.channelName} ${s.startIso}`).sort())
+            .toEqual([`Globo FHD ${t(0)}`, `Globo HD ${t(3)}`]);
+    });
+
+    it('a reprise que venceu sem gravar não apaga a memória do original que gravou', () => {
+        registrarNoHistorico('r1', ['cK', 'p1'], AGORA);
+        registrarNoHistorico('r1', ['cK', 'p2'], AGORA);
+        registrarNoHistorico('r1', ['cK', 'p2'], AGORA); // o mesmo agendamento de novo não conta
+        esquecerDoHistorico('r1', ['cK', 'p2']);
+        expect([...lerHistorico('r1', AGORA)].sort()).toEqual(['cK', 'p1']);
+        esquecerDoHistorico('r1', ['cK', 'p1']);
+        expect([...lerHistorico('r1', AGORA)]).toEqual([]);
     });
 });

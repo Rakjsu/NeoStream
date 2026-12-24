@@ -1184,6 +1184,7 @@
     "rulesKeepLast": "Keep only the last",
     "rulesKeepLastHint": "After each recording of this rule, deletes the oldest ones it recorded itself and keeps only this many. Protected (lock), in-progress or manual recordings are never deleted. Empty keeps all.",
     "rulesKeepLastAll": "all",
+    "rulesKeepLastBadge": "last",
     "rulesSkipRerunsBadge": "no reruns",
     "replay": "Replay",
     "replayBadge": "Replay available ({days} days)",

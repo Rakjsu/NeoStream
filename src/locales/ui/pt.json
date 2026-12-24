@@ -1184,6 +1184,7 @@
     "rulesKeepLast": "Guardar só as últimas",
     "rulesKeepLastHint": "Depois de cada gravação desta regra, apaga as mais antigas que ela mesma gravou e fica só com este número. Gravação protegida (cadeado), em andamento ou feita à mão nunca é apagada. Vazio guarda todas.",
     "rulesKeepLastAll": "todas",
+    "rulesKeepLastBadge": "últimas",
     "rulesSkipRerunsBadge": "sem reprises",
     "replay": "Replay",
     "replayBadge": "Replay disponível ({days} dias)",

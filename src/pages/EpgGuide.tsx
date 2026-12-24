@@ -675,18 +675,20 @@ export function EpgGuide() {
                                             />
                                             {t('guide', 'rulesSkipRerunsBadge')}
                                         </label>
-                                        <input
-                                            key={`${rule.id}:${rule.manterUltimas ?? ''}`}
-                                            type="number"
-                                            min={1}
-                                            max={999}
-                                            defaultValue={rule.manterUltimas ?? ''}
-                                            placeholder={t('guide', 'rulesKeepLastAll')}
-                                            aria-label={t('guide', 'rulesKeepLast')}
-                                            title={t('guide', 'rulesKeepLastHint')}
-                                            onBlur={(e) => { recordingRuleService.atualizar(rule.id, { manterUltimas: e.target.value }); setRulesVersion(v => v + 1); }}
-                                            style={{ width: 56, padding: '3px 5px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 11, outline: 'none' }}
-                                        />
+                                        <label title={t('guide', 'rulesKeepLastHint')} style={{ display: 'flex', alignItems: 'center', gap: 4, color: 'rgba(255,255,255,0.7)', fontSize: 11 }}>
+                                            {t('guide', 'rulesKeepLastBadge')}
+                                            <input
+                                                key={`${rule.id}:${rule.manterUltimas ?? ''}`}
+                                                type="number"
+                                                min={1}
+                                                max={999}
+                                                defaultValue={rule.manterUltimas ?? ''}
+                                                placeholder={t('guide', 'rulesKeepLastAll')}
+                                                aria-label={t('guide', 'rulesKeepLast')}
+                                                onBlur={(e) => { recordingRuleService.atualizar(rule.id, { manterUltimas: e.target.value }); setRulesVersion(v => v + 1); }}
+                                                style={{ width: 56, padding: '3px 5px', borderRadius: 6, border: '1px solid rgba(255,255,255,0.2)', background: 'rgba(255,255,255,0.07)', color: 'white', fontSize: 11, outline: 'none' }}
+                                            />
+                                        </label>
                                         <button
                                             onClick={() => { recordingRuleService.remove(rule.id); setRuleRefused(false); setRulesVersion(v => v + 1); }}
                                             style={{ border: 'none', background: 'transparent', color: 'rgba(255,255,255,0.55)', cursor: 'pointer', fontSize: 13 }}

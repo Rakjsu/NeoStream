@@ -69,7 +69,8 @@ export function chaveDeExibicao(titulo: string, inicioMs: number): string {
     return `p${hashCurto(`${chaveDeTitulo(titulo)}|${inicioMs}`)}`;
 }
 
-interface EntradaHistorico { k: string; t: number }
+/** `n` = quantos agendamentos usam a chave (ausente = 1): original e reprise dividem a do conteúdo. */
+interface EntradaHistorico { k: string; t: number; n?: number }
 
 function lerJson<T>(chave: string, vazio: T): T {
     try {
@@ -114,8 +115,14 @@ export function lerHistorico(regraId: string, nowMs = Date.now()): Set<string> {
 export function registrarNoHistorico(regraId: string, chaves: string[], nowMs = Date.now()): void {
     const todos = lerHistoricoBruto();
     const atual = podar(todos[regraId] ?? [], nowMs);
-    const ja = new Set(atual.map(e => e.k));
-    for (const k of chaves) if (!ja.has(k)) atual.push({ k, t: nowMs });
+    const porChave = new Map(atual.map(e => [e.k, e]));
+    // Todas já conhecidas = o mesmo agendamento de novo: não conta outra vez.
+    if (chaves.some(k => !porChave.has(k))) {
+        for (const k of chaves) {
+            const ja = porChave.get(k);
+            if (ja) ja.n = (ja.n ?? 1) + 1; else atual.push({ k, t: nowMs });
+        }
+    }
     todos[regraId] = podar(atual, nowMs);
     gravarJson(HISTORICO_KEY, todos);
 }
@@ -127,7 +134,13 @@ export function esquecerDoHistorico(regraId: string, chaves: string[]): void {
     const lista = todos[regraId];
     if (!lista) return;
     const fora = new Set(chaves);
-    todos[regraId] = lista.filter(e => !fora.has(e.k));
+    // A chave que outro agendamento ainda usa só perde uma contagem: a reprise
+    // que venceu sem gravar não apaga a memória do original que gravou bem.
+    todos[regraId] = lista.flatMap(e => {
+        if (!fora.has(e.k)) return [e];
+        const n = (e.n ?? 1) - 1;
+        return n > 0 ? [{ ...e, n }] : [];
+    });
     gravarJson(HISTORICO_KEY, todos);
 }
 

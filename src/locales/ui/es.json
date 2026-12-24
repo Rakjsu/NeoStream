@@ -1184,6 +1184,7 @@
     "rulesKeepLast": "Guardar solo las últimas",
     "rulesKeepLastHint": "Después de cada grabación de esta regla, borra las más antiguas que ella misma grabó y deja solo este número. Una grabación protegida (candado), en curso o hecha a mano nunca se borra. Vacío guarda todas.",
     "rulesKeepLastAll": "todas",
+    "rulesKeepLastBadge": "últimas",
     "rulesSkipRerunsBadge": "sin repeticiones",
     "replay": "Replay",
     "replayBadge": "Replay disponible ({days} días)",

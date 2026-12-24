@@ -116,6 +116,58 @@ interface Candidato extends Exibicao {
 }
 
 /**
+ * Junta as exibições que são o MESMO programa (união-busca). Devolve os grupos
+ * como índices da lista recebida.
+ *
+ * Os pares mais próximos no horário se juntam primeiro e um grupo nunca tem
+ * dois programas do mesmo canal. Sem isso, com boletins de 3 em 3 minutos, o
+ * das 20:03 de um canal podia ocupar o grupo do das 20:00 do outro — e um dos
+ * dois ficava sem gravar. O desempate é por horário e nome, não pela ordem dos
+ * canais.
+ */
+function agruparExibicoes(exibicoes: Exibicao[]): number[][] {
+    const porTitulo = new Map<string, number[]>();
+    exibicoes.forEach((e, i) => {
+        const lista = porTitulo.get(e.titulo);
+        if (lista) lista.push(i); else porTitulo.set(e.titulo, [i]);
+    });
+    const pares: Array<{ a: number; b: number; dif: number }> = [];
+    for (const indices of porTitulo.values()) {
+        indices.sort((x, y) => exibicoes[x].inicioMs - exibicoes[y].inicioMs
+            || (exibicoes[x].canalNome < exibicoes[y].canalNome ? -1 : 1));
+        for (let x = 0; x < indices.length; x++) {
+            for (let y = x + 1; y < indices.length; y++) {
+                const dif = exibicoes[indices[y]].inicioMs - exibicoes[indices[x]].inicioMs;
+                if (dif > JANELA_MESMO_PROGRAMA_MS) break;
+                if (mesmaExibicao(exibicoes[indices[x]], exibicoes[indices[y]])) pares.push({ a: indices[x], b: indices[y], dif });
+            }
+        }
+    }
+    pares.sort((p, q) => p.dif - q.dif); // estável: no empate vale a ordem por horário e nome
+
+    const pai = exibicoes.map((_, i) => i);
+    const canais = exibicoes.map(e => new Set([e.canalNome]));
+    const raiz = (i: number): number => {
+        while (pai[i] !== i) { pai[i] = pai[pai[i]]; i = pai[i]; }
+        return i;
+    };
+    for (const { a, b } of pares) {
+        const ra = raiz(a);
+        const rb = raiz(b);
+        if (ra === rb || [...canais[ra]].some(c => canais[rb].has(c))) continue;
+        pai[ra] = rb;
+        canais[ra].forEach(c => canais[rb].add(c));
+    }
+    const grupos = new Map<number, number[]>();
+    exibicoes.forEach((_, i) => {
+        const r = raiz(i);
+        const lista = grupos.get(r);
+        if (lista) lista.push(i); else grupos.set(r, [i]);
+    });
+    return [...grupos.values()];
+}
+
+/**
  * Agenda os programas FUTUROS que casam com alguma regra. Devolve quantos
  * agendou. É o mesmo passo que o Guia faz sobre a grade carregada.
  *
@@ -171,64 +223,24 @@ export function aplicarRegrasDeGravacao(
     if (candidatos.length === 0) return 0;
 
     // Já agendados (qualquer origem) entram como membros: bloqueiam o grupo.
-    const porTitulo = new Map<string, Exibicao[]>();
+    const exibicoes: Exibicao[] = [...candidatos];
     for (const s of existentes) {
-        const e: Exibicao = {
+        const inicioMs = Date.parse(s.startIso);
+        if (Number.isNaN(inicioMs)) continue;
+        exibicoes.push({
             canalNome: s.channelName,
             titulo: chaveDeTitulo(s.title),
-            inicioMs: Date.parse(s.startIso),
+            inicioMs,
             base: variantBaseName(s.channelName),
             epg: String(s.epgChannelId ?? '').trim(),
             desc: s.descricaoChave ?? ''
-        };
-        if (!e.titulo || Number.isNaN(e.inicioMs)) continue;
-        const lista = porTitulo.get(e.titulo) ?? [];
-        lista.push(e);
-        porTitulo.set(e.titulo, lista);
+        });
     }
-
-    // Componentes conexos entre candidatos de mesmo título (união-busca).
-    const pai = candidatos.map((_, i) => i);
-    const raiz = (i: number): number => {
-        while (pai[i] !== i) { pai[i] = pai[pai[i]]; i = pai[i]; }
-        return i;
-    };
-    const canaisDoGrupo = new Map<number, Set<string>>();
-    const porTituloCand = new Map<string, number[]>();
-    candidatos.forEach((c, i) => {
-        const lista = porTituloCand.get(c.titulo) ?? [];
-        lista.push(i);
-        porTituloCand.set(c.titulo, lista);
-    });
-    for (const indices of porTituloCand.values()) {
-        for (let x = 0; x < indices.length; x++) {
-            for (let y = x + 1; y < indices.length; y++) {
-                if (!mesmaExibicao(candidatos[indices[x]], candidatos[indices[y]])) continue;
-                const rx = raiz(indices[x]);
-                const ry = raiz(indices[y]);
-                if (rx === ry) continue;
-                // Nem por cadeia: dois programas do mesmo canal nunca acabam no mesmo grupo.
-                const canaisX = canaisDoGrupo.get(rx) ?? new Set([candidatos[rx].canalNome]);
-                const canaisY = canaisDoGrupo.get(ry) ?? new Set([candidatos[ry].canalNome]);
-                if ([...canaisX].some(c => canaisY.has(c))) continue;
-                pai[rx] = ry;
-                canaisDoGrupo.set(ry, new Set([...canaisX, ...canaisY]));
-            }
-        }
-    }
-    const grupos = new Map<number, Candidato[]>();
-    candidatos.forEach((c, i) => {
-        const r = raiz(i);
-        const lista = grupos.get(r) ?? [];
-        lista.push(c);
-        grupos.set(r, lista);
-    });
 
     const vencedores: Candidato[] = [];
-    for (const membros of grupos.values()) {
-        const jaTem = membros.some(m => (porTitulo.get(m.titulo) ?? []).some(e => mesmaExibicao(m, e)));
-        if (jaTem) continue;
-        vencedores.push(membros.reduce((melhor, m) =>
+    for (const grupo of agruparExibicoes(exibicoes)) {
+        if (grupo.some(i => i >= candidatos.length)) continue;
+        vencedores.push(grupo.map(i => candidatos[i]).reduce((melhor, m) =>
             m.rank < melhor.rank || (m.rank === melhor.rank && m.ordem < melhor.ordem) ? m : melhor));
     }
     // Do mais cedo ao mais tarde: a primeira exibição é a que grava, as reprises ficam para trás.
