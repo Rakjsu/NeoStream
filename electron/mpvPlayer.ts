@@ -10,7 +10,7 @@
  *
  * Channels:
  *   mpv:available      -> { path, configuredPath, downloadSupported } (o download automatico e so Windows)
- *   mpv:play           -> { success, reason? }   ({ url, title?, start? })
+ *   mpv:play           -> { success, reason? }   ({ url, title?, start?, hwdec? })
  *   mpv:pause / mpv:resume / mpv:stop -> { success }
  *   mpv:seek           -> { success }            ({ seconds })
  *   mpv:set-volume     -> { success }            ({ volume: 0..100 })
@@ -393,7 +393,7 @@ function teardownSession(killProcess: boolean) {
 }
 
 export async function launchMpv(
-    options: { url: string; title?: string; start?: number },
+    options: { url: string; title?: string; start?: number; hwdec?: boolean },
     followWindow?: BrowserWindow | null,
 ): Promise<{ success: boolean; reason?: string }> {
     const mpvPath = await resolveMpvPath()
@@ -411,6 +411,7 @@ export async function launchMpv(
         url: options.url,
         title: options.title,
         startSeconds: options.start,
+        hwdec: options.hwdec,
         geometry: embedTarget ? embeddedGeometryFor(embedTarget) : undefined,
     })
 
@@ -528,7 +529,7 @@ export function setupMpvHandlers() {
         return { path, configuredPath: getConfiguredPath(), downloadSupported: mpvDownloadSupported(process.platform) }
     })
 
-    ipcMain.handle('mpv:play', async (event, payload: { url?: string; title?: string; start?: number }) => {
+    ipcMain.handle('mpv:play', async (event, payload: { url?: string; title?: string; start?: number; hwdec?: boolean }) => {
         const url = typeof payload?.url === 'string' ? payload.url : ''
         // http(s) segue direto; o resto só passa se for arquivo NOSSO no disco.
         const alvo = /^https?:\/\//i.test(url) ? url : midiaLocalDoMpv(url)
@@ -541,6 +542,8 @@ export function setupMpvHandlers() {
             url: alvo,
             title: typeof payload?.title === 'string' ? payload.title : undefined,
             start: typeof payload?.start === 'number' ? payload.start : undefined,
+            // Só boolean vale; ausente ou qualquer outra coisa = ligada (o padrão).
+            hwdec: payload?.hwdec === false ? false : true,
         }, BrowserWindow.fromWebContents(event.sender))
     })
 

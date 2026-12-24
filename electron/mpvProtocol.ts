@@ -252,6 +252,13 @@ export interface MpvLaunchOptions {
     title?: string
     startSeconds?: number
     /**
+     * Decodificar o vídeo na placa de vídeo. Ligado (padrão, inclusive quando
+     * ausente) passa `--hwdec=auto-safe`, que cai sozinho para software se a
+     * placa não suporta o formato. Desligado não passa nada: o padrão do mpv
+     * (`no`) e o `mpv.conf` da pessoa valem.
+     */
+    hwdec?: boolean
+    /**
      * Pseudo-embedded mode: open mpv as a borderless always-on-top window at
      * exactly this screen geometry (the app window's client area minus the
      * controls strip). When omitted, mpv opens as a normal standalone window.
@@ -295,6 +302,10 @@ export function buildMpvArgs(pipeName: string, options: MpvLaunchOptions): strin
         '--no-terminal',
         `--user-agent=${MPV_USER_AGENT}`,
     ]
+
+    if (options.hwdec !== false) {
+        args.push('--hwdec=auto-safe')
+    }
 
     if (options.title) {
         args.push(`--force-media-title=${options.title}`)

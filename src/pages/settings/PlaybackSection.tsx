@@ -482,6 +482,25 @@ export function PlaybackSection() {
                     {saveAnimation === 'mpvEnabled' && <span className="save-indicator">{t('settings', 'saved')}</span>}
                 </div>
 
+                {playbackConfig.mpvEnabled && (
+                    <div className="setting-item">
+                        <div className="setting-info">
+                            <label>{t('playback', 'mpvHwdec')}</label>
+                            <p>{t('playback', 'mpvHwdecDesc')}</p>
+                        </div>
+                        <label className="toggle-switch">
+                            <input
+                                type="checkbox"
+                                aria-label={t('playback', 'mpvHwdec')}
+                                checked={playbackConfig.mpvHwdec}
+                                onChange={(e) => handlePlaybackConfigChange('mpvHwdec', e.target.checked)}
+                            />
+                            <span className="toggle-slider"></span>
+                        </label>
+                        {saveAnimation === 'mpvHwdec' && <span className="save-indicator">{t('settings', 'saved')}</span>}
+                    </div>
+                )}
+
                 {/* EXPERIMENTAL — MPV path + detection */}
                 {playbackConfig.mpvEnabled && (
                     <div className="setting-item" style={{ flexWrap: 'wrap', gap: '12px' }}>
