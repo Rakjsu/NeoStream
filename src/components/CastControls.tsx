@@ -205,7 +205,7 @@ export function CastControls({ deviceId, deviceName, deviceType = 'dlna', onSess
             boxShadow: '0 8px 32px rgba(0, 0, 0, 0.6)',
             color: 'white',
             minWidth: 420,
-            maxWidth: '90vw'
+            maxWidth: 'calc(90 * var(--ns-vw))'
         }}>
             <Tv size={18} color="var(--ns-accent)" style={{ flexShrink: 0 }} />
             <div style={{ minWidth: 0, flexShrink: 1 }}>

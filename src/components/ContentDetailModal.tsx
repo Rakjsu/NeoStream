@@ -133,7 +133,7 @@ export function ContentDetailModal({
                     position: 'relative',
                     width: '68%',
                     maxWidth: 1040,
-                    maxHeight: '92vh',
+                    maxHeight: 'calc(92 * var(--ns-vh))',
                     background: 'linear-gradient(135deg, var(--ns-bg-panel) 0%, var(--ns-bg-tint) 100%)',
                     borderRadius: 18,
                     overflow: 'hidden',

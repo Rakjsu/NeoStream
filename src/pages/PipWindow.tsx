@@ -505,8 +505,8 @@ export function PipWindow() {
     if (!content) {
         return (
             <div style={{
-                width: '100vw',
-                height: '100vh',
+                width: 'calc(100 * var(--ns-vw))',
+                height: 'calc(100 * var(--ns-vh))',
                 background: '#000',
                 display: 'flex',
                 alignItems: 'center',
@@ -521,8 +521,8 @@ export function PipWindow() {
     return (
         <div
             style={{
-                width: '100vw',
-                height: '100vh',
+                width: 'calc(100 * var(--ns-vw))',
+                height: 'calc(100 * var(--ns-vh))',
                 background: '#000',
                 borderRadius: 12,
                 overflow: 'hidden',

@@ -1154,7 +1154,7 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
             {bookmarkPanel !== null && (
                 <div style={{
                     position: 'absolute', top: 56, right: 18, zIndex: 1100, width: 240,
-                    maxHeight: '55vh', overflowY: 'auto',
+                    maxHeight: 'calc(55 * var(--ns-vh))', overflowY: 'auto',
                     background: 'rgba(10, 10, 25, 0.94)',
                     border: '1px solid rgba(var(--ns-accent-rgb), 0.4)',
                     borderRadius: 10, padding: 10

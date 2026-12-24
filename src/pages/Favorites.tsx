@@ -498,7 +498,7 @@ const favoritesStyles = `
 /* Page Container */
 .favorites-page {
     position: relative;
-    min-height: 100vh;
+    min-height: 100%;
     padding: 32px;
     padding-left: 60px;
 }
@@ -831,7 +831,7 @@ const favoritesStyles = `
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 60vh;
+    min-height: calc(60 * var(--ns-vh));
     text-align: center;
     padding: 40px;
     animation: fadeIn 0.5s ease;

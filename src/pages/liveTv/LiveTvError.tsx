@@ -14,7 +14,7 @@ interface LiveTvErrorProps {
 export function LiveTvError({ t, error, onRetry }: LiveTvErrorProps) {
     return (
         <div style={{
-            minHeight: '100vh',
+            height: '100%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
