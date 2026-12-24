@@ -291,6 +291,17 @@ describe('o main fora do Windows', () => {
         expect(estado.conexoes).toEqual([esperado])
     })
 
+    it('mpv:play liga a placa de vídeo sem o campo ou com lixo, e só desliga com false', async () => {
+        fingirPlataforma('linux')
+        estado.existentes.add('/usr/bin/mpv')
+        const hwdecs: string[][] = []
+        for (const extra of [{}, { hwdec: 'nao' }, { hwdec: 0 }, { hwdec: true }, { hwdec: false }]) {
+            await chamar('mpv:play', { url: 'http://host/stream.ts', ...extra })
+            hwdecs.push((spawnDoMpv().at(-1)?.args ?? []).filter((a: string) => a.startsWith('--hwdec')))
+        }
+        expect(hwdecs).toEqual([['--hwdec=auto-safe'], ['--hwdec=auto-safe'], ['--hwdec=auto-safe'], ['--hwdec=auto-safe'], []])
+    })
+
     it('no Linux, o socket que o mpv morto deixou na pasta temporária é apagado', async () => {
         fingirPlataforma('linux')
         estado.existentes.add('/usr/bin/mpv')

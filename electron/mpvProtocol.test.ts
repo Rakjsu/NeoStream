@@ -77,6 +77,15 @@ describe('buildMpvArgs', () => {
         expect(args.some((a) => a.startsWith('--autofit'))).toBe(false)
     })
 
+    it('decodifica na placa de vídeo por padrão e quando ligado; desligado não passa nada', () => {
+        const hw = (args: string[]) => args.filter((a) => a.startsWith('--hwdec'))
+        expect(hw(buildMpvArgs('p', { url: 'http://x/y' }))).toEqual(['--hwdec=auto-safe'])
+        expect(hw(buildMpvArgs('p', { url: 'http://x/y', hwdec: true }))).toEqual(['--hwdec=auto-safe'])
+        const desligado = buildMpvArgs('p', { url: 'http://x/y', hwdec: false })
+        expect(hw(desligado)).toEqual([])
+        expect(desligado.slice(-2)).toEqual(['--', 'http://x/y'])
+    })
+
     it('keeps the standalone window options when geometry is omitted', () => {
         const args = buildMpvArgs('\\\\.\\pipe\\t', { url: 'http://x/y' })
 

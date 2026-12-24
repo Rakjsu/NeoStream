@@ -99,14 +99,14 @@ class MpvService {
      * Launch mpv glued over the app window (pseudo-embedded, main-side
      * geometry follow). Never throws — inspect `success`/`reason`.
      */
-    async play(url: string, title?: string, startSeconds?: number): Promise<MpvPlayResult> {
+    async play(url: string, title?: string, startSeconds?: number, hwdec: boolean = true): Promise<MpvPlayResult> {
         // ⏰ O MPV toca num processo FORA do DOM, então nenhum overlay do
         // renderer o alcança: a trava tem de ser aqui, na única porta de
         // entrada do `mpv:play`. Recusar devolve o controle ao
         // `MpvPlayerView`, que cai no player interno — e lá o overlay aparece.
         if (isWatchBlockedNow()) return { success: false, reason: 'kids-limit' };
         try {
-            const result = await window.ipcRenderer.invoke('mpv:play', { url, title, start: startSeconds });
+            const result = await window.ipcRenderer.invoke('mpv:play', { url, title, start: startSeconds, hwdec });
             return result ?? { success: false, reason: 'no-response' };
         } catch (error) {
             console.warn('[MPV] play failed:', error);
