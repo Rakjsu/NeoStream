@@ -14,12 +14,15 @@ export type ReservaPreparada =
 export async function prepararReserva(
     bruta: unknown,
     principal: string,
-    testar: (endereco: string) => Promise<boolean>
+    testar: (endereco: string) => Promise<boolean>,
+    /** Reserva já gravada: se não mudou, não vai à rede de novo. */
+    atual?: string
 ): Promise<ReservaPreparada> {
     const arrumada = arrumarEnderecoDoProvedor(bruta)
     if (!arrumada) return { ok: true, reserva: undefined, foraDoAr: false }
     if (!enderecoDeReservaValido(arrumada)) return { ok: false }
     const semBarra = (u: string) => u.replace(/\/+$/, '')
     if (semBarra(arrumada) === semBarra(principal)) return { ok: true, reserva: undefined, foraDoAr: false }
+    if (atual && semBarra(atual) === semBarra(arrumada)) return { ok: true, reserva: arrumada, foraDoAr: false }
     return { ok: true, reserva: arrumada, foraDoAr: !(await testar(arrumada)) }
 }

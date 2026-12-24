@@ -2,7 +2,7 @@ import axios from 'axios'
 import { fetchWithRetry } from './fetchRetry'
 import { getInvalidCertificateGuidance, resolveProviderHttpsAgent, isTlsCertificateError } from './certificatePolicy'
 import { buildTimeshiftM3u8Url, buildTimeshiftPhpUrl } from './timeshiftProtocol'
-import { chaveDaLista, enderecoEmUso, erroDeConexao, trocarParaReservaSePossivel } from './enderecoEmUso'
+import { chaveDaLista, enderecoEmUso, erroDeConexao, garantirEnderecoEmUso, registrarContatoBom, trocarParaReservaSePossivel, usandoReserva, voltarAoPrincipalSePossivel } from './enderecoEmUso'
 
 import log from './logger'
 export interface XtreamAccount {
@@ -32,7 +32,7 @@ const semBarraFinal = (url: string) => (url.endsWith('/') ? url.slice(0, -1) : u
  * reserva antes de trocar para ela (e para testar o principal na volta).
  * Não passa por reserva nenhuma, então não pode entrar em laço.
  */
-export async function enderecoResponde(endereco: string, username: string, password: string): Promise<boolean> {
+export async function enderecoResponde(endereco: string, username: string, password: string, prazoMs: number = 8000): Promise<boolean> {
     try {
         const base = semBarraFinal(endereco)
         const url = new URL(`${base}/player_api.php`)
@@ -40,7 +40,7 @@ export async function enderecoResponde(endereco: string, username: string, passw
         url.searchParams.append('password', password)
         const fullUrl = url.toString()
         const response = await axios.get(fullUrl, {
-            timeout: 8000,
+            timeout: prazoMs,
             validateStatus: () => true,
             httpsAgent: await resolveProviderHttpsAgent(fullUrl, base)
         })
@@ -69,6 +69,78 @@ export function enderecoEmUsoDaConta(conta: ContaXtream): string {
         reserva,
         (e) => enderecoResponde(e, conta.username, conta.password)
     )
+}
+
+const PRAZO_DA_CONFERENCIA_MS = 4000
+
+function sondaDaConta(conta: ContaXtream, prazoMs?: number) {
+    return (e: string) => enderecoResponde(e, conta.username, conta.password, prazoMs)
+}
+
+/**
+ * Um pedido ao provedor falhou em `baseUsada`. Devolve o endereço em que vale
+ * repetir o pedido, ou null (sem reserva, erro que não é de conexão, ou o
+ * endereço usado ainda autentica: o erro foi da ação, não do servidor).
+ * Em uso o principal: confere que ELE não responde e só então troca para a
+ * reserva. Em uso a reserva: tenta o principal na hora e volta se ele responde.
+ */
+export async function enderecoParaRepetir(conta: ContaXtream, baseUsada: string, erro: unknown): Promise<string | null> {
+    if (!conta.reserveUrl || !erroDeConexao(erro)) return null
+    const principal = semBarraFinal(conta.url)
+    const reserva = semBarraFinal(conta.reserveUrl)
+    const chave = chaveDaLista(principal, conta.username)
+    if (baseUsada === principal) {
+        // Um 5xx ou queda numa ação só não vale trocar o app inteiro se o principal autentica.
+        if (await enderecoResponde(principal, conta.username, conta.password)) return null
+        return (await trocarParaReservaSePossivel(chave, principal, reserva, sondaDaConta(conta))) ? reserva : null
+    }
+    return (await voltarAoPrincipalSePossivel(chave, principal, sondaDaConta(conta))) ? principal : null
+}
+
+/** Conferência pedida por quem falou com o provedor por fora do XtreamClient (EPG): troca o endereço, se couber. */
+export async function conferirEnderecoAposFalha(conta: ContaXtream, erro: unknown): Promise<void> {
+    if (!conta.reserveUrl) return
+    await enderecoParaRepetir(conta, enderecoEmUsoDaConta(conta), erro)
+}
+
+/**
+ * Chamado antes de entregar URL de reprodução/credencial (que não fazem rede).
+ * Sem reserva cadastrada volta na hora, sem rede nem await perceptível.
+ */
+export function garantirEndereco(conta: ContaXtream): Promise<void> {
+    if (!conta.reserveUrl) return Promise.resolve()
+    const principal = semBarraFinal(conta.url)
+    return garantirEnderecoEmUso(
+        chaveDaLista(principal, conta.username),
+        principal,
+        semBarraFinal(conta.reserveUrl),
+        sondaDaConta(conta, PRAZO_DA_CONFERENCIA_MS)
+    )
+}
+
+/**
+ * O vídeo já aberto falhou: se a URL é do endereço em uso, ele não responde
+ * mais e há reserva, troca e devolve a MESMA URL no outro endereço. Senão null.
+ */
+export async function urlNoOutroEndereco(conta: ContaXtream, urlQueFalhou: string): Promise<string | null> {
+    if (!conta.reserveUrl || typeof urlQueFalhou !== 'string') return null
+    const principal = semBarraFinal(conta.url)
+    const reserva = semBarraFinal(conta.reserveUrl)
+    const chave = chaveDaLista(principal, conta.username)
+    const deQuem = (b: string) => urlQueFalhou === b || urlQueFalhou.startsWith(`${b}/`)
+    const origem = deQuem(principal) ? principal : deQuem(reserva) ? reserva : null
+    if (!origem) return null
+    const destino = origem === principal ? reserva : principal
+    const emUso = usandoReserva(chave) ? reserva : principal
+    if (origem !== emUso) {
+        // Outro pedido já trocou: só leva a URL para o endereço que está em uso.
+        return destino + urlQueFalhou.slice(origem.length)
+    }
+    if (await enderecoResponde(origem, conta.username, conta.password)) return null
+    const trocou = origem === principal
+        ? await trocarParaReservaSePossivel(chave, principal, reserva, sondaDaConta(conta))
+        : await voltarAoPrincipalSePossivel(chave, principal, sondaDaConta(conta))
+    return trocou ? destino + urlQueFalhou.slice(origem.length) : null
 }
 
 export class XtreamClient {
@@ -106,19 +178,22 @@ export class XtreamClient {
         const reserva = this.reserveBase
         if (!reserva) return fazer(this.baseUrl)
         const base = this.base
+        const chave = chaveDaLista(this.baseUrl, this.username)
         try {
-            return await fazer(base)
+            const resultado = await fazer(base)
+            registrarContatoBom(chave)
+            return resultado
         } catch (error) {
-            if (base !== this.baseUrl || !erroDeConexao(error)) throw error
-            const trocou = await trocarParaReservaSePossivel(
-                chaveDaLista(this.baseUrl, this.username),
-                this.baseUrl,
-                reserva,
-                (e) => enderecoResponde(e, this.username, this.password)
+            const outra = await enderecoParaRepetir(
+                { url: this.baseUrl, username: this.username, password: this.password, reserveUrl: reserva },
+                base,
+                error
             )
-            // Reserva fora do ar (ou já tentada nesta janela): erro do principal.
-            if (!trocou) throw error
-            return fazer(reserva)
+            // Sem outro endereço que valha (ou a reserva já tentada nesta janela): o erro original.
+            if (!outra) throw error
+            const resultado = await fazer(outra)
+            registrarContatoBom(chave)
+            return resultado
         }
     }
 

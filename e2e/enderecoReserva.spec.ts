@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { createServer, type Server } from 'node:http';
+import { mkdirSync } from 'node:fs';
 import { launchApp, seedProfiles, startMockServer, USERNAME, PASSWORD, type LaunchedApp } from './helpers';
 
 /**
@@ -108,6 +109,10 @@ test('editar só a reserva pela tela: salva, não recarrega e mantém o id e o e
 
     const campo = page.getByPlaceholder('Endereço reserva (opcional)');
     await expect(campo).toHaveValue('');
+    // Captura do formulário com o campo (fica fora do commit).
+    const pasta = 'C:/Users/rakjs/AppData/Local/Temp/claude/a828ffb9176e28bc/2219621f-8b36-4b12-ab9f-6d01367ad2af/scratchpad/fotos';
+    mkdirSync(pasta, { recursive: true });
+    await page.screenshot({ path: `${pasta}/reserva.png` });
     // Reserva fora do ar: salva do mesmo jeito (ela pode estar desligada agora).
     await campo.fill(' 127.0.0.1:2 ');
     await page.getByRole('button', { name: 'Salvar' }).click();
@@ -122,4 +127,33 @@ test('editar só a reserva pela tela: salva, não recarrega e mantém o id e o e
     expect(itens[0].id).toBe('pl_reserva_e2e');
     expect(itens[0].url).toBe(server.url);
     expect(itens[0].reserveUrl).toBe('http://127.0.0.1:2');
+});
+
+test('principal vivo no começo e morto depois: abrir um canal toca pela reserva, sem recarregar o catálogo', async () => {
+    // Passa da validade do último contato (60 s) antes de abrir o canal.
+    test.setTimeout(240000);
+    const principal = await startMockServer();
+    let principalAberto = true;
+    try {
+        const page = await abrir(lista(principal.url, server.url));
+        await expect(page.getByText(GREETING)).toBeVisible({ timeout: 45000 });
+        await page.locator('button.nav-item[title="TV ao Vivo"]').click();
+        await expect(page.getByText('Globo São Paulo HD').first()).toBeVisible({ timeout: 30000 });
+
+        // Com o principal vivo a URL sai dele.
+        expect((await urlDoCanal(page, 101))!.startsWith(`${principal.url}/live/`)).toBe(true);
+
+        // O principal morre; o catálogo já está na tela (e em cache).
+        await principal.close();
+        principalAberto = false;
+        await page.waitForTimeout(65000);
+
+        const url = await urlDoCanal(page, 101);
+        expect(url).toBeTruthy();
+        expect(url!.startsWith(`${server.url}/live/`)).toBe(true);
+        // O catálogo continua na tela: nada recarregou.
+        await expect(page.getByText('Globo São Paulo HD').first()).toBeVisible();
+    } finally {
+        if (principalAberto) await principal.close();
+    }
 });

@@ -9,6 +9,11 @@ import {
     enderecoDeReservaValido,
     enderecoEmUso,
     erroDeConexao,
+    garantirEnderecoEmUso,
+    registrarContatoBom,
+    voltarAoPrincipalSePossivel,
+    VALIDADE_DO_CONTATO_MS,
+    JANELA_SONDA_DE_VOLTA_MS,
     esquecerEndereco,
     trocarParaReservaSePossivel,
     usandoReserva,
@@ -148,5 +153,64 @@ describe('enderecoDeReservaValido', () => {
         expect(enderecoDeReservaValido('')).toBe(false)
         expect(enderecoDeReservaValido(42)).toBe(false)
         expect(enderecoDeReservaValido(`http://a.com/${'x'.repeat(3000)}`)).toBe(false)
+    })
+})
+
+
+describe('garantirEnderecoEmUso', () => {
+    it('sem reserva: resolve na hora e nunca chama a sonda', async () => {
+        const sonda = vi.fn(async () => true)
+        await garantirEnderecoEmUso(chave, P, undefined, sonda)
+        expect(sonda).not.toHaveBeenCalled()
+    })
+    it('contato recente: não confere; velho: confere uma vez só para chamadas simultâneas', async () => {
+        const sonda = vi.fn(async () => true)
+        registrarContatoBom(chave, 1000)
+        await garantirEnderecoEmUso(chave, P, R, sonda, 1000 + VALIDADE_DO_CONTATO_MS - 1)
+        expect(sonda).not.toHaveBeenCalled()
+        const agora = 1000 + VALIDADE_DO_CONTATO_MS + 1
+        await Promise.all([garantirEnderecoEmUso(chave, P, R, sonda, agora), garantirEnderecoEmUso(chave, P, R, sonda, agora)])
+        expect(sonda).toHaveBeenCalledTimes(1)
+        expect(sonda).toHaveBeenCalledWith(P)
+    })
+    it('principal fora e reserva viva: passa para a reserva', async () => {
+        await garantirEnderecoEmUso(chave, P, R, async (e) => e === R)
+        expect(usandoReserva(chave)).toBe(true)
+    })
+    it('com a reserva em uso e o principal de volta: volta e avisa', async () => {
+        const ouviu = vi.fn()
+        const parar = aoMudarDeEndereco(ouviu)
+        await garantirEnderecoEmUso(chave, P, R, async (e) => e === R)
+        await garantirEnderecoEmUso(chave, P, R, async () => true, Date.now() + VALIDADE_DO_CONTATO_MS + 5)
+        expect(usandoReserva(chave)).toBe(false)
+        expect(ouviu).toHaveBeenLastCalledWith({ principal: P, usandoReserva: false })
+        parar()
+    })
+    it('tudo fora: não trava a próxima abertura esperando de novo dentro da validade', async () => {
+        const sonda = vi.fn(async () => false)
+        await garantirEnderecoEmUso(chave, P, R, sonda)
+        const chamadas = sonda.mock.calls.length
+        await garantirEnderecoEmUso(chave, P, R, sonda)
+        expect(sonda.mock.calls.length).toBe(chamadas)
+    })
+})
+
+describe('voltarAoPrincipalSePossivel', () => {
+    it('só uma sonda por janela curta e uma em voo', async () => {
+        await trocarParaReservaSePossivel(chave, P, R, async () => true)
+        let abrir!: (v: boolean) => void
+        const sonda = vi.fn(() => new Promise<boolean>(r => { abrir = r }))
+        const t = Date.now()
+        const a = voltarAoPrincipalSePossivel(chave, P, sonda, t)
+        const b = voltarAoPrincipalSePossivel(chave, P, sonda, t)
+        abrir(false)
+        expect(await a).toBe(false)
+        expect(await b).toBe(false)
+        expect(sonda).toHaveBeenCalledTimes(1)
+        expect(await voltarAoPrincipalSePossivel(chave, P, sonda, t + 1)).toBe(false)
+        expect(sonda).toHaveBeenCalledTimes(1)
+        const ok = voltarAoPrincipalSePossivel(chave, P, async () => true, t + JANELA_SONDA_DE_VOLTA_MS + 1)
+        expect(await ok).toBe(true)
+        expect(usandoReserva(chave)).toBe(false)
     })
 })

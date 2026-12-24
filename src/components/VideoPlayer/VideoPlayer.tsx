@@ -142,31 +142,64 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     // Bump reinicializa a MESMA fonte no useHls ("Tentar novamente").
     const [streamReloadToken, setStreamReloadToken] = useState(0);
 
+    // Endereço reserva: se o provedor tem reserva e o principal caiu com o
+    // vídeo aberto, o main devolve a MESMA URL no outro endereço. Uma vez por
+    // fonte; sem reserva cadastrada nem se pergunta nada na hora do erro.
+    const temReservaRef = useRef(false);
+    const reservaTentadaRef = useRef<string | null>(null);
+    const [srcDaReserva, setSrcDaReserva] = useState<{ de: string; para: string } | null>(null);
+    const srcEmUso = srcDaReserva && srcDaReserva.de === src ? srcDaReserva.para : src;
+    useEffect(() => {
+        void window.ipcRenderer?.invoke('provider:reserva-cadastrada')
+            .then((r: unknown) => { temReservaRef.current = r === true; })
+            .catch(() => { /* sem reserva */ });
+    }, []);
+    // true = a pergunta foi feita (o `seguir` roda depois dela, se a URL não trocar).
+    const tentarEnderecoReserva = useCallback((seguir: () => void): boolean => {
+        if (!temReservaRef.current || reservaTentadaRef.current === src) return false;
+        reservaTentadaRef.current = src;
+        void window.ipcRenderer.invoke('provider:url-falhou', { url: srcEmUso })
+            .then((r: { success?: boolean; url?: string } | null) => {
+                if (r?.success && r.url) {
+                    setFatalStreamError(false);
+                    setSrcDaReserva({ de: src, para: r.url });
+                } else {
+                    seguir();
+                }
+            })
+            .catch(seguir);
+        return true;
+    }, [src, srcEmUso]);
+
     const retryStream = useCallback(() => {
         setFatalStreamError(false);
-        setStreamReloadToken(n => n + 1);
-    }, []);
+        const recarregar = () => setStreamReloadToken(n => n + 1);
+        if (!tentarEnderecoReserva(recarregar)) recarregar();
+    }, [tentarEnderecoReserva]);
 
     // Handle stream error for fallback
     const handleStreamError = useCallback(() => {
-        if (contentType === 'live' && liveQualityVariants && liveQualityVariants.length > 1) {
-            // Find next lower quality variant
-            const nextIndex = currentQualityIndex + 1;
-            if (nextIndex < liveQualityVariants.length && onSwitchVersion) {
-                const nextVariant = liveQualityVariants[nextIndex];
-                setStreamErrorToast(`${t('player', 'streamFallback')} ${nextVariant.label}...`);
-                setTimeout(() => setStreamErrorToast(null), 3000);
-                onSwitchVersion(nextVariant.channel, 0);
-            } else {
-                console.warn('[Fallback] No more quality variants available');
-                setFatalStreamError(true);
+        const seguir = () => {
+            if (contentType === 'live' && liveQualityVariants && liveQualityVariants.length > 1) {
+                // Find next lower quality variant
+                const nextIndex = currentQualityIndex + 1;
+                if (nextIndex < liveQualityVariants.length && onSwitchVersion) {
+                    const nextVariant = liveQualityVariants[nextIndex];
+                    setStreamErrorToast(`${t('player', 'streamFallback')} ${nextVariant.label}...`);
+                    setTimeout(() => setStreamErrorToast(null), 3000);
+                    onSwitchVersion(nextVariant.channel, 0);
+                } else {
+                    console.warn('[Fallback] No more quality variants available');
+                    setFatalStreamError(true);
+                }
+                return;
             }
-            return;
-        }
-        // Sem variante pra cair (VOD, ou canal com uma fonte só): antes daqui
-        // não acontecia NADA — o usuário ficava no spinner eterno.
-        setFatalStreamError(true);
-    }, [contentType, liveQualityVariants, currentQualityIndex, onSwitchVersion, t]);
+            // Sem variante pra cair (VOD, ou canal com uma fonte só): antes daqui
+            // não acontecia NADA — o usuário ficava no spinner eterno.
+            setFatalStreamError(true);
+        };
+        if (!tentarEnderecoReserva(seguir)) seguir();
+    }, [contentType, liveQualityVariants, currentQualityIndex, onSwitchVersion, t, tentarEnderecoReserva]);
 
     // ⏪ Item 15: timeshift — o main copia o canal pra um HLS local com
     // janela de ~30 min e o player passa a tocar do buffer (pause real).
@@ -189,7 +222,7 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     // se já estiver aberto), em vez de mostrar a faixa antiga como ativa.
     const [audioTracksVersion, setAudioTracksVersion] = useState(0);
     const onAudioTracksChange = useCallback(() => setAudioTracksVersion(v => v + 1), []);
-    const hlsRef = useHls({ src: timeshiftUrl ?? src, videoRef, onStreamError: handleStreamError, reloadToken: streamReloadToken, reportBandwidth: true, audioLangPreferido: lerAudioPref, onAudioTracksChange });
+    const hlsRef = useHls({ src: timeshiftUrl ?? srcEmUso, videoRef, onStreamError: handleStreamError, reloadToken: streamReloadToken, reportBandwidth: true, audioLangPreferido: lerAudioPref, onAudioTracksChange });
 
     // Sleep timer: pauses playback when the countdown hits zero.
     const sleepTimer = useSleepTimer(useCallback(() => {

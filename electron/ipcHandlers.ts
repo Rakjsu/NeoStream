@@ -1,13 +1,13 @@
 import { app as appEletron, ipcMain, BrowserWindow, dialog, screen, shell } from 'electron'
 import axios from 'axios'
-import { XtreamClient, enderecoEmUsoDaConta, enderecoResponde } from './xtreamClient'
+import { XtreamClient, enderecoEmUsoDaConta, enderecoResponde, garantirEndereco, urlNoOutroEndereco } from './xtreamClient'
 import { aoMudarDeEndereco } from './enderecoEmUso'
 import { prepararReserva } from './reservaDoCadastro'
 import store from './store'
 import { getCertificateSettings, resolveProviderHttpsAgent, registerApprovedProviderUrl, setAllowInvalidProviderCertificates, forgetTrustedCertificateDomains } from './certificatePolicy'
 import { fetchWithRetry, requestWithRetry } from './fetchRetry'
 import { readResponseTextWithLimit, M3U_MAX_BYTES, XMLTV_MAX_BYTES, JSON_MAX_BYTES } from './httpLimits'
-import { ensureProviderEpgLoaded, getProviderUtcOffsetMinutes, resetProviderEpgState, setupProviderEpgHandlers } from './providerEpg'
+import { ensureProviderEpgLoaded, getProviderUtcOffsetMinutes, limparEpgIndisponivel, resetProviderEpgState, setupProviderEpgHandlers } from './providerEpg'
 import { formatTimeshiftStart } from './timeshiftProtocol'
 import { getErrorMessage } from './errorMessage'
 import { addDocumentToIndex, emptyIndex, finalizeIndex, lookupChannel, type XmltvIndex } from './epgIndexProtocol'
@@ -925,7 +925,8 @@ function registrarPlaylistsGestaoHandlers() {
                 const reservaPronta = await prepararReserva(
                     reserveUrl,
                     patch.url ?? target.url,
-                    (e) => enderecoResponde(e, patch.username ?? target.username, patch.password ?? target.password)
+                    (e) => enderecoResponde(e, patch.username ?? target.username, patch.password ?? target.password),
+                    target.reserveUrl
                 )
                 if (!reservaPronta.ok) return { success: false, error: 'Endereço reserva inválido', reserveInvalid: true }
                 patch.reserveUrl = reservaPronta.reserva ?? ''
@@ -995,6 +996,8 @@ function registrarContaHandlers() {
     // O app passou a usar o endereço reserva do provedor (ou voltou ao principal):
     // avisa as janelas para mostrarem um aviso discreto.
     aoMudarDeEndereco(({ usandoReserva }) => {
+        // Ida ou volta: o "EPG indisponível" da sessão era do endereço de antes.
+        limparEpgIndisponivel()
         for (const win of BrowserWindow.getAllWindows()) {
             if (!win.isDestroyed()) win.webContents.send('provider:endereco-mudou', { usandoReserva })
         }
@@ -1031,14 +1034,35 @@ function registrarContaHandlers() {
         }
     })
 
-    ipcMain.handle('auth:get-credentials', () => {
+    ipcMain.handle('auth:get-credentials', async () => {
         const auth = store.get('auth')
         if (auth.url && auth.username && auth.password) {
+            await garantirEndereco({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl })
             // A URL de reprodução é montada no renderer com este endereço: o que está
             // em uso (principal, ou a reserva se o app já trocou). Identidade fica no principal.
             return { success: true, credentials: { url: enderecoEmUsoDaConta({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl }), username: auth.username, password: auth.password } }
         }
         return { success: false, error: 'Not authenticated' }
+    })
+
+    // O player pergunta se vale pedir a URL no outro endereço (só quando há reserva cadastrada).
+    ipcMain.handle('provider:reserva-cadastrada', () => !!store.get('auth').reserveUrl)
+
+    // "Esta URL falhou": troca de endereço só se há reserva, a URL é do endereço
+    // em uso e ele não responde mais. Devolve a MESMA URL no outro endereço.
+    ipcMain.handle('provider:url-falhou', async (_, { url }: { url?: unknown }) => {
+        try {
+            const auth = store.get('auth')
+            if (!auth.url || !auth.username || !auth.password || !auth.reserveUrl || typeof url !== 'string') {
+                return { success: false }
+            }
+            const nova = await urlNoOutroEndereco({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl }, url)
+            if (!nova) return { success: false }
+            registerApprovedProviderUrl(nova, auth.url)
+            return { success: true, url: nova }
+        } catch {
+            return { success: false }
+        }
     })
 
     ipcMain.handle('auth:logout', () => {
@@ -1277,6 +1301,7 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, url }
             }
 
+            await garantirEndereco({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl })
             const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const containerExt = container || 'mp4'
             const url = client.getVodStreamUrl(Number(streamId), containerExt)
@@ -1319,6 +1344,7 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, url }
             }
 
+            await garantirEndereco({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl })
             const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const url = client.getSeriesStreamUrl(streamId, container || 'mp4')
             registerApprovedProviderUrl(url, auth.url)
@@ -1403,6 +1429,7 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, url }
             }
 
+            await garantirEndereco({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl })
             const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const url = client.getLiveStreamUrl(streamId)
             registerApprovedProviderUrl(url, auth.url)
@@ -1435,6 +1462,7 @@ function registrarUrlsDeReproducaoHandlers() {
             const offsetMinutes = getProviderUtcOffsetMinutes() ?? -new Date().getTimezoneOffset()
             const start = formatTimeshiftStart(startMs, offsetMinutes)
 
+            await garantirEndereco({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl })
             const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const m3u8Url = client.getTimeshiftM3u8Url(Number(streamId), start, duration)
             const phpUrl = client.getTimeshiftPhpUrl(Number(streamId), start, duration)

@@ -12,6 +12,8 @@ const invokeChannels = new Set([
     'airplay:stop',
     'auth:check',
     'auth:get-credentials',
+    'provider:reserva-cadastrada',
+    'provider:url-falhou',
     'auth:refresh-user-info',
     'auth:login',
     'auth:logout',

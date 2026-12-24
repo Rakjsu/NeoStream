@@ -22,4 +22,13 @@ describe('prepararReserva', () => {
         expect(await prepararReserva(`${P}/`, P, testar)).toEqual({ ok: true, reserva: undefined, foraDoAr: false })
         expect(testar).not.toHaveBeenCalled()
     })
+    it('reserva igual à já gravada não vai à rede', async () => {
+        const testar = vi.fn(async () => false)
+        expect(await prepararReserva('http://r.com', P, testar, 'http://r.com/'))
+            .toEqual({ ok: true, reserva: 'http://r.com', foraDoAr: false })
+        expect(testar).not.toHaveBeenCalled()
+        // Mudou: testa.
+        await prepararReserva('http://outra.com', P, testar, 'http://r.com')
+        expect(testar).toHaveBeenCalledTimes(1)
+    })
 })

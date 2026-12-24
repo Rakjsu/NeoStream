@@ -155,4 +155,52 @@ describe('backup e sync', () => {
         ])
         expect(limpo[0].reserveUrl).toBeUndefined()
     })
+
+    it('editar a reserva carimba reserveUpdatedAt; o export leva o carimbo', () => {
+        const e = saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p' })
+        expect(lista().reserveUpdatedAt).toBeUndefined()
+        updateStoredPlaylist(e.id, { reserveUrl: R })
+        expect(lista().reserveUpdatedAt).toBeGreaterThan(0)
+        expect(exportPlaylistsForBackup()[0].reserveUpdatedAt).toBe(lista().reserveUpdatedAt)
+    })
+
+    it('reserva trocada ou apagada na outra máquina chega aqui (a edição mais nova vale)', () => {
+        saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: R })
+        const antes = lista().reserveUpdatedAt as number
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://nova.exemplo', reserveUpdatedAt: antes + 5000 }])
+        expect(lista().reserveUrl).toBe('http://nova.exemplo')
+        expect((store.get('auth') as { reserveUrl?: string }).reserveUrl).toBe('http://nova.exemplo')
+        // Apagada lá: arquivo com carimbo mais novo e sem reserva.
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUpdatedAt: Date.now() + 60_000 }])
+        expect(lista().reserveUrl).toBeUndefined()
+    })
+
+    it('carimbo mais velho não vence a edição de cá; arquivo sem carimbo nunca apaga nem troca', () => {
+        saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: R })
+        const aqui = lista().reserveUpdatedAt as number
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://velha.exemplo', reserveUpdatedAt: aqui - 1000 }])
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUpdatedAt: aqui - 1000 }])
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p' }])
+        expect(lista().reserveUrl).toBe(R)
+    })
+
+    it('relógio adiantado de outra máquina não trava as edições daqui', () => {
+        const e = saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: R })
+        const futuro = Date.now() + 10 * 86_400_000
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://futuro.exemplo', reserveUpdatedAt: futuro }])
+        expect(lista().reserveUrl).toBe('http://futuro.exemplo')
+        // O carimbo local é o relógio daqui, não o do futuro: uma edição de agora segue valendo.
+        expect(lista().reserveUpdatedAt as number).toBeLessThan(futuro)
+        updateStoredPlaylist(e.id, { reserveUrl: R })
+        expect(lista().reserveUrl).toBe(R)
+    })
+
+    it('o carimbo atravessa o renderer (arquivo de backup)', () => {
+        saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: R })
+        const stamp = lista().reserveUpdatedAt
+        const noArquivo = [toBackupPlaylist(exportPlaylistsForBackup()[0])]
+        expect(noArquivo[0].reserveUpdatedAt).toBe(stamp)
+        expect(sanitizeBackupPlaylists(JSON.parse(JSON.stringify(noArquivo)))[0].reserveUpdatedAt).toBe(stamp)
+        expect(toPlaylistImport(noArquivo[0]).reserveUpdatedAt).toBe(stamp)
+    })
 })

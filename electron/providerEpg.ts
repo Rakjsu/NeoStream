@@ -13,7 +13,8 @@
  *
  * Pure parsing helpers live in providerEpgProtocol.ts (unit-tested).
  */
-import { enderecoEmUsoDaConta } from './xtreamClient'
+import { conferirEnderecoAposFalha, enderecoEmUsoDaConta } from './xtreamClient'
+import { erroDeConexao } from './enderecoEmUso'
 import { ipcMain } from 'electron'
 import store from './store'
 import axios from 'axios'
@@ -108,6 +109,26 @@ export function resetProviderEpgState() {
 }
 
 /**
+ * Troca de endereço (ida ou volta): tira só o "indisponível" da sessão, para o
+ * guia ser pedido de novo no endereço novo. Índice bom e cache ficam.
+ */
+export function limparEpgIndisponivel() {
+    if (xmltvAvailability === 'unavailable') xmltvAvailability = 'unknown'
+    simpleTableAvailable = true
+}
+
+/** O EPG falhou por conexão: pede a conferência do endereço (troca para a reserva, se couber). */
+function pedirConferenciaDoEndereco(erro: unknown) {
+    if (!erroDeConexao(erro)) return
+    const auth = store.get('auth')
+    if (!auth.url || !auth.username || !auth.password || !auth.reserveUrl) return
+    void conferirEnderecoAposFalha(
+        { url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl },
+        erro
+    ).catch(() => { /* a conferência nunca derruba o EPG */ })
+}
+
+/**
  * The provider's local UTC offset (minutes) as seen in its xmltv timestamps,
  * or null when unknown (no xmltv / no offsets). Callers should fall back to
  * the local machine offset.
@@ -189,6 +210,7 @@ async function fetchXmltvWithCache(url: string): Promise<string | null> {
         return data
     } catch (error) {
         log.warn('[Provider EPG] xmltv download error:', getErrorMessage(error))
+        pedirConferenciaDoEndereco(error)
         return await readStaleCache(fs, cacheFile)
     }
 }
@@ -412,6 +434,7 @@ async function fetchSimpleDataTable(streamId: number, channelId: string): Promis
         return programs
     } catch (error) {
         log.warn('[Provider EPG] get_simple_data_table error:', getErrorMessage(error))
+        pedirConferenciaDoEndereco(error)
         simpleTableAvailable = false
         return []
     }

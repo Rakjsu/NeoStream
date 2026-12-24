@@ -15,6 +15,10 @@
 export const JANELA_VOLTA_AO_PRINCIPAL_MS = 10 * 60_000
 /** Depois de a reserva falhar (ou não aparecer), espera isto antes de confirmá-la de novo. */
 export const JANELA_CONFIRMAR_RESERVA_MS = 60_000
+/** Contato bom com o endereço em uso vale isto; depois, tocar algo confere de novo. */
+export const VALIDADE_DO_CONTATO_MS = 60_000
+/** Com a reserva em uso e caindo, o principal é sondado no máximo uma vez por esta janela. */
+export const JANELA_SONDA_DE_VOLTA_MS = 15_000
 
 export type Sonda = (endereco: string) => Promise<boolean>
 
@@ -83,6 +87,11 @@ export function devoTestarOPrincipal(e: EntradaDaVolta): boolean {
 interface Registro extends EstadoDoEndereco {
     confirmando: Promise<boolean> | null
     testandoPrincipal: boolean
+    /** Última vez que o endereço em uso foi conferido ou respondeu bem. */
+    ultimaConferencia: number
+    garantindo: Promise<void> | null
+    voltando: Promise<boolean> | null
+    ultimaSondaDeVolta: number
 }
 
 const registros = new Map<string, Registro>()
@@ -104,7 +113,7 @@ export function chaveDaLista(principal: string, usuario: string): string {
 function registro(chave: string): Registro {
     let r = registros.get(chave)
     if (!r) {
-        r = { usandoReserva: false, ultimaConfirmacaoDaReserva: 0, ultimoTesteDoPrincipal: 0, confirmando: null, testandoPrincipal: false }
+        r = { usandoReserva: false, ultimaConfirmacaoDaReserva: 0, ultimoTesteDoPrincipal: 0, confirmando: null, testandoPrincipal: false, ultimaConferencia: 0, garantindo: null, voltando: null, ultimaSondaDeVolta: 0 }
         registros.set(chave, r)
     }
     return r
@@ -186,6 +195,83 @@ export async function trocarParaReservaSePossivel(
         }
     })()
     return r.confirmando
+}
+
+/** Um pedido ao provedor deu certo: o endereço em uso está bom, o relógio da conferência recomeça. */
+export function registrarContatoBom(chave: string, agora: number = Date.now()): void {
+    registro(chave).ultimaConferencia = agora
+}
+
+/**
+ * A reserva está em uso e falhou por conexão: confere o principal na hora e,
+ * se ele responde, volta para ele. Uma sonda em voo por vez e uma por janela
+ * curta. Devolve true quando o principal passou a ser o endereço em uso.
+ */
+export async function voltarAoPrincipalSePossivel(
+    chave: string,
+    principal: string,
+    sonda: Sonda | null,
+    agora: number = Date.now()
+): Promise<boolean> {
+    const r = registros.get(chave)
+    if (!r || !sonda) return false
+    if (r.voltando) return r.voltando
+    if (!r.usandoReserva) return true
+    if (agora - r.ultimaSondaDeVolta < JANELA_SONDA_DE_VOLTA_MS) return false
+    r.ultimaSondaDeVolta = agora
+    r.voltando = (async () => {
+        try {
+            if (!(await sonda(principal))) return false
+            if (r.usandoReserva) {
+                r.usandoReserva = false
+                avisar(principal, false)
+            }
+            r.ultimaConferencia = Date.now()
+            return true
+        } catch {
+            return false
+        } finally {
+            r.voltando = null
+        }
+    })()
+    return r.voltando
+}
+
+/**
+ * Antes de entregar uma URL de reprodução (que não faz rede): se o último
+ * contato bom com o endereço em uso tem mais de VALIDADE_DO_CONTATO_MS, confere
+ * o principal com prazo curto (a `sonda` já traz o prazo) e troca para a
+ * reserva, ou volta ao principal, conforme responderem. Chamadas simultâneas
+ * dividem a mesma conferência. Sem reserva: retorno imediato, sem rede.
+ */
+export function garantirEnderecoEmUso(
+    chave: string,
+    principal: string,
+    reserva: string | undefined,
+    sonda: Sonda | null,
+    agora: number = Date.now()
+): Promise<void> {
+    if (!reserva || !sonda) return Promise.resolve()
+    const r = registro(chave)
+    if (r.garantindo) return r.garantindo
+    if (agora - r.ultimaConferencia < VALIDADE_DO_CONTATO_MS) return Promise.resolve()
+    r.garantindo = (async () => {
+        try {
+            if (await sonda(principal)) {
+                if (r.usandoReserva) {
+                    r.usandoReserva = false
+                    avisar(principal, false)
+                }
+            } else if (!r.usandoReserva) {
+                await trocarParaReservaSePossivel(chave, principal, reserva, sonda)
+            }
+        } catch { /* a conferência nunca derruba o pedido de URL */ } finally {
+            // Mesmo sem ninguém respondendo: sem isto cada abertura esperaria o prazo de novo.
+            r.ultimaConferencia = Date.now()
+            r.garantindo = null
+        }
+    })()
+    return r.garantindo
 }
 
 /** Esquece o estado (troca de lista, reserva editada ou apagada). */

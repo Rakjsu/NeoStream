@@ -45,6 +45,12 @@ export interface PlaylistEntry {
      * está em uso é enderecoEmUso.ts (em memória).
      */
     reserveUrl?: string
+    /**
+     * Quando a reserva foi editada (posta, trocada ou apagada) por último. Faz o
+     * sync levar a edição para a outra máquina, inclusive o "apagar". Ausente
+     * = nunca editada (arquivo sem o campo nunca apaga nem troca a reserva).
+     */
+    reserveUpdatedAt?: number
 }
 
 /**
@@ -185,7 +191,8 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
             userInfo: input.userInfo ?? existing.userInfo,
             name: input.name?.trim() || existing.name,
             type: input.type ?? existing.type,
-            ...(input.reserveUrl ? { reserveUrl: input.reserveUrl } : {})
+            ...(input.reserveUrl ? { reserveUrl: input.reserveUrl } : {}),
+            ...(input.reserveUrl && input.reserveUrl !== existing.reserveUrl ? { reserveUpdatedAt: Date.now() } : {})
         }
         return {
             playlists: playlists.map(p => (p.id === existing.id ? updated : p)),
@@ -203,7 +210,7 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
         addedAt: Date.now(),
         credentialsUpdatedAt: Date.now(),
         type: input.type,
-        ...(input.reserveUrl ? { reserveUrl: input.reserveUrl } : {})
+        ...(input.reserveUrl ? { reserveUrl: input.reserveUrl, reserveUpdatedAt: Date.now() } : {})
     }
     return { playlists: [...playlists, entry], entry }
 }
@@ -340,6 +347,7 @@ export function updatePlaylist(
     const editada: PlaylistEntry = {
         ...atual,
         reserveUrl: alvo.reserveUrl,
+        reserveUpdatedAt: diff.reserveChanged ? now : atual.reserveUpdatedAt,
         name: alvo.name,
         url: alvo.url,
         username: alvo.username,
