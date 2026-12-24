@@ -156,6 +156,36 @@ describe('B) pular reprises', () => {
         expect(agendados()).toHaveLength(1);
     });
 
+    it('ligada: emissoras diferentes com o mesmo título e horário gravam as duas, em qualquer ordem', () => {
+        const grade = {
+            'Globo SP': [prog('Jornal', hora(2), 'Com Fulano')],
+            'Record RJ': [prog('Jornal', hora(2), 'Com Sicrano')]
+        };
+        for (const nomes of [['Globo SP', 'Record RJ'], ['Record RJ', 'Globo SP']]) {
+            localStorage.clear();
+            resetStorageJsonCache();
+            recordingRuleService.add('Jornal', undefined, { pularReprises: true });
+            aplicar(nomes.map((n, i) => canal(n, i + 1)), grade);
+            expect(agendados().map(s => s.channelName).sort()).toEqual(['Globo SP', 'Record RJ']);
+        }
+    });
+
+    it('ligada: jornal diário com a descrição sempre igual grava todos os dias', () => {
+        recordingRuleService.add('Jornal', undefined, { pularReprises: true });
+        const dias = [2, 26, 50, 74].map(h => prog('Jornal Hoje', hora(h), 'Notícias do dia'));
+        aplicar([canal('Canal Um', 1)], { 'Canal Um': dias.slice(0, 2) });
+        aplicar([canal('Canal Um', 1)], { 'Canal Um': dias }); // a varredura de amanhã
+        expect(agendados().map(s => s.startIso).sort()).toEqual(dias.map(d => d.start).sort());
+    });
+
+    it('ligada: provado que a descrição é fixa, a edição de outro horário também grava', () => {
+        recordingRuleService.add('Jornal', undefined, { pularReprises: true });
+        const texto = 'Notícias do dia';
+        aplicar([canal('Canal Um', 1)], { 'Canal Um': [2, 9, 26, 33].map(h => prog('Jornal Hoje', hora(h), texto)) });
+        // No 1º dia a das 9 h parece reprise; no 2º o texto repetido no mesmo horário desfaz a dúvida.
+        expect(agendados().map(s => s.startIso).sort()).toEqual([hora(2), hora(26), hora(33)]);
+    });
+
     it('ligada: sem descrição não há prova de reprise, grava', () => {
         recordingRuleService.add('Novela', undefined, { pularReprises: true });
         aplicar([canal('Canal Um', 1)], { 'Canal Um': [prog('Novela das Nove', hora(2)), prog('Novela das Nove', hora(30))] });
@@ -282,7 +312,7 @@ describe('C) guardar só as últimas N', () => {
 
 describe('C) fim da gravação da regra', () => {
     type Interno = {
-        gravacoesDeRegra: Map<string, { regraId: string; chaves: string[]; file?: string }>;
+        gravacoesDeRegra: Map<string, { regraId: string; chaves: string[]; file?: string; duracaoMs?: number }>;
         aoPararGravacao(p: { id?: string; file?: string; seconds?: number; error?: string }): Promise<void>;
     };
     const servico = () => scheduledRecordingService as unknown as Interno;
@@ -305,8 +335,16 @@ describe('C) fim da gravação da regra', () => {
         await servico().aoPararGravacao({ id: 'rec_manual', file: `${dir}manual.ts`, seconds: 60 });
         expect(invoke).not.toHaveBeenCalled();
 
-        servico().gravacoesDeRegra.set('rec_9', { regraId: id, chaves: [], file: `${dir}nova.ts` });
-        await servico().aoPararGravacao({ id: 'rec_9', file: `${dir}nova.ts`, seconds: 120 });
+        // Cortada aos 40 s pelo provedor (o ffmpeg sai sem erro): não conta e não apaga nada.
+        registrarNoHistorico(id, ['cCortada'], AGORA);
+        servico().gravacoesDeRegra.set('rec_8', { regraId: id, chaves: ['cCortada'], file: `${dir}nova.ts`, duracaoMs: 3_600_000 });
+        await servico().aoPararGravacao({ id: 'rec_8', file: `${dir}nova.ts`, seconds: 40 });
+        expect(apagados).toEqual([]);
+        expect(arquivosDaRegra(id).map(a => a.path)).toEqual([`${dir}antiga.ts`]);
+        expect(lerHistorico(id, AGORA).has('cCortada')).toBe(false);
+
+        servico().gravacoesDeRegra.set('rec_9', { regraId: id, chaves: [], file: `${dir}nova.ts`, duracaoMs: 3_600_000 });
+        await servico().aoPararGravacao({ id: 'rec_9', file: `${dir}nova.ts`, seconds: 3700 });
         expect(apagados).toEqual([`${dir}antiga.ts`]);
     });
 
@@ -430,8 +468,8 @@ describe('E) correções da revisão', () => {
         registrarNoHistorico('r1', ['cK', 'p2'], AGORA);
         registrarNoHistorico('r1', ['cK', 'p2'], AGORA); // o mesmo agendamento de novo não conta
         esquecerDoHistorico('r1', ['cK', 'p2']);
-        expect([...lerHistorico('r1', AGORA)].sort()).toEqual(['cK', 'p1']);
+        expect([...lerHistorico('r1', AGORA).keys()].sort()).toEqual(['cK', 'p1']);
         esquecerDoHistorico('r1', ['cK', 'p1']);
-        expect([...lerHistorico('r1', AGORA)]).toEqual([]);
+        expect(lerHistorico('r1', AGORA).size).toBe(0);
     });
 });

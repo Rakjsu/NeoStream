@@ -1197,7 +1197,7 @@
     "rulesRefused": "Rule not created: it already exists, is longer than {max} characters or the pattern is invalid.",
     "rulesIgnored": "This rule is not recording: the pattern is invalid. Delete it and create a simpler one.",
     "rulesSkipReruns": "Skip reruns",
-    "rulesSkipRerunsHint": "Does not record again a program with the same title and description that this rule already scheduled. With no description, it records.",
+    "rulesSkipRerunsHint": "Does not record again a program with the same title and description that this rule already scheduled at another time. With no description, or with the same description every day at the same time, it records.",
     "rulesKeepLast": "Keep only the last",
     "rulesKeepLastHint": "After each recording of this rule, deletes the oldest ones it recorded itself and keeps only this many. Protected (lock), in-progress or manual recordings are never deleted. Empty keeps all.",
     "rulesKeepLastAll": "all",

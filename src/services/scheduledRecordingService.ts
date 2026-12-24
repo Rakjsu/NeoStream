@@ -48,7 +48,16 @@ interface GravacaoDeRegra {
     agendamentoId?: string;
     chaves: string[];
     file?: string;
+    /** Duração do programa na grade: diz se a gravação foi até o fim. */
+    duracaoMs?: number;
 }
+
+/**
+ * Parte do programa que precisa estar gravada para valer como gravação da
+ * regra. O provedor que derruba a conexão aos 40 s encerra o ffmpeg SEM erro:
+ * contar esse pedaço como "a última" apagaria uma gravação completa.
+ */
+export const FRACAO_COMPLETA = 0.9;
 
 const STORAGE_KEY_PREFIX = 'scheduled_recordings';
 
@@ -403,7 +412,9 @@ class ScheduledRecordingService {
         const meta = p.id ? this.gravacoesDeRegra.get(p.id) : undefined;
         if (!meta || !p.id) return;
         this.gravacoesDeRegra.delete(p.id);
-        if (p.error || !(Number(p.seconds) > 0)) {
+        const completa = !!meta.duracaoMs && Number(p.seconds) * 1000 >= meta.duracaoMs * FRACAO_COMPLETA;
+        // Cortada: não entra na conta das últimas N (nem é apagada), e a reprise pode gravar.
+        if (p.error || !completa) {
             esquecerDoHistorico(meta.regraId, meta.chaves);
             return;
         }
@@ -604,7 +615,10 @@ class ScheduledRecordingService {
     private lembrarGravacaoDeRegra(rec: ScheduledRecording, recId: string, file?: string): void {
         // Na dúvida (outro perfil quer o mesmo programa sem ser pela regra), não registra.
         if (rec.regraId && this.somenteDaRegra(rec.id, rec.regraId)) {
-            this.gravacoesDeRegra.set(recId, { regraId: rec.regraId, agendamentoId: rec.id, chaves: rec.chaves ?? [], file });
+            this.gravacoesDeRegra.set(recId, {
+                regraId: rec.regraId, agendamentoId: rec.id, chaves: rec.chaves ?? [], file,
+                duracaoMs: Date.parse(rec.endIso) - Date.parse(rec.startIso)
+            });
         }
     }
 

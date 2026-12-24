@@ -16,7 +16,7 @@ export const HISTORICO_KEY = 'neostream_regra_historico_v1';
 export const ARQUIVOS_KEY = 'neostream_regra_arquivos_v1';
 
 /** Teto de chaves lembradas por regra e idade máxima de cada uma. */
-export const TETO_HISTORICO = 300;
+export const TETO_HISTORICO = 1000;
 export const IDADE_MAXIMA_HISTORICO_MS = 90 * 86_400_000;
 /** Teto de arquivos lembrados no total. */
 export const TETO_ARQUIVOS = 500;
@@ -64,13 +64,64 @@ export function chaveDeConteudo(titulo: string, descricao: string | undefined): 
     return `c${hashCurto(`${t}|${d}`)}`;
 }
 
-/** Chave da EXIBIÇÃO (este programa neste horário). */
-export function chaveDeExibicao(titulo: string, inicioMs: number): string {
-    return `p${hashCurto(`${chaveDeTitulo(titulo)}|${inicioMs}`)}`;
+/**
+ * Chave da EXIBIÇÃO: este programa, neste canal (nome-base, sem a qualidade) e
+ * neste horário. Sem o canal, dois jornais de emissoras diferentes às 20h
+ * contariam como o mesmo.
+ */
+export function chaveDeExibicao(titulo: string, baseDoCanal: string, inicioMs: number): string {
+    return `p${hashCurto(`${chaveDeTitulo(titulo)}|${baseDoCanal}|${inicioMs}`)}`;
 }
 
-/** `n` = quantos agendamentos usam a chave (ausente = 1): original e reprise dividem a do conteúdo. */
-interface EntradaHistorico { k: string; t: number; n?: number }
+/**
+ * `n` = quantos agendamentos usam a chave (ausente = 1): original e reprise
+ * dividem a do conteúdo. Só na de conteúdo: `m` = horários do dia (em minutos)
+ * em que já foi agendado, e `f` = a descrição é FIXA (o mesmo texto voltou no
+ * mesmo horário em outro dia), então não identifica episódio nenhum.
+ */
+export interface EntradaHistorico { k: string; t: number; n?: number; m?: number[]; f?: boolean }
+export type Historico = Map<string, EntradaHistorico>;
+
+const MESMO_HORARIO_MIN = 30;
+const MAX_HORARIOS = 10;
+
+function minutoDoDia(ms: number): number {
+    const d = new Date(ms);
+    return d.getHours() * 60 + d.getMinutes();
+}
+
+function noMesmoHorario(entrada: EntradaHistorico, minuto: number): boolean {
+    return (entrada.m ?? []).some(m => {
+        const dif = Math.abs(m - minuto);
+        return Math.min(dif, 1440 - dif) <= MESMO_HORARIO_MIN;
+    });
+}
+
+/**
+ * O conteúdo já foi agendado antes, em OUTRO horário do dia? No mesmo horário é
+ * a edição seguinte de um programa diário cuja descrição o provedor não muda
+ * ("Notícias do dia"): pular seria perder o jornal de todos os dias.
+ */
+export function ehReprise(historico: Historico, chaveConteudo: string | null, inicioMs: number): boolean {
+    const entrada = chaveConteudo ? historico.get(chaveConteudo) : undefined;
+    if (!entrada || entrada.f) return false;
+    return !noMesmoHorario(entrada, minutoDoDia(inicioMs));
+}
+
+/** Anota um agendamento no histórico em memória. As mesmas chaves de novo não contam outra vez. */
+export function anotarAgendamento(historico: Historico, chaves: string[], inicioMs: number, nowMs: number): void {
+    if (chaves.every(k => historico.has(k))) return;
+    const minuto = minutoDoDia(inicioMs);
+    for (const k of chaves) {
+        const ja = historico.get(k);
+        if (ja) ja.n = (ja.n ?? 1) + 1;
+        const entrada = ja ?? { k, t: nowMs };
+        historico.set(k, entrada);
+        if (!k.startsWith('c')) continue;
+        if (noMesmoHorario(entrada, minuto)) entrada.f = true;
+        else entrada.m = [...(entrada.m ?? []), minuto].slice(-MAX_HORARIOS);
+    }
+}
 
 function lerJson<T>(chave: string, vazio: T): T {
     try {
@@ -106,24 +157,17 @@ function podar(lista: EntradaHistorico[], nowMs: number): EntradaHistorico[] {
     return vivas.length > TETO_HISTORICO ? vivas.slice(vivas.length - TETO_HISTORICO) : vivas;
 }
 
-/** Chaves que a regra já agendou (dentro do teto de idade). */
-export function lerHistorico(regraId: string, nowMs = Date.now()): Set<string> {
-    return new Set(podar(lerHistoricoBruto()[regraId] ?? [], nowMs).map(e => e.k));
+/** O que a regra já agendou (dentro do teto de idade). */
+export function lerHistorico(regraId: string, nowMs = Date.now()): Historico {
+    return new Map(podar(lerHistoricoBruto()[regraId] ?? [], nowMs).map(e => [e.k, e]));
 }
 
 /** Guarda as chaves de um agendamento novo; apara por idade e tamanho. */
-export function registrarNoHistorico(regraId: string, chaves: string[], nowMs = Date.now()): void {
+export function registrarNoHistorico(regraId: string, chaves: string[], nowMs = Date.now(), inicioMs = nowMs): void {
     const todos = lerHistoricoBruto();
-    const atual = podar(todos[regraId] ?? [], nowMs);
-    const porChave = new Map(atual.map(e => [e.k, e]));
-    // Todas já conhecidas = o mesmo agendamento de novo: não conta outra vez.
-    if (chaves.some(k => !porChave.has(k))) {
-        for (const k of chaves) {
-            const ja = porChave.get(k);
-            if (ja) ja.n = (ja.n ?? 1) + 1; else atual.push({ k, t: nowMs });
-        }
-    }
-    todos[regraId] = podar(atual, nowMs);
+    const atual: Historico = new Map(podar(todos[regraId] ?? [], nowMs).map(e => [e.k, e]));
+    anotarAgendamento(atual, chaves, inicioMs, nowMs);
+    todos[regraId] = podar([...atual.values()], nowMs);
     gravarJson(HISTORICO_KEY, todos);
 }
 

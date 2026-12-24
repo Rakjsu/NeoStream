@@ -1197,7 +1197,7 @@
     "rulesRefused": "Regla no creada: ya existe, supera los {max} caracteres o el patrón no es válido.",
     "rulesIgnored": "Esta regla no está grabando: el patrón no es válido. Bórrala y crea otra más simple.",
     "rulesSkipReruns": "Omitir repeticiones",
-    "rulesSkipRerunsHint": "No vuelve a grabar un programa con el mismo título y la misma descripción que esta regla ya agendó. Sin descripción, graba.",
+    "rulesSkipRerunsHint": "No vuelve a grabar un programa con el mismo título y la misma descripción que esta regla ya programó en otro horario. Sin descripción, o con la misma descripción todos los días a la misma hora, graba.",
     "rulesKeepLast": "Guardar solo las últimas",
     "rulesKeepLastHint": "Después de cada grabación de esta regla, borra las más antiguas que ella misma grabó y deja solo este número. Una grabación protegida (candado), en curso o hecha a mano nunca se borra. Vacío guarda todas.",
     "rulesKeepLastAll": "todas",
