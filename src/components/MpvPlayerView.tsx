@@ -285,7 +285,7 @@ export function MpvPlayerView({
             }, STATUS_POLL_INTERVAL_MS);
         };
 
-        mpvService.play(streamUrl, title, startSeconds ?? undefined).then((result) => {
+        mpvService.play(streamUrl, title, startSeconds ?? undefined, playbackService.getConfig().mpvHwdec !== false).then((result) => {
             if (cancelled) return;
             if (!result.success) {
                 console.warn(`[MPV] indisponível (${result.reason}) — usando o player interno.`);

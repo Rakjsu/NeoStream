@@ -665,6 +665,8 @@
     "clickThroughDesc": "Permite que o mouse passe pelo PiP sem interagir (F9 para alternar)",
     "mpvEnabled": "Player MPV",
     "mpvEnabledDesc": "Reproduz em uma janela MPV embutida — melhor compatibilidade de codecs (H.265, AC3) e troca de faixas",
+    "mpvHwdec": "Usar a placa de vídeo no MPV",
+    "mpvHwdecDesc": "Usa menos o processador. Desligue se a imagem aparecer com defeito.",
     "mpvStarting": "Abrindo o MPV...",
     "mpvPlay": "Reproduzir",
     "mpvPause": "Pausar",
