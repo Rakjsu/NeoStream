@@ -252,9 +252,16 @@ describe('updatePlaylist (edição por id)', () => {
 describe('diffPlaylistPatch', () => {
     it('trim e "vazio = manter"', () => {
         expect(diffPlaylistPatch(entry(), { name: ' Playlist A ', url: '', username: undefined, password: '' }))
-            .toEqual({ nameChanged: false, urlChanged: false, usernameChanged: false, passwordChanged: false })
+            .toEqual({ nameChanged: false, urlChanged: false, usernameChanged: false, passwordChanged: false, reserveChanged: false })
         expect(diffPlaylistPatch(entry(), { url: ' http://x ', password: 'p2' }))
-            .toEqual({ nameChanged: false, urlChanged: true, usernameChanged: false, passwordChanged: true })
+            .toEqual({ nameChanged: false, urlChanged: true, usernameChanged: false, passwordChanged: true, reserveChanged: false })
+    })
+})
+
+describe('reserva no patch', () => {
+    it('só a reserva mudou: é mudança, mas não de credencial', () => {
+        expect(diffPlaylistPatch(entry(), { reserveUrl: 'http://r.com' }))
+            .toEqual({ nameChanged: false, urlChanged: false, usernameChanged: false, passwordChanged: false, reserveChanged: true })
     })
 })
 

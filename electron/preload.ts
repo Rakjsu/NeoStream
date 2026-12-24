@@ -225,6 +225,7 @@ const sendChannels = new Set([
 
 const receiveChannels = new Set([
     'backup:auto-collect',
+    'provider:endereco-mudou',
     'sync:apply-remote',
     'download:progress',
     'media:control',

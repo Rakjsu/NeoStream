@@ -6,6 +6,7 @@ import { ehSoEnderecoDeServidor } from '../../utils/enderecoDeServidor';
 import { parseMobileBackupAccounts } from '../../services/crossBackup';
 import { qrToSvg } from '../../utils/qrEncoder';
 import { lerMaxConexoes } from '../../utils/providerConnections';
+import { avisarReservaForaDoAr } from '../../services/avisoDaReserva';
 
 /**
  * Settings > Playlists: list saved playlists, add a new one, edit, switch
@@ -40,7 +41,7 @@ export function PlaylistsSection() {
     // Add form
     const [showAddForm, setShowAddForm] = useState(false);
     const [adding, setAdding] = useState(false);
-    const [form, setForm] = useState({ name: '', url: '', username: '', password: '', mac: '' });
+    const [form, setForm] = useState({ name: '', url: '', username: '', password: '', mac: '', reserveUrl: '' });
     const [addType, setAddType] = useState<'xtream' | 'm3u' | 'stalker'>('xtream');
     // ✏️ Editar: o MESMO formulário de adicionar, pré-preenchido. A gravação é
     // por id no main (`playlists:update`) — favoritos e progresso são guardados
@@ -254,7 +255,7 @@ export function PlaylistsSection() {
     const closeForm = () => {
         setShowAddForm(false);
         setEditingId(null);
-        setForm({ name: '', url: '', username: '', password: '', mac: '' });
+        setForm({ name: '', url: '', username: '', password: '', mac: '', reserveUrl: '' });
     };
 
     const startEdit = (playlist: PlaylistSummary) => {
@@ -266,7 +267,8 @@ export function PlaylistsSection() {
             username: playlist.type === 'xtream' ? playlist.username : '',
             // A senha não chega ao renderer (de propósito): vazio = manter.
             password: '',
-            mac: playlist.type === 'stalker' ? playlist.username : ''
+            mac: playlist.type === 'stalker' ? playlist.username : '',
+            reserveUrl: playlist.type === 'xtream' ? playlist.reserveUrl ?? '' : ''
         });
         setEditingId(playlist.id);
         setShowAddForm(true);
@@ -293,11 +295,12 @@ export function PlaylistsSection() {
                 ? { name: form.name.trim(), url: form.url.trim() }
                 : addType === 'stalker'
                     ? { name: form.name.trim(), url: form.url.trim(), mac: form.mac.trim() }
-                    : { name: form.name.trim(), url: form.url.trim(), username: form.username.trim(), password: form.password });
+                    : { name: form.name.trim(), url: form.url.trim(), username: form.username.trim(), password: form.password, reserveUrl: form.reserveUrl.trim() });
             if (!result.success) {
-                setError(textoDaFalha(result.error, t('playlists', 'editError')));
+                setError(result.reserveInvalid ? t('playlists', 'reserveInvalid') : textoDaFalha(result.error, t('playlists', 'editError')));
                 return;
             }
+            if (result.reserveWarning) avisarReservaForaDoAr();
             if (result.reloadRequired) {
                 // A ativa trocou de credencial: todo o app refaz o catálogo.
                 // Sem o convite da TMDB — a lista não é nova.
@@ -353,12 +356,14 @@ export function PlaylistsSection() {
                 name: form.name.trim() || undefined,
                 url: form.url.trim(),
                 username: form.username.trim(),
-                password: form.password
+                password: form.password,
+                ...(form.reserveUrl.trim() ? { reserveUrl: form.reserveUrl.trim() } : {})
             });
             if (result.success) {
+                if (result.reserveWarning) avisarReservaForaDoAr();
                 playlistService.reloadIntoDashboard(true);
             } else {
-                setError(textoDaFalha(result.error, t('playlists', 'addError')));
+                setError(result.reserveInvalid ? t('playlists', 'reserveInvalid') : textoDaFalha(result.error, t('playlists', 'addError')));
             }
         } catch {
             setError(t('playlists', 'addError'));
@@ -560,6 +565,17 @@ export function PlaylistsSection() {
                                     onChange={(e) => setForm({ ...form, password: e.target.value })}
                                     disabled={adding}
                                 />
+                                <input
+                                    type="text"
+                                    placeholder={t('playlists', 'reservePlaceholder')}
+                                    aria-label={t('playlists', 'reservePlaceholder')}
+                                    value={form.reserveUrl}
+                                    onChange={(e) => setForm({ ...form, reserveUrl: e.target.value })}
+                                    disabled={adding}
+                                />
+                                <p style={{ color: 'rgba(255,255,255,0.5)', fontSize: 12, margin: '0 0 10px' }}>
+                                    {t('playlists', 'reserveHint')}
+                                </p>
                             </>
                         )}
                         <div className="playlists-add-actions">

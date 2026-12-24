@@ -1,6 +1,8 @@
 import { app as appEletron, ipcMain, BrowserWindow, dialog, screen, shell } from 'electron'
 import axios from 'axios'
-import { XtreamClient } from './xtreamClient'
+import { XtreamClient, enderecoEmUsoDaConta, enderecoResponde } from './xtreamClient'
+import { aoMudarDeEndereco } from './enderecoEmUso'
+import { prepararReserva } from './reservaDoCadastro'
 import store from './store'
 import { getCertificateSettings, resolveProviderHttpsAgent, registerApprovedProviderUrl, setAllowInvalidProviderCertificates, forgetTrustedCertificateDomains } from './certificatePolicy'
 import { fetchWithRetry, requestWithRetry } from './fetchRetry'
@@ -185,7 +187,7 @@ async function catalogListHandler(
             return { success: true, data: result.data, fromCache: result.fromCache }
         }
 
-        const client = new XtreamClient(auth.url, auth.username, auth.password)
+        const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
         const result = await cachedCatalogFetch(
             playlistId,
             kind,
@@ -624,11 +626,13 @@ function registrarPlaylistsCadastroHandlers() {
         }
     })
 
-    ipcMain.handle('playlists:add', async (_, { name, url: urlBruta, username: usuarioBruto, password: senhaBruta }) => {
+    ipcMain.handle('playlists:add', async (_, { name, url: urlBruta, username: usuarioBruto, password: senhaBruta, reserveUrl: reservaBruta }) => {
         try {
             const url = arrumarEnderecoDoProvedor(urlBruta)
             const username = apararCredencial(usuarioBruto)
             const password = apararCredencial(senhaBruta)
+            const reservaPronta = await prepararReserva(reservaBruta, url, (e) => enderecoResponde(e, username, password))
+            if (!reservaPronta.ok) return { success: false, error: 'Endereço reserva inválido', reserveInvalid: true }
             // Same validation as auth:login (player_api authenticate).
             const client = new XtreamClient(url, username, password)
             const data = await client.authenticate()
@@ -638,11 +642,12 @@ function registrarPlaylistsCadastroHandlers() {
                 url,
                 username,
                 password,
-                userInfo: data.user_info
+                userInfo: data.user_info,
+                reserveUrl: reservaPronta.reserva
             })
             resetProviderEpgState()
 
-            return { success: true, playlistId: entry.id, userInfo: data.user_info }
+            return { success: true, playlistId: entry.id, userInfo: data.user_info, ...(reservaPronta.reserva && reservaPronta.foraDoAr ? { reserveWarning: true } : {}) }
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) }
         }
@@ -825,7 +830,7 @@ function registrarPlaylistsGestaoHandlers() {
 
             // Revalidate before switching — a dead provider should not take
             // down the current session.
-            const client = new XtreamClient(target.url, target.username, target.password)
+            const client = new XtreamClient(target.url, target.username, target.password, target.reserveUrl)
             const data = await client.authenticate()
 
             activatePlaylist(target.id, data.user_info)
@@ -880,7 +885,7 @@ function registrarPlaylistsGestaoHandlers() {
      * Quem decide se o renderer recarrega é este handler (`reloadRequired`):
      * o renderer não enxerga a senha, então não sabe se ela mudou.
      */
-    ipcMain.handle('playlists:update', async (_, { id, name, url, username, password, mac }) => {
+    ipcMain.handle('playlists:update', async (_, { id, name, url, username, password, mac, reserveUrl }) => {
         try {
             const target = findPlaylist(String(id))
             if (!target) {
@@ -912,9 +917,24 @@ function registrarPlaylistsGestaoHandlers() {
                 patch.password = apararCredencial(password) || undefined
             }
 
+            // Reserva: string no payload (vazia = apagar); ausente = manter.
+            // Só a Xtream tem reserva. Não é credencial: editar só ela não
+            // apaga cache, favoritos nem conta como troca de identidade.
+            let reservaForaDoAr = false
+            if (type === 'xtream' && typeof reserveUrl === 'string') {
+                const reservaPronta = await prepararReserva(
+                    reserveUrl,
+                    patch.url ?? target.url,
+                    (e) => enderecoResponde(e, patch.username ?? target.username, patch.password ?? target.password)
+                )
+                if (!reservaPronta.ok) return { success: false, error: 'Endereço reserva inválido', reserveInvalid: true }
+                patch.reserveUrl = reservaPronta.reserva ?? ''
+                reservaForaDoAr = !!reservaPronta.reserva && reservaPronta.foraDoAr && reservaPronta.reserva !== target.reserveUrl
+            }
+
             const diff = diffPlaylistPatch(target, patch)
             const credencialMudou = diff.urlChanged || diff.usernameChanged || diff.passwordChanged
-            if (!diff.nameChanged && !credencialMudou) {
+            if (!diff.nameChanged && !credencialMudou && !diff.reserveChanged) {
                 return { success: true, changed: false }
             }
 
@@ -961,7 +981,8 @@ function registrarPlaylistsGestaoHandlers() {
             return {
                 success: true,
                 changed: true,
-                reloadRequired: outcome.isActive && outcome.credentialsChanged
+                reloadRequired: outcome.isActive && outcome.credentialsChanged,
+                ...(reservaForaDoAr ? { reserveWarning: true } : {})
             }
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) }
@@ -971,6 +992,14 @@ function registrarPlaylistsGestaoHandlers() {
 
 /** Sessao, credenciais e certificados. */
 function registrarContaHandlers() {
+    // O app passou a usar o endereço reserva do provedor (ou voltou ao principal):
+    // avisa as janelas para mostrarem um aviso discreto.
+    aoMudarDeEndereco(({ usandoReserva }) => {
+        for (const win of BrowserWindow.getAllWindows()) {
+            if (!win.isDestroyed()) win.webContents.send('provider:endereco-mudou', { usandoReserva })
+        }
+    })
+
     ipcMain.handle('auth:check', () => {
         const auth = store.get('auth')
         if (auth.url && auth.username && auth.password) {
@@ -993,7 +1022,7 @@ function registrarContaHandlers() {
             return { success: true, user: active.userInfo }
         }
         try {
-            const client = new XtreamClient(active.url, active.username, active.password)
+            const client = new XtreamClient(active.url, active.username, active.password, active.reserveUrl)
             const data = await client.authenticate()
             refreshActiveUserInfo(data.user_info)
             return { success: true, user: data.user_info }
@@ -1005,7 +1034,9 @@ function registrarContaHandlers() {
     ipcMain.handle('auth:get-credentials', () => {
         const auth = store.get('auth')
         if (auth.url && auth.username && auth.password) {
-            return { success: true, credentials: { url: auth.url, username: auth.username, password: auth.password } }
+            // A URL de reprodução é montada no renderer com este endereço: o que está
+            // em uso (principal, ou a reserva se o app já trocou). Identidade fica no principal.
+            return { success: true, credentials: { url: enderecoEmUsoDaConta({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl }), username: auth.username, password: auth.password } }
         }
         return { success: false, error: 'Not authenticated' }
     })
@@ -1246,7 +1277,7 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, url }
             }
 
-            const client = new XtreamClient(auth.url, auth.username, auth.password)
+            const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const containerExt = container || 'mp4'
             const url = client.getVodStreamUrl(Number(streamId), containerExt)
             registerApprovedProviderUrl(url, auth.url)
@@ -1288,7 +1319,7 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, url }
             }
 
-            const client = new XtreamClient(auth.url, auth.username, auth.password)
+            const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const url = client.getSeriesStreamUrl(streamId, container || 'mp4')
             registerApprovedProviderUrl(url, auth.url)
 
@@ -1331,13 +1362,8 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, info: stalkerSeriesInfo(target.portal_id, seasons) }
             }
 
-            const base = String(auth.url).replace(/\/$/, '')
-            const infoUrl = `${base}/player_api.php?username=${encodeURIComponent(auth.username)}&password=${encodeURIComponent(auth.password)}&action=get_series_info&series_id=${encodeURIComponent(String(seriesId ?? ''))}`
-            const response = await axios.get(infoUrl, {
-                timeout: 15000,
-                httpsAgent: await resolveProviderHttpsAgent(infoUrl, base)
-            })
-            return { success: true, info: response.data }
+            const info = await new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl).getSeriesInfo(String(seriesId ?? ''))
+            return { success: true, info }
         } catch (error: unknown) {
             return { success: false, error: getErrorMessage(error) }
         }
@@ -1377,7 +1403,7 @@ function registrarUrlsDeReproducaoHandlers() {
                 return { success: true, url }
             }
 
-            const client = new XtreamClient(auth.url, auth.username, auth.password)
+            const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const url = client.getLiveStreamUrl(streamId)
             registerApprovedProviderUrl(url, auth.url)
 
@@ -1409,16 +1435,17 @@ function registrarUrlsDeReproducaoHandlers() {
             const offsetMinutes = getProviderUtcOffsetMinutes() ?? -new Date().getTimezoneOffset()
             const start = formatTimeshiftStart(startMs, offsetMinutes)
 
-            const client = new XtreamClient(auth.url, auth.username, auth.password)
+            const client = new XtreamClient(auth.url, auth.username, auth.password, auth.reserveUrl)
             const m3u8Url = client.getTimeshiftM3u8Url(Number(streamId), start, duration)
             const phpUrl = client.getTimeshiftPhpUrl(Number(streamId), start, duration)
 
             // Session-cached probe: try the path form once; on 4xx/timeout
             // fall back to streaming/timeshift.php for the rest of the session.
-            let form = timeshiftProbeResult?.base === auth.url ? timeshiftProbeResult.form : null
+            const baseEmUso = client.getBaseEmUso()
+            let form = timeshiftProbeResult?.base === baseEmUso ? timeshiftProbeResult.form : null
             if (!form) {
-                form = (await probeTimeshiftM3u8(m3u8Url, auth.url)) ? 'm3u8' : 'php'
-                timeshiftProbeResult = { base: auth.url, form }
+                form = (await probeTimeshiftM3u8(m3u8Url, baseEmUso)) ? 'm3u8' : 'php'
+                timeshiftProbeResult = { base: baseEmUso, form }
                 log.info('[Timeshift] Probe selected form:', form)
             }
 

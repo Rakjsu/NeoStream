@@ -7,6 +7,8 @@
  */
 import store from './store'
 import log from './logger'
+import { arrumarEnderecoDoProvedor } from './enderecoDoProvedor'
+import { chaveDaLista, enderecoDeReservaValido, esquecerEndereco } from './enderecoEmUso'
 import {
     migrateAuthToPlaylists,
     removePlaylistById,
@@ -38,7 +40,9 @@ function mirrorAuth(entry: PlaylistEntry | null) {
             url: entry.url,
             username: entry.username,
             password: entry.password,
-            userInfo: entry.userInfo
+            userInfo: entry.userInfo,
+            // A reserva viaja ao lado do principal: nunca no lugar dele.
+            ...(entry.reserveUrl ? { reserveUrl: entry.reserveUrl } : {})
         })
     } else {
         store.set('auth', {})
@@ -214,6 +218,8 @@ export interface UpdatePlaylistOutcome {
     identityChanged: boolean
     /** url, username ou senha mudaram: caches por id apontam pro provedor velho. */
     credentialsChanged: boolean
+    /** Só o endereço reserva mudou (não é troca de identidade nem apaga cache). */
+    reserveChanged: boolean
 }
 
 /**
@@ -232,12 +238,14 @@ export function updateStoredPlaylist(id: string, patch: PlaylistPatch): UpdatePl
             entry: null,
             isActive: false,
             identityChanged: false,
-            credentialsChanged: false
+            credentialsChanged: false,
+            reserveChanged: false
         }
     }
     const depois = result.entry
     const identityChanged = depois.url !== antes.url || depois.username !== antes.username
     const credentialsChanged = identityChanged || depois.password !== antes.password
+    const reserveChanged = depois.reserveUrl !== antes.reserveUrl
 
     // Para o sync, editar A→B é "remover A + adicionar B": sem o tombstone de A,
     // o backup da outra máquina traria A de volta como duplicata da editada.
@@ -252,7 +260,9 @@ export function updateStoredPlaylist(id: string, patch: PlaylistPatch): UpdatePl
 
     const isActive = getActivePlaylistId() === id
     if (isActive) mirrorAuth(depois)
-    return { updated: true, entry: depois, isActive, identityChanged, credentialsChanged }
+    // O que estava em uso (reserva ou principal) vale para a configuração velha.
+    if (reserveChanged || credentialsChanged) esquecerEndereco(chaveDaLista(antes.url, antes.username))
+    return { updated: true, entry: depois, isActive, identityChanged, credentialsChanged, reserveChanged }
 }
 
 /** Logout: clear the active playlist + auth mirror, keep saved playlists. */
@@ -286,6 +296,15 @@ export interface PlaylistBackupEntry {
      * 'xtream', que sempre foi o default).
      */
     type?: 'xtream' | 'm3u' | 'stalker'
+    /** Endereço reserva (só Xtream). Backup antigo sem o campo NÃO apaga a reserva daqui. */
+    reserveUrl?: string
+}
+
+/** Reserva vinda de arquivo: só http/https e de tamanho razoável; o resto é ignorado. */
+export function reservaDeArquivo(valor: unknown): string | undefined {
+    if (typeof valor !== 'string') return undefined
+    const arrumado = arrumarEnderecoDoProvedor(valor)
+    return enderecoDeReservaValido(arrumado) ? arrumado : undefined
 }
 
 /** Full playlist entries for the backup file (passwords stay in main until here). */
@@ -297,7 +316,8 @@ export function exportPlaylistsForBackup(): PlaylistBackupEntry[] {
         username: p.username,
         password: p.password,
         ...(p.credentialsUpdatedAt ? { credentialsUpdatedAt: p.credentialsUpdatedAt } : {}),
-        ...(p.type ? { type: p.type } : {})
+        ...(p.type ? { type: p.type } : {}),
+        ...(p.reserveUrl ? { reserveUrl: p.reserveUrl } : {})
     }))
 }
 
@@ -426,6 +446,7 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
     const removidas = getRemovedPlaylists()
     let imported = 0
     const idMap: Record<string, string> = {}
+    let reservasPreenchidas = 0
     // Ids LOCAIS na ordem do arquivo: a candidata a ativar é a primeira.
     const presentes: string[] = []
     for (const entry of entries) {
@@ -442,6 +463,15 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
             const local = playlists.find(p => p.url === entry.url && p.username === entry.username)
             if (typeof entry.id === 'string' && entry.id && local) idMap[entry.id] = local.id
             if (local) presentes.push(local.id)
+            // Reserva não é credencial: a lista local pode ficar sem ela mesmo
+            // quando o resto foi recusado. Só preenche o vazio; nunca troca nem
+            // apaga a que já existe aqui.
+            const reservaDoArquivo = reservaDeArquivo(entry.reserveUrl)
+            if (local && !local.reserveUrl && reservaDoArquivo && (local.type ?? 'xtream') === 'xtream'
+                && !removidas[removedPlaylistKey(entry.url, entry.username)]) {
+                playlists = playlists.map(p => (p.id === local.id ? { ...p, reserveUrl: reservaDoArquivo } : p))
+                reservasPreenchidas++
+            }
             continue
         }
         const result = upsertPlaylist(playlists, {
@@ -454,16 +484,20 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
             // type local (`input.type ?? existing.type`) quando um backup
             // legado (sem o campo) reencontra uma entrada tipada aqui — sem
             // isso um arquivo antigo rebaixaria um Stalker que funcionava.
-            type: entry.type === 'm3u' || entry.type === 'stalker' ? entry.type : undefined
+            type: entry.type === 'm3u' || entry.type === 'stalker' ? entry.type : undefined,
+            reserveUrl: entry.type === 'm3u' || entry.type === 'stalker' ? undefined : reservaDeArquivo(entry.reserveUrl)
         })
         playlists = result.playlists
         if (typeof entry.id === 'string' && entry.id) idMap[entry.id] = result.entry.id
         presentes.push(result.entry.id)
         imported++
     }
-    if (imported > 0) {
+    if (imported > 0 || reservasPreenchidas > 0) {
         store.set('playlists', playlists)
-        log.info('[Playlists] Imported', imported, 'playlist(s) from backup')
+        if (imported > 0) log.info('[Playlists] Imported', imported, 'playlist(s) from backup')
+        // A ativa pode ter ganhado a reserva: o espelho `auth` acompanha.
+        const ativa = getActivePlaylist()
+        if (ativa && store.get('auth').reserveUrl !== ativa.reserveUrl) mirrorAuth(ativa)
     }
     // Só DEPOIS de gravar: `activatePlaylist` relê a lista do store.
     if (options.activateIfNone === true && !getActivePlaylist() && presentes.length > 0) {

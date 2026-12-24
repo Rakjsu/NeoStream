@@ -38,6 +38,13 @@ export interface PlaylistEntry {
      * Ausente em entradas legadas — tratadas como nunca confirmadas.
      */
     userInfoAt?: number
+    /**
+     * Endereço reserva do provedor (só lista Xtream; usuário e senha são os
+     * mesmos do principal). NÃO é identidade: id, `url`, ledger e casamento por
+     * url+username continuam no endereço principal. Quem decide qual dos dois
+     * está em uso é enderecoEmUso.ts (em memória).
+     */
+    reserveUrl?: string
 }
 
 /**
@@ -61,6 +68,7 @@ export interface PublicPlaylist {
     username: string
     active: boolean
     type: 'xtream' | 'm3u' | 'stalker'
+    reserveUrl?: string
 }
 
 export interface AuthShape {
@@ -68,6 +76,7 @@ export interface AuthShape {
     username?: string
     password?: string
     userInfo?: unknown
+    reserveUrl?: string
 }
 
 export function createPlaylistId(): string {
@@ -90,7 +99,8 @@ export function toPublicPlaylist(entry: PlaylistEntry, activePlaylistId: string 
         name: entry.name,
         url: entry.url,
         username: entry.username,
-        active: entry.id === activePlaylistId
+        active: entry.id === activePlaylistId,
+        ...(entry.reserveUrl ? { reserveUrl: entry.reserveUrl } : {})
     }
 }
 
@@ -135,7 +145,8 @@ export function migrateAuthToPlaylists(
             username: auth.username,
             password: auth.password,
             userInfo: auth.userInfo,
-            addedAt: Date.now()
+            addedAt: Date.now(),
+            ...(auth.reserveUrl ? { reserveUrl: auth.reserveUrl } : {})
         }
         return { playlists: [entry], activePlaylistId: entry.id, changed: true }
     }
@@ -150,6 +161,8 @@ export interface UpsertInput {
     password: string
     userInfo?: unknown
     type?: 'xtream' | 'm3u' | 'stalker'
+    /** Ausente = manter a que já existe. */
+    reserveUrl?: string
 }
 
 export interface UpsertResult {
@@ -171,7 +184,8 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
             credentialsUpdatedAt: senhaMudou ? Date.now() : existing.credentialsUpdatedAt,
             userInfo: input.userInfo ?? existing.userInfo,
             name: input.name?.trim() || existing.name,
-            type: input.type ?? existing.type
+            type: input.type ?? existing.type,
+            ...(input.reserveUrl ? { reserveUrl: input.reserveUrl } : {})
         }
         return {
             playlists: playlists.map(p => (p.id === existing.id ? updated : p)),
@@ -188,7 +202,8 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
         userInfo: input.userInfo,
         addedAt: Date.now(),
         credentialsUpdatedAt: Date.now(),
-        type: input.type
+        type: input.type,
+        ...(input.reserveUrl ? { reserveUrl: input.reserveUrl } : {})
     }
     return { playlists: [...playlists, entry], entry }
 }
@@ -255,6 +270,8 @@ export interface PlaylistPatch {
     password?: string
     /** userInfo recém-confirmado com o provedor (carimba `userInfoAt`). */
     userInfo?: unknown
+    /** undefined = manter; '' = apagar a reserva. Não é credencial nem identidade. */
+    reserveUrl?: string
 }
 
 export interface PlaylistPatchDiff {
@@ -262,6 +279,7 @@ export interface PlaylistPatchDiff {
     urlChanged: boolean
     usernameChanged: boolean
     passwordChanged: boolean
+    reserveChanged: boolean
 }
 
 /** Valores efetivos do patch (trim + "vazio = manter"). */
@@ -270,7 +288,8 @@ function resolvePatch(entry: PlaylistEntry, patch: PlaylistPatch) {
     const url = patch.url?.trim() || entry.url
     const username = patch.username?.trim() || entry.username
     const password = patch.password || entry.password
-    return { name, url, username, password }
+    const reserveUrl = patch.reserveUrl === undefined ? entry.reserveUrl : (patch.reserveUrl.trim() || undefined)
+    return { name, url, username, password, reserveUrl }
 }
 
 export function diffPlaylistPatch(entry: PlaylistEntry, patch: PlaylistPatch): PlaylistPatchDiff {
@@ -279,7 +298,8 @@ export function diffPlaylistPatch(entry: PlaylistEntry, patch: PlaylistPatch): P
         nameChanged: alvo.name !== entry.name,
         urlChanged: alvo.url !== entry.url,
         usernameChanged: alvo.username !== entry.username,
-        passwordChanged: alvo.password !== entry.password
+        passwordChanged: alvo.password !== entry.password,
+        reserveChanged: alvo.reserveUrl !== entry.reserveUrl
     }
 }
 
@@ -304,7 +324,7 @@ export function updatePlaylist(
     const alvo = resolvePatch(atual, patch)
     const diff = diffPlaylistPatch(atual, patch)
     const credencialMudou = diff.urlChanged || diff.usernameChanged || diff.passwordChanged
-    if (!diff.nameChanged && !credencialMudou && patch.userInfo === undefined) {
+    if (!diff.nameChanged && !credencialMudou && !diff.reserveChanged && patch.userInfo === undefined) {
         return { playlists, entry: atual, reason: 'unchanged' }
     }
 
@@ -319,6 +339,7 @@ export function updatePlaylist(
 
     const editada: PlaylistEntry = {
         ...atual,
+        reserveUrl: alvo.reserveUrl,
         name: alvo.name,
         url: alvo.url,
         username: alvo.username,

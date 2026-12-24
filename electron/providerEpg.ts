@@ -13,6 +13,7 @@
  *
  * Pure parsing helpers live in providerEpgProtocol.ts (unit-tested).
  */
+import { enderecoEmUsoDaConta } from './xtreamClient'
 import { ipcMain } from 'electron'
 import store from './store'
 import axios from 'axios'
@@ -87,7 +88,8 @@ const simpleTableCache = new Map<number, { at: number; programs: ProviderEpgProg
 function getCredentials(): Credentials | null {
     const auth = store.get('auth')
     if (auth.url && auth.username && auth.password) {
-        return { url: auth.url, username: auth.username, password: auth.password }
+        // Fala com o provedor: usa o endereço em uso (principal, ou a reserva se já trocou).
+        return { url: enderecoEmUsoDaConta({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl }), username: auth.username, password: auth.password }
     }
     return null
 }
