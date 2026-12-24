@@ -100,11 +100,13 @@ export function MyList() {
         cursor: 'pointer',
     });
 
+    // O painel (Dashboard) corta o que passa da altura da tela: quem rola é a
+    // área abaixo das abas. O `key` faz cada aba abrir no topo.
     return (
-        <div>
+        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
             <div
                 style={{
-                    position: 'sticky', top: 0, zIndex: 50,
+                    position: 'relative', flexShrink: 0, zIndex: 50,
                     display: 'flex', gap: 10, padding: '14px 24px',
                     background: 'rgba(10, 10, 22, 0.92)', backdropFilter: 'blur(8px)',
                     borderBottom: '1px solid rgba(255,255,255,0.08)',
@@ -120,9 +122,11 @@ export function MyList() {
                     🎞️ {t('myListPage', 'tabQueue')}
                 </button>
             </div>
-            {tab === 'favorites' && <Favorites />}
-            {tab === 'watchLater' && <WatchLater />}
-            {tab === 'queue' && <QueuePanel />}
+            <div key={tab} style={{ flex: 1, minHeight: 0, overflowY: 'auto', overflowX: 'hidden' }}>
+                {tab === 'favorites' && <Favorites />}
+                {tab === 'watchLater' && <WatchLater />}
+                {tab === 'queue' && <QueuePanel />}
+            </div>
         </div>
     );
 }

@@ -11,7 +11,7 @@ interface Props {
 export function TelaDeErroDoCatalogo({ icone, titulo, detalhe, mensagem, textoDoBotao, aoTentarDeNovo }: Props) {
     return (
         <div style={{
-            minHeight: '100vh',
+            height: '100%',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
