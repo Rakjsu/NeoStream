@@ -212,9 +212,9 @@ export interface ArquivoListado {
  * Quais arquivos a regra deve apagar para ficar com as últimas N. PURO.
  *
  * Só entra quem está no registro DA regra, aparece na listagem agora, não está
- * gravando, não é 🔐 protegido tem o mesmo tamanho e a mesma data de alteração de quando foi registrado: um
- * arquivo novo que caiu no mesmo caminho depois de o antigo ser renomeado ou
- * apagado não é o que a regra gravou. Protegida não conta no N.
+ * gravando, não é 🔐 protegido e tem o tamanho e a data de alteração de quando
+ * foi registrado: um arquivo novo que caiu no mesmo caminho, depois de o antigo
+ * ser renomeado ou apagado, não é o que a regra gravou. Protegida não conta no N.
  */
 export function escolherParaApagar(
     registro: ArquivoDaRegra[],
