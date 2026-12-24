@@ -16,6 +16,7 @@ import { pedirAberturaDeFicha } from './services/abrirFicha';
 import { PostUpdateChangelog } from './components/PostUpdateChangelog';
 import { WebRemoteBridge } from './components/WebRemoteBridge';
 import { ReminderAutoTuneToast } from './components/ReminderAutoTuneToast';
+import { EnderecoReservaToast } from './components/EnderecoReservaToast';
 import { DvrNotifyBridge } from './components/DvrNotifyBridge';
 import { GlobalCastIndicator } from './components/GlobalCastIndicator';
 import { EpisodeToast } from './components/EpisodeToast';
@@ -375,6 +376,7 @@ function App() {
         <GlobalCastIndicator />
         <EpisodeToastWithNavigation />
         <ReminderAutoTuneToast />
+        <EnderecoReservaToast />
         <Suspense fallback={<PageLoader />}>
           <Routes>
             <Route path="/welcome" element={<RouteBoundary name="Welcome"><Welcome /></RouteBoundary>} />

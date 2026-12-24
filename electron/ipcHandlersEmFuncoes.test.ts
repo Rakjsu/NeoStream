@@ -90,8 +90,8 @@ describe('ipcHandlers dividido por assunto', () => {
             })
             if (dono) dentro++
         }
-        // 54 comandos antes da divisão (setupProviderEpgHandlers registra os dele em outro lugar).
-        expect(total).toBe(54)
+        // 54 comandos antes da divisão (+2 do endereço reserva: provider:reserva-cadastrada e provider:url-falhou) (setupProviderEpgHandlers registra os dele em outro lugar).
+        expect(total).toBe(56)
         expect(dentro).toBe(total)
     })
 

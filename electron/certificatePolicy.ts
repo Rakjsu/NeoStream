@@ -74,7 +74,7 @@ export interface CertificateSettings {
  * sem espelho e lê sempre.
  */
 let certificateSettingsMirror: CertificateSettings | null = null
-let providerHostnameMirror: { hostname: string | null } | null = null
+let providerHostnameMirror: { hostname: string | null; reserveHostname: string | null } | null = null
 /** Um ouvinte só, pela vida do processo: assinar de novo a cada leitura vazaria. */
 let storeMirrorWired = false
 
@@ -173,19 +173,39 @@ function getProviderHostname(candidateProviderUrl?: string): string | null {
         return getHostname(candidateProviderUrl)
     }
 
-    if (providerHostnameMirror) return providerHostnameMirror.hostname
+    return readProviderHostnames().hostname
+}
+
+/** Hosts da lista ativa (principal e reserva), com o mesmo espelho: lido do disco uma vez. */
+function readProviderHostnames(): { hostname: string | null; reserveHostname: string | null } {
+    if (providerHostnameMirror) return providerHostnameMirror
     const mirror = canMirrorStore()
     const auth = store.get('auth')
-    const hostname = auth.url ? getHostname(auth.url) : null
-    if (mirror) providerHostnameMirror = { hostname }
-    return hostname
+    const lido = {
+        hostname: auth.url ? getHostname(auth.url) : null,
+        reserveHostname: auth.url && auth.reserveUrl ? getHostname(auth.reserveUrl) : null
+    }
+    if (mirror) providerHostnameMirror = lido
+    return lido
+}
+
+/**
+ * A reserva da lista ATIVA é do provedor; a de outra lista não ganha confiança
+ * aqui. Com `candidateProviderUrl` explícito, vale se ele for o principal ativo.
+ */
+function isActiveReserveHost(requestHostname: string, candidateProviderUrl?: string): boolean {
+    const { hostname, reserveHostname } = readProviderHostnames()
+    if (!reserveHostname || requestHostname !== reserveHostname) return false
+    return !candidateProviderUrl || getHostname(candidateProviderUrl) === hostname
 }
 
 export function isProviderUrl(url: string, candidateProviderUrl?: string): boolean {
     const requestHostname = getHostname(url)
     const providerHostname = getProviderHostname(candidateProviderUrl)
 
-    if (!requestHostname || !providerHostname) return false
+    if (!requestHostname) return false
+    if (isActiveReserveHost(requestHostname, candidateProviderUrl)) return true
+    if (!providerHostname) return false
     if (requestHostname === providerHostname) return true
 
     // Cache de hosts já reconhecidos (suporta multi-playlist: um host aprovado

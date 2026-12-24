@@ -7,6 +7,8 @@
  */
 import store from './store'
 import log from './logger'
+import { arrumarEnderecoDoProvedor } from './enderecoDoProvedor'
+import { chaveDaLista, enderecoDeReservaValido, esquecerEndereco } from './enderecoEmUso'
 import {
     migrateAuthToPlaylists,
     removePlaylistById,
@@ -38,7 +40,9 @@ function mirrorAuth(entry: PlaylistEntry | null) {
             url: entry.url,
             username: entry.username,
             password: entry.password,
-            userInfo: entry.userInfo
+            userInfo: entry.userInfo,
+            // A reserva viaja ao lado do principal: nunca no lugar dele.
+            ...(entry.reserveUrl ? { reserveUrl: entry.reserveUrl } : {})
         })
     } else {
         store.set('auth', {})
@@ -214,6 +218,8 @@ export interface UpdatePlaylistOutcome {
     identityChanged: boolean
     /** url, username ou senha mudaram: caches por id apontam pro provedor velho. */
     credentialsChanged: boolean
+    /** Só o endereço reserva mudou (não é troca de identidade nem apaga cache). */
+    reserveChanged: boolean
 }
 
 /**
@@ -232,12 +238,14 @@ export function updateStoredPlaylist(id: string, patch: PlaylistPatch): UpdatePl
             entry: null,
             isActive: false,
             identityChanged: false,
-            credentialsChanged: false
+            credentialsChanged: false,
+            reserveChanged: false
         }
     }
     const depois = result.entry
     const identityChanged = depois.url !== antes.url || depois.username !== antes.username
     const credentialsChanged = identityChanged || depois.password !== antes.password
+    const reserveChanged = depois.reserveUrl !== antes.reserveUrl
 
     // Para o sync, editar A→B é "remover A + adicionar B": sem o tombstone de A,
     // o backup da outra máquina traria A de volta como duplicata da editada.
@@ -252,7 +260,9 @@ export function updateStoredPlaylist(id: string, patch: PlaylistPatch): UpdatePl
 
     const isActive = getActivePlaylistId() === id
     if (isActive) mirrorAuth(depois)
-    return { updated: true, entry: depois, isActive, identityChanged, credentialsChanged }
+    // O que estava em uso (reserva ou principal) vale para a configuração velha.
+    if (reserveChanged || credentialsChanged) esquecerEndereco(chaveDaLista(antes.url, antes.username))
+    return { updated: true, entry: depois, isActive, identityChanged, credentialsChanged, reserveChanged }
 }
 
 /** Logout: clear the active playlist + auth mirror, keep saved playlists. */
@@ -286,6 +296,58 @@ export interface PlaylistBackupEntry {
      * 'xtream', que sempre foi o default).
      */
     type?: 'xtream' | 'm3u' | 'stalker'
+    /** Endereço reserva (só Xtream). Backup antigo sem o campo NÃO apaga a reserva daqui. */
+    reserveUrl?: string
+    /** Quando a reserva foi editada na origem (apagar também conta). Ausente = nunca editada. */
+    reserveUpdatedAt?: number
+}
+
+/**
+ * Reserva do arquivo contra a daqui, na lista que já mora aqui (xtream). Com o
+ * carimbo, vale a edição mais nova, inclusive apagar. Sem o carimbo (backup
+ * antigo) nunca apaga nem troca: só preenche o vazio de quem nunca editou a
+ * reserva. Devolve a lista nova, ou null se nada muda.
+ *
+ * O carimbo do arquivo é guardado COMO VEIO: o arquivo da outra máquina é
+ * relido a cada ciclo, e recarimbar com o relógio daqui faria a mesma edição
+ * parecer nova de novo (desfazendo a daqui) ou esconder uma mais nova de lá.
+ * Relógio adiantado não trava nada: a próxima edição usa `carimboDaReserva`.
+ */
+export function aplicarReservaDoArquivo(
+    playlists: PlaylistEntry[],
+    entry: { url: string; username: string; reserveUrl?: unknown; reserveUpdatedAt?: unknown }
+): PlaylistEntry[] | null {
+    const local = playlists.find(p => p.url === entry.url && p.username === entry.username)
+    if (!local || (local.type ?? 'xtream') !== 'xtream') return null
+    const doArquivo = reservaDeArquivo(entry.reserveUrl)
+    const remotoEm = carimboDeArquivo(entry.reserveUpdatedAt) ?? 0
+    const localEm = local.reserveUpdatedAt ?? 0
+    let novo: Partial<PlaylistEntry> | null = null
+    if (remotoEm) {
+        // Texto inválido no arquivo não vale como "apagou".
+        if (typeof entry.reserveUrl === 'string' && entry.reserveUrl.trim() && !doArquivo) return null
+        // Empate de carimbo com valores diferentes: as duas máquinas escolhem o mesmo.
+        if (remotoEm > localEm || (remotoEm === localEm && (doArquivo ?? '') > (local.reserveUrl ?? ''))) {
+            novo = { reserveUrl: doArquivo, reserveUpdatedAt: remotoEm }
+        }
+    } else if (!local.reserveUrl && !localEm && doArquivo) {
+        novo = { reserveUrl: doArquivo }
+    }
+    if (!novo) return null
+    if (novo.reserveUrl !== local.reserveUrl) esquecerEndereco(chaveDaLista(local.url, local.username))
+    return playlists.map(p => (p.id === local.id ? { ...p, ...novo } : p))
+}
+
+/** Carimbo vindo de arquivo, ou undefined se não serve. */
+function carimboDeArquivo(valor: unknown): number | undefined {
+    return typeof valor === 'number' && Number.isSafeInteger(valor) && valor > 0 && valor < Number.MAX_SAFE_INTEGER ? valor : undefined
+}
+
+/** Reserva vinda de arquivo: só http/https e de tamanho razoável; o resto é ignorado. */
+export function reservaDeArquivo(valor: unknown): string | undefined {
+    if (typeof valor !== 'string') return undefined
+    const arrumado = arrumarEnderecoDoProvedor(valor)
+    return enderecoDeReservaValido(arrumado) ? arrumado : undefined
 }
 
 /** Full playlist entries for the backup file (passwords stay in main until here). */
@@ -297,7 +359,9 @@ export function exportPlaylistsForBackup(): PlaylistBackupEntry[] {
         username: p.username,
         password: p.password,
         ...(p.credentialsUpdatedAt ? { credentialsUpdatedAt: p.credentialsUpdatedAt } : {}),
-        ...(p.type ? { type: p.type } : {})
+        ...(p.type ? { type: p.type } : {}),
+        ...(p.reserveUrl ? { reserveUrl: p.reserveUrl } : {}),
+        ...(p.reserveUpdatedAt ? { reserveUpdatedAt: p.reserveUpdatedAt } : {})
     }))
 }
 
@@ -426,6 +490,7 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
     const removidas = getRemovedPlaylists()
     let imported = 0
     const idMap: Record<string, string> = {}
+    let reservasPreenchidas = 0
     // Ids LOCAIS na ordem do arquivo: a candidata a ativar é a primeira.
     const presentes: string[] = []
     for (const entry of entries) {
@@ -442,8 +507,19 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
             const local = playlists.find(p => p.url === entry.url && p.username === entry.username)
             if (typeof entry.id === 'string' && entry.id && local) idMap[entry.id] = local.id
             if (local) presentes.push(local.id)
+            // Reserva não é credencial: pode mudar mesmo quando o resto foi recusado.
+            // Com carimbo vale a edição mais nova (apagar inclusive); sem ele,
+            // só preenche o vazio (aplicarReservaDoArquivo).
+            if (!removidas[removedPlaylistKey(entry.url, entry.username)]) {
+                const nova = aplicarReservaDoArquivo(playlists, entry)
+                if (nova) {
+                    playlists = nova
+                    reservasPreenchidas++
+                }
+            }
             continue
         }
+        const existia = playlists.some(p => p.url === entry.url && p.username === entry.username)
         const result = upsertPlaylist(playlists, {
             name: entry.name,
             url: entry.url,
@@ -454,16 +530,23 @@ export function importPlaylistsFromBackup(entries: PlaylistBackupEntry[], option
             // type local (`input.type ?? existing.type`) quando um backup
             // legado (sem o campo) reencontra uma entrada tipada aqui — sem
             // isso um arquivo antigo rebaixaria um Stalker que funcionava.
-            type: entry.type === 'm3u' || entry.type === 'stalker' ? entry.type : undefined
+            type: entry.type === 'm3u' || entry.type === 'stalker' ? entry.type : undefined,
+            // Lista que já mora aqui: a reserva passa pelo carimbo, logo abaixo.
+            reserveUrl: existia || entry.type === 'm3u' || entry.type === 'stalker' ? undefined : reservaDeArquivo(entry.reserveUrl),
+            reserveUpdatedAt: entry.type === 'm3u' || entry.type === 'stalker' ? undefined : carimboDeArquivo(entry.reserveUpdatedAt)
         })
         playlists = result.playlists
+        if (existia) playlists = aplicarReservaDoArquivo(playlists, entry) ?? playlists
         if (typeof entry.id === 'string' && entry.id) idMap[entry.id] = result.entry.id
         presentes.push(result.entry.id)
         imported++
     }
-    if (imported > 0) {
+    if (imported > 0 || reservasPreenchidas > 0) {
         store.set('playlists', playlists)
-        log.info('[Playlists] Imported', imported, 'playlist(s) from backup')
+        if (imported > 0) log.info('[Playlists] Imported', imported, 'playlist(s) from backup')
+        // A ativa pode ter ganhado a reserva: o espelho `auth` acompanha.
+        const ativa = getActivePlaylist()
+        if (ativa && store.get('auth').reserveUrl !== ativa.reserveUrl) mirrorAuth(ativa)
     }
     // Só DEPOIS de gravar: `activatePlaylist` relê a lista do store.
     if (options.activateIfNone === true && !getActivePlaylist() && presentes.length > 0) {

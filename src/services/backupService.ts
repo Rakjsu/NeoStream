@@ -53,6 +53,10 @@ export interface BackupPlaylist {
      * nunca mais abriam. Ausente em arquivos escritos por builds antigas.
      */
     type?: PlaylistKind;
+    /** Endereço reserva (só Xtream). Ausente em arquivos antigos: não apaga a reserva da outra máquina. */
+    reserveUrl?: string;
+    /** Quando a reserva foi editada (vale a mais nova; apagar também conta). Ausente: nunca apaga nem troca a da outra máquina. */
+    reserveUpdatedAt?: number;
 }
 
 /** O formato que `backup:export-playlists` devolve e `backup:import-playlists` aceita. */
@@ -64,6 +68,8 @@ export interface MainPlaylistPayload {
     username: string;
     password: string;
     type?: PlaylistKind;
+    reserveUrl?: string;
+    reserveUpdatedAt?: number;
 }
 
 export interface BackupOpenSubtitles {
@@ -219,6 +225,21 @@ export function decodePlaylistPassword(passwordB64: string): string {
     return decodeURIComponent(escape(atob(passwordB64)));
 }
 
+const TAMANHO_MAXIMO_DA_RESERVA = 2048;
+
+/** Reserva vinda de arquivo: só http/https e de tamanho razoável; o resto some. */
+export function sanitizeReserveUrl(raw: unknown): string | undefined {
+    if (typeof raw !== 'string') return undefined;
+    const valor = raw.trim();
+    if (!valor || valor.length > TAMANHO_MAXIMO_DA_RESERVA) return undefined;
+    try {
+        const u = new URL(valor);
+        return (u.protocol === 'http:' || u.protocol === 'https:') && u.hostname ? valor : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
 export function isPlaylistKind(value: unknown): value is PlaylistKind {
     return value === 'xtream' || value === 'm3u' || value === 'stalker';
 }
@@ -247,7 +268,9 @@ export function sanitizeBackupPlaylists(raw: unknown): BackupPlaylist[] {
             passwordB64: p.passwordB64,
             // Tipo desconhecido no arquivo cai fora aqui: o main não pode
             // receber do renderer um valor que ele não sabe rotear.
-            ...(isPlaylistKind(p.type) ? { type: p.type } : {})
+            ...(isPlaylistKind(p.type) ? { type: p.type } : {}),
+            ...(sanitizeReserveUrl(p.reserveUrl) && p.type !== 'm3u' && p.type !== 'stalker' ? { reserveUrl: sanitizeReserveUrl(p.reserveUrl) } : {}),
+            ...(carimboValido(p.reserveUpdatedAt) && p.type !== 'm3u' && p.type !== 'stalker' ? { reserveUpdatedAt: p.reserveUpdatedAt } : {})
         });
     }
     return result;
@@ -263,6 +286,10 @@ export function sanitizeBackupPlaylists(raw: unknown): BackupPlaylist[] {
  * `src/` não importa nada de `electron/`), então campo esquecido aqui não
  * acusa em lugar nenhum. Chamador novo usa estes dois e nasce completo.
  */
+function carimboValido(v: unknown): v is number {
+    return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
 export function toBackupPlaylist(p: MainPlaylistPayload): BackupPlaylist {
     return {
         ...(p.id ? { id: p.id } : {}),
@@ -270,7 +297,9 @@ export function toBackupPlaylist(p: MainPlaylistPayload): BackupPlaylist {
         url: p.url,
         username: p.username,
         passwordB64: encodePlaylistPassword(p.password),
-        ...(isPlaylistKind(p.type) ? { type: p.type } : {})
+        ...(isPlaylistKind(p.type) ? { type: p.type } : {}),
+        ...(sanitizeReserveUrl(p.reserveUrl) ? { reserveUrl: sanitizeReserveUrl(p.reserveUrl) } : {}),
+        ...(carimboValido(p.reserveUpdatedAt) ? { reserveUpdatedAt: p.reserveUpdatedAt } : {})
     };
 }
 
@@ -281,7 +310,9 @@ export function toPlaylistImport(p: BackupPlaylist): MainPlaylistPayload {
         url: p.url,
         username: p.username,
         password: decodePlaylistPassword(p.passwordB64),
-        ...(isPlaylistKind(p.type) ? { type: p.type } : {})
+        ...(isPlaylistKind(p.type) ? { type: p.type } : {}),
+        ...(sanitizeReserveUrl(p.reserveUrl) ? { reserveUrl: sanitizeReserveUrl(p.reserveUrl) } : {}),
+        ...(carimboValido(p.reserveUpdatedAt) ? { reserveUpdatedAt: p.reserveUpdatedAt } : {})
     };
 }
 

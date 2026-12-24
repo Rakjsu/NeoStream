@@ -16,6 +16,7 @@ export interface PlaylistSummary {
     username: string
     active: boolean
     type: 'xtream' | 'm3u' | 'stalker'
+    reserveUrl?: string
 }
 
 interface IpcResult {
@@ -31,8 +32,8 @@ export const playlistService = {
         return result.success && Array.isArray(result.playlists) ? result.playlists : []
     },
 
-    async add(input: { name?: string; url: string; username: string; password: string }): Promise<IpcResult> {
-        return await window.ipcRenderer.invoke('playlists:add', input) as IpcResult
+    async add(input: { name?: string; url: string; username: string; password: string; reserveUrl?: string }): Promise<IpcResult & { reserveWarning?: boolean; reserveInvalid?: boolean }> {
+        return await window.ipcRenderer.invoke('playlists:add', input) as IpcResult & { reserveWarning?: boolean; reserveInvalid?: boolean }
     },
 
     async addM3u(input: { name?: string; url: string }): Promise<IpcResult & { channelCount?: number }> {
@@ -77,8 +78,8 @@ export const playlistService = {
      * vazia = manter a atual. `reloadRequired` vem do main: só ele sabe se a
      * playlist editada é a ativa E se a credencial mudou de verdade.
      */
-    async update(id: string, input: { name?: string; url?: string; username?: string; password?: string; mac?: string }): Promise<IpcResult & { changed?: boolean; reloadRequired?: boolean }> {
-        return await window.ipcRenderer.invoke('playlists:update', { id, ...input }) as IpcResult & { changed?: boolean; reloadRequired?: boolean }
+    async update(id: string, input: { name?: string; url?: string; username?: string; password?: string; mac?: string; reserveUrl?: string }): Promise<IpcResult & { changed?: boolean; reloadRequired?: boolean; reserveWarning?: boolean; reserveInvalid?: boolean }> {
+        return await window.ipcRenderer.invoke('playlists:update', { id, ...input }) as IpcResult & { changed?: boolean; reloadRequired?: boolean; reserveWarning?: boolean; reserveInvalid?: boolean }
     },
 
     /** Drop localStorage caches that are derived from the active provider. */

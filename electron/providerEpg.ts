@@ -13,6 +13,8 @@
  *
  * Pure parsing helpers live in providerEpgProtocol.ts (unit-tested).
  */
+import { conferirEnderecoAposFalha, enderecoEmUsoDaConta } from './xtreamClient'
+import { erroDeConexao } from './enderecoEmUso'
 import { ipcMain } from 'electron'
 import store from './store'
 import axios from 'axios'
@@ -87,7 +89,8 @@ const simpleTableCache = new Map<number, { at: number; programs: ProviderEpgProg
 function getCredentials(): Credentials | null {
     const auth = store.get('auth')
     if (auth.url && auth.username && auth.password) {
-        return { url: auth.url, username: auth.username, password: auth.password }
+        // Fala com o provedor: usa o endereço em uso (principal, ou a reserva se já trocou).
+        return { url: enderecoEmUsoDaConta({ url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl }), username: auth.username, password: auth.password }
     }
     return null
 }
@@ -103,6 +106,26 @@ export function resetProviderEpgState() {
     providerUtcOffsetMinutes = null
     simpleTableAvailable = true
     simpleTableCache.clear()
+}
+
+/**
+ * Troca de endereço (ida ou volta): tira só o "indisponível" da sessão, para o
+ * guia ser pedido de novo no endereço novo. Índice bom e cache ficam.
+ */
+export function limparEpgIndisponivel() {
+    if (xmltvAvailability === 'unavailable') xmltvAvailability = 'unknown'
+    simpleTableAvailable = true
+}
+
+/** O EPG falhou por conexão: pede a conferência do endereço (troca para a reserva, se couber). */
+function pedirConferenciaDoEndereco(erro: unknown) {
+    if (!erroDeConexao(erro)) return
+    const auth = store.get('auth')
+    if (!auth.url || !auth.username || !auth.password || !auth.reserveUrl) return
+    void conferirEnderecoAposFalha(
+        { url: auth.url, username: auth.username, password: auth.password, reserveUrl: auth.reserveUrl },
+        erro
+    ).catch(() => { /* a conferência nunca derruba o EPG */ })
 }
 
 /**
@@ -187,6 +210,7 @@ async function fetchXmltvWithCache(url: string): Promise<string | null> {
         return data
     } catch (error) {
         log.warn('[Provider EPG] xmltv download error:', getErrorMessage(error))
+        pedirConferenciaDoEndereco(error)
         return await readStaleCache(fs, cacheFile)
     }
 }
@@ -410,6 +434,7 @@ async function fetchSimpleDataTable(streamId: number, channelId: string): Promis
         return programs
     } catch (error) {
         log.warn('[Provider EPG] get_simple_data_table error:', getErrorMessage(error))
+        pedirConferenciaDoEndereco(error)
         simpleTableAvailable = false
         return []
     }

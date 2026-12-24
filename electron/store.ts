@@ -9,6 +9,8 @@ interface StoreSchema {
         username?: string
         password?: string
         userInfo?: unknown
+        /** Espelho do endereço reserva da lista ativa (nunca vira auth.url). */
+        reserveUrl?: string
     }
     playlists: PlaylistEntry[]
     activePlaylistId?: string

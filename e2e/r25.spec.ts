@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, existsSync, rmSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { launchApp, seedProfiles, startMockServer, PASSWORD, type LaunchedApp } from './helpers';
@@ -9,7 +9,6 @@ import { launchApp, seedProfiles, startMockServer, PASSWORD, type LaunchedApp } 
  * the synced folder) and the Wrapped retrospective overlay.
  */
 
-const SYNC_PNG = 'C:/Users/rakjs/AppData/Local/Temp/claude/a828ffb9176e28bc/2219621f-8b36-4b12-ab9f-6d01367ad2af/scratchpad/fotos/sync.png';
 const GREETING = /Bom dia|Boa tarde|Boa noite/;
 
 let server: Awaited<ReturnType<typeof startMockServer>>;
@@ -96,9 +95,6 @@ test('sync: mescla o arquivo de outra máquina e reescreve o próprio', async ()
     expect(cifrado).not.toContain(PASSWORD);
     expect(cifrado).not.toContain(Buffer.from(PASSWORD).toString('base64'));
     await expect(page.getByText(/Arquivo criptografado/)).toBeVisible();
-    mkdirSync(path.dirname(SYNC_PNG), { recursive: true });
-    await page.getByText(/Arquivo criptografado/).scrollIntoViewIfNeeded();
-    await page.screenshot({ path: SYNC_PNG });
 
     await page.reload();
     await expect(page.locator('button.nav-item[title="Configurações"]')).toBeVisible();

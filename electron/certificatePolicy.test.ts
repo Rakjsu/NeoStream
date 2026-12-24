@@ -76,6 +76,30 @@ function trust(domain: string) {
     store.set('settings', { ...settings, trustedInvalidCertDomains: [domain] })
 }
 
+describe('isProviderUrl: endereço reserva (só o da lista ativa)', () => {
+    it('o host da reserva da lista ATIVA conta como do provedor, mesmo sem parentesco com o principal', () => {
+        store.set('auth', { url: 'http://principal.exemplo:8080', reserveUrl: 'http://backup.outrodominio.net:8080' })
+        expect(isProviderUrl('http://backup.outrodominio.net:8080/live/u/p/1.m3u8')).toBe(true)
+        expect(isProviderUrl('http://backup.outrodominio.net:8080/live/u/p/1.m3u8', 'http://principal.exemplo:8080')).toBe(true)
+        expect(isProviderUrl('http://evil.attacker.net/x')).toBe(false)
+    })
+
+    it('sem reserva na lista ativa, o host dela não passa', () => {
+        store.set('auth', { url: 'http://principal.exemplo:8080' })
+        expect(isProviderUrl('http://backup.outrodominio.net:8080/x')).toBe(false)
+    })
+
+    it('a reserva não vale como candidato de OUTRA lista (validação de lista nova)', () => {
+        store.set('auth', { url: 'http://principal.exemplo:8080', reserveUrl: 'http://backup.outrodominio.net:8080' })
+        expect(isProviderUrl('http://backup.outrodominio.net:8080/x', 'http://outra-lista.tv')).toBe(false)
+    })
+
+    it('reserva sem principal na lista (auth incompleto) não vale', () => {
+        store.set('auth', { reserveUrl: 'http://backup.outrodominio.net:8080' })
+        expect(isProviderUrl('http://backup.outrodominio.net:8080/x')).toBe(false)
+    })
+})
+
 describe('isProviderUrl (o modo compatível só vale pro host do provedor)', () => {
     it('mesmo host e subdomínios do mesmo domínio registrável passam', () => {
         expect(isProviderUrl('https://provider.example.com/live/1.ts')).toBe(true)

@@ -12,6 +12,8 @@ const invokeChannels = new Set([
     'airplay:stop',
     'auth:check',
     'auth:get-credentials',
+    'provider:reserva-cadastrada',
+    'provider:url-falhou',
     'auth:refresh-user-info',
     'auth:login',
     'auth:logout',
@@ -226,6 +228,7 @@ const sendChannels = new Set([
 
 const receiveChannels = new Set([
     'backup:auto-collect',
+    'provider:endereco-mudou',
     'sync:apply-remote',
     'download:progress',
     'media:control',
