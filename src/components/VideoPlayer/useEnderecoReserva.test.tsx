@@ -68,6 +68,13 @@ describe('useEnderecoReserva', () => {
         hook.tentarEnderecoReserva(seguir);
         await chegou({ success: false });
         expect(seguir).toHaveBeenCalledTimes(1);
+
+        // Sozinho não pergunta de novo; "Tentar novamente" pergunta, e a reserva já voltou.
+        expect(hook.tentarEnderecoReserva(seguir)).toBe(false);
+        expect(hook.tentarEnderecoReserva(seguir, true)).toBe(true);
+        await chegou({ success: true, url: A_NA_RESERVA });
+        expect(hook.srcEmUso).toBe(A_NA_RESERVA);
+        expect(seguir).toHaveBeenCalledTimes(1);
     });
 
     it('resposta que chega depois de trocar de canal ou de fechar não mexe em nada', async () => {

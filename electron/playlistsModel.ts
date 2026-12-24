@@ -221,7 +221,10 @@ export function upsertPlaylist(playlists: PlaylistEntry[], input: UpsertInput): 
         addedAt: Date.now(),
         credentialsUpdatedAt: Date.now(),
         type: input.type,
-        ...(input.reserveUrl ? { reserveUrl: input.reserveUrl, reserveUpdatedAt: input.reserveUpdatedAt ?? Date.now() } : {})
+        ...(input.reserveUrl
+            ? { reserveUrl: input.reserveUrl, reserveUpdatedAt: input.reserveUpdatedAt ?? Date.now() }
+            // Apagada na outra máquina: guarda só o carimbo, para um arquivo mais velho não a trazer de volta.
+            : input.reserveUpdatedAt ? { reserveUpdatedAt: input.reserveUpdatedAt } : {})
     }
     return { playlists: [...playlists, entry], entry }
 }

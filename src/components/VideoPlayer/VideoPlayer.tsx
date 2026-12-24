@@ -149,7 +149,7 @@ function VideoPlayerImpl<TSwitchContent extends SwitchableContent = SwitchableCo
     const retryStream = useCallback(() => {
         setFatalStreamError(false);
         const recarregar = () => setStreamReloadToken(n => n + 1);
-        if (!tentarEnderecoReserva(recarregar)) recarregar();
+        if (!tentarEnderecoReserva(recarregar, true)) recarregar();
     }, [tentarEnderecoReserva]);
 
     // Handle stream error for fallback

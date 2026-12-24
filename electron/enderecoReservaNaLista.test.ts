@@ -212,6 +212,13 @@ describe('backup e sync', () => {
         expect(lista().reserveUrl).toBeUndefined()
     })
 
+    it('lista nova importada de quem APAGOU a reserva: um arquivo mais velho não a traz de volta', () => {
+        const t = Date.now() - 60_000
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUpdatedAt: t }])
+        importPlaylistsFromBackup([{ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: 'http://velha.exemplo', reserveUpdatedAt: t - 5000 }])
+        expect(lista().reserveUrl).toBeUndefined()
+    })
+
     it('carimbo absurdo no arquivo é ignorado', () => {
         saveAndActivatePlaylist({ name: 'A', url: P, username: 'u', password: 'p', reserveUrl: R })
         for (const ruim of [Number.MAX_VALUE, Number.MAX_SAFE_INTEGER, -1, 1.5, Number.NaN]) {
